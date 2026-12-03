@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walters Edge – Top 3 del día</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0e13;--card:#141b24;--line:#2a3441;--tx:#e8edf3;--mut:#8b98a8;--ac:#3ddc97;--warn:#f5b942;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px;max-width:760px}
+h1{font-size:20px;margin:4px 0 2px}h2{font-size:16px;margin:24px 0 8px}
+.sub{color:var(--mut);font-size:13px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+label{font-size:12px;color:var(--mut);display:block;margin-bottom:2px}
+input,select,textarea,button{font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px;width:100%;min-width:0}
+textarea{min-height:70px}
+button{cursor:pointer;background:var(--ac);color:#04140c;border:0;font-weight:600}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--line);font-weight:500}
+button.sm{width:auto;padding:5px 10px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.pick{border-left:4px solid var(--ac)}.pick .big{font-size:18px;font-weight:700}
+.rank{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin:3px 4px 0 0}
+.tag.g{color:var(--ac);border-color:var(--ac)}.tag.w{color:var(--warn);border-color:var(--warn)}
+.warn{color:var(--warn)}.mut{color:var(--mut)}
+.inj{display:grid;grid-template-columns:70px 1fr 1fr 1fr 30px;gap:5px;margin-bottom:5px}
+.inj>*{padding:5px;font-size:13px}
+.rat{display:grid;grid-template-columns:1fr 90px;gap:6px;margin-bottom:6px;align-items:center}
+.disc{font-size:12px;color:var(--mut);margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
+details>summary{cursor:pointer;font-weight:600;padding:2px 0}
+a{color:var(--ac)}
+</style>
+</head>
+<body>
+<h1>Walters Edge</h1>
+<div class="sub">Top 3 apuestas por día · NFL, NBA, MLB y fútbol · <span id="upd">sin conexión al servidor de datos</span> · ratings + lesiones + viaje + descanso + clima, con el tamaño de apuesta estilo Walters.</div>
+
+<div class="card">
+  <label>🔎 Buscar equipo</label>
+  <input id="q" type="search" placeholder="Ej.: Chiefs, Lakers, Dodgers, Real Madrid" autocomplete="off">
+  <div id="sres" style="margin-top:10px"></div>
+</div>
+
+<div class="card">
+  <label>📅 Ligas y partidos del día</label>
+  <div id="leagues" style="margin-top:6px"></div>
+</div>
+
+<div class="card"><div class="grid3">
+  <div><label>Día a analizar</label><select id="day"></select></div>
+  <div><label>Bankroll ($)</label><input id="bank" type="number" inputmode="decimal"></div>
+  <div><label>Sport (agregar)</label><select id="sport"><option value="NFL">NFL</option><option value="NBA">NBA</option><option value="MLB">MLB</option><option value="SOC">Fútbol</option></select></div>
+</div></div>
+
+<h2>⭐ Las 3 mejores apuestas del día</h2>
+<div id="picks"></div>
+
+<h2>Partidos del día</h2>
+<div class="card">
+  <label>Pegar partidos (uno por línea): <code>Visitante @ Local, línea del local</code></label>
+  <textarea id="bulk" placeholder="Chiefs @ Bills, -2.5&#10;Eagles @ Cowboys, 3"></textarea>
+  <div class="grid" style="margin-top:8px"><button id="addBulk">Añadir al día y deporte elegidos</button><button id="addOne" class="sec">+ Partido vacío</button></div>
+  <div class="mut" style="font-size:12px;margin-top:6px">La línea es el hándicap del local: −2.5 = local favorito por 2.5. En MLB y fútbol usa el hándicap equivalente en carreras o goles (ej. −0.5, −1).</div>
+  <div class="grid" style="margin-top:8px"><div><label>Fecha para añadir</label><input id="addDate" type="date"></div><div></div></div>
+</div>
+<div id="games"></div>
+
+<h2>Power ratings</h2>
+<div class="card">
+  <div class="grid"><div><label>Deporte</label><select id="rsport"><option value="NFL">NFL</option><option value="NBA">NBA</option><option value="MLB">MLB</option><option value="SOC">Fútbol</option></select></div>
+  <div><label>Ventaja de local (<span id="hfaU"></span>)</label><input id="hfa" type="number" step="0.05" inputmode="decimal"></div></div>
+  <div class="sub" style="margin:8px 0">Puntos/carreras/goles sobre un equipo promedio (0). Déjalo vacío si no tienes rating: el partido se evaluará solo con ajustes situacionales y con confianza baja.</div>
+  <div id="ratings"></div>
+  <div class="grid" style="margin-top:8px"><input id="newTeam" placeholder="Equipo nuevo (p.ej. de fútbol)"><button id="addTeam">Añadir equipo</button></div>
+  <details style="margin-top:10px"><summary>Importar ratings (CSV)</summary>
+    <textarea id="csv" placeholder="Chiefs,6.5&#10;Bills,5"></textarea>
+    <button id="impCsv" class="sec" style="margin-top:6px">Importar</button></details>
+  <div class="row" style="margin-top:10px"><label style="flex:1;margin:0">Actualización de rating tras resultado (0–0.3)</label><input id="kf" type="number" step="0.05" style="width:90px"></div>
+</div>
+
+<h2>🧮 Herramientas</h2>
+<div class="card">
+  <div class="sub" style="margin:0 0 8px">Convierte cuotas, quita el margen de la casa y calcula el valor esperado (EV). Acepta cuota americana (−110, +150) o decimal (1.91).</div>
+  <div class="grid3">
+    <div><label>Cuota lado A</label><input id="oa" inputmode="decimal" placeholder="-110"></div>
+    <div><label>Cuota lado B (opcional)</label><input id="ob" inputmode="decimal" placeholder="-110"></div>
+    <div><label>Mi prob. lado A (%)</label><input id="mp" type="number" inputmode="decimal" placeholder="56"></div>
+  </div>
+  <div id="tools" class="mut" style="font-size:13px;margin-top:10px"></div>
+</div>
+
+<h2>Cómo decide</h2>
+<div class="card" style="font-size:13px">
+<b>Margen previsto (local)</b> = rating local + ventaja de local − rating visitante + lesiones + viaje del visitante + descanso + otros, y después el <b>clima</b> comprime el margen (viento, lluvia, nieve y frío acercan el juego al empate; no aplica a estadios cerrados).<br>
+<b>Lesiones</b>: cada jugador suma según su nivel y su estado (Out 100 %, Dudoso 80 %, Cuestionable 40 %, Probable 10 %).<br>
+<b>Viaje</b>: distancia y cambio de huso (más pesado hacia el este); se calcula solo con las ciudades de NFL/NBA/MLB. En fútbol escríbelo a mano.<br>
+<b>Ventaja</b> = tu línea contra el mejor número disponible. En NFL se suma un bono si cruza 3, 7, 6, 10, 4 o 14.<br>
+<b>Unidades</b> (1u = 1 % del bankroll, máx. 3u) según la ventaja medida en desviaciones típicas del deporte, para comparar deportes distintos. El Top 3 ordena por esa ventaja; sin rating propio la confianza baja y se limita a 1u.
+</div>
+
+<div class="disc">El calendario y las probabilidades de las ligas son una foto cargada el 2026-12-02 (no se actualizan solos). La página no puede conectarse sola a cuotas, listas de lesionados ni pronósticos del clima: cada partido trae enlaces de búsqueda rápida, y tú introduces los datos. Los valores de lesiones, viaje, descanso y clima son aproximaciones razonables, no cifras oficiales de Walters. Ninguna fórmula garantiza ganancias; apuesta solo lo que puedas perder y donde sea legal.</div>
+
+<script>
+const SP={
+ NFL:{n:'NFL',hfa:2.5,sd:13.5,u:'pts',keys:{3:.6,7:.4,6:.25,10:.25,4:.2,14:.2,1:.1},rest:[-1,1],inj:[5.5,2,1,.5,.2],wx:true},
+ NBA:{n:'NBA',hfa:2.5,sd:12,u:'pts',keys:{},rest:[-2,.5],inj:[5,3,1.5,.7,.3],wx:false},
+ MLB:{n:'MLB',hfa:.3,sd:4.4,u:'carreras',keys:{},rest:[-.1,.05],inj:[.6,.35,.2,.1,.05],wx:true},
+ SOC:{n:'Fútbol',hfa:.35,sd:1.6,u:'goles',keys:{},rest:[-.1,.05],inj:[.35,.2,.12,.06,.03],wx:true}};
+const TIERS=['Superestrella/QB/as','Estrella','Titular clave','Titular','Rotación'];
+const STAT=[['Out',1],['Dudoso',.8],['Cuestionable',.4],['Probable',.1]];
+const CITY={ATL:[33.75,-84.39,-5],BAL:[39.29,-76.61,-5],BOS:[42.36,-71.06,-5],BUF:[42.89,-78.88,-5],CHA:[35.23,-80.84,-5],CHI:[41.88,-87.63,-6],CIN:[39.1,-84.51,-5],CLE:[41.5,-81.69,-5],DAL:[32.78,-96.8,-6],DEN:[39.74,-104.99,-7],DET:[42.33,-83.05,-5],GB:[44.51,-88.02,-6],HOU:[29.76,-95.37,-6],IND:[39.77,-86.16,-5],JAX:[30.33,-81.66,-5],KC:[39.1,-94.58,-6],LV:[36.17,-115.14,-8],LA:[34.05,-118.24,-8],MEM:[35.15,-90.05,-6],MIA:[25.76,-80.19,-5],MIL:[43.04,-87.91,-6],MIN:[44.98,-93.27,-6],NSH:[36.16,-86.78,-6],NO:[29.95,-90.07,-6],NYC:[40.75,-73.99,-5],OKC:[35.47,-97.52,-6],ORL:[28.54,-81.38,-5],PHI:[39.95,-75.17,-5],PHX:[33.45,-112.07,-7],PIT:[40.44,-79.99,-5],POR:[45.52,-122.68,-8],SAC:[38.58,-121.49,-8],SA:[29.42,-98.49,-6],SD:[32.72,-117.16,-8],SF:[37.77,-122.42,-8],SEA:[47.61,-122.33,-8],SLC:[40.76,-111.89,-7],STL:[38.63,-90.2,-6],TB:[27.95,-82.46,-5],TOR:[43.65,-79.38,-5],WAS:[38.91,-77.04,-5]};
+function db(s){const o={};s.split(',').forEach(x=>{const [t,c,r]=x.trim().split(':');o[t]={c,r:r||''}});return o}
+const TEAMS={
+NFL:db('Bills:BUF,Dolphins:MIA,Patriots:BOS,Jets:NYC,Ravens:BAL,Bengals:CIN,Browns:CLE,Steelers:PIT,Texans:HOU:D,Colts:IND:D,Jaguars:JAX,Titans:NSH,Broncos:DEN,Chiefs:KC,Raiders:LV:D,Chargers:LA:D,Cowboys:DAL:D,Giants:NYC,Eagles:PHI,Commanders:WAS,Bears:CHI,Lions:DET:D,Packers:GB,Vikings:MIN:D,Falcons:ATL:D,Panthers:CHA,Saints:NO:D,Buccaneers:TB,Cardinals:PHX:D,Rams:LA:D,49ers:SF,Seahawks:SEA'),
+NBA:db('Hawks:ATL:D,Celtics:BOS:D,Nets:NYC:D,Hornets:CHA:D,Bulls:CHI:D,Cavaliers:CLE:D,Mavericks:DAL:D,Nuggets:DEN:D,Pistons:DET:D,Warriors:SF:D,Rockets:HOU:D,Pacers:IND:D,Clippers:LA:D,Lakers:LA:D,Grizzlies:MEM:D,Heat:MIA:D,Bucks:MIL:D,Timberwolves:MIN:D,Pelicans:NO:D,Knicks:NYC:D,Thunder:OKC:D,Magic:ORL:D,76ers:PHI:D,Suns:PHX:D,Trail Blazers:POR:D,Kings:SAC:D,Spurs:SA:D,Raptors:TOR:D,Jazz:SLC:D,Wizards:WAS:D'),
+MLB:db('Orioles:BAL,Red Sox:BOS,Yankees:NYC,Rays:TB:D,Blue Jays:TOR:R,White Sox:CHI,Guardians:CLE,Tigers:DET,Royals:KC,Twins:MIN,Astros:HOU:R,Angels:LA,Athletics:SAC,Mariners:SEA:R,Rangers:DAL:R,Braves:ATL,Marlins:MIA:R,Mets:NYC,Phillies:PHI,Nationals:WAS,Cubs:CHI,Reds:CIN,Brewers:MIL:R,Pirates:PIT,Cardinals:STL,Diamondbacks:PHX:R,Rockies:DEN,Dodgers:LA,Padres:SD,Giants:SF'),
+SOC:{}};
+
+let SCHED=[{"l":"la_liga","s":"SOC","d":"2026-12-02","t":"13:00","h":"Real Sociedad","a":"Real Madrid","p":[14.5,69.3,16.2]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"14:30","h":"Chelsea","a":"Crystal Palace","p":[59.2,19.4,21.4]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"14:30","h":"Hull City","a":"Nottingham Forest","p":[24.8,48,27.2]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"14:30","h":"Liverpool","a":"Sunderland","p":[74.3,9.8,15.9]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"14:30","h":"Manchester City","a":"Leeds United","p":[56.8,20.1,23.1]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"15:15","h":"Aston Villa","a":"Everton","p":[48,25.9,26.1]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"15:15","h":"Bournemouth","a":"Brighton","p":[44.2,29.2,26.6]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"15:15","h":"Brentford","a":"Arsenal","p":[25.2,48.5,26.3]},{"l":"epl","s":"SOC","d":"2026-12-02","t":"15:15","h":"Newcastle","a":"Manchester United","p":[39.9,34.9,25.2]},{"l":"la_liga","s":"SOC","d":"2026-12-02","t":"15:30","h":"Barcelona","a":"Atlético Madrid","p":[69.5,14.1,16.4]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"19:00","h":"76ers","a":"Nuggets","p":[32.8,67.2]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"19:00","h":"Pistons","a":"Grizzlies","p":[71.4,28.6]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"19:30","h":"Celtics","a":"Hornets","p":[83.4,16.6]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Hawks","a":"Pacers","p":[68.1,31.9]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Bucks","a":"Knicks","p":[25.6,74.4]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Mavericks","a":"Magic","p":[52.4,47.6]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Spurs","a":"Raptors","p":[84.5,15.5]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Pelicans","a":"Lakers","p":[22.8,77.2]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"20:00","h":"Thunder","a":"Nets","p":[84.3,15.7]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"21:00","h":"Suns","a":"Kings","p":[78.2,21.8]},{"l":"nba","s":"NBA","d":"2026-12-02","t":"22:30","h":"Clippers","a":"Timberwolves"},{"l":"epl","s":"SOC","d":"2026-12-03","t":"15:00","h":"Tottenham","a":"Fulham","p":[53.9,20.9,25.2]},{"l":"nba","s":"NBA","d":"2026-12-03","t":"19:30","h":"Heat","a":"Wizards"},{"l":"nba","s":"NBA","d":"2026-12-03","t":"20:00","h":"Bulls","a":"Cavaliers"},{"l":"nfl","s":"NFL","d":"2026-12-03","t":"20:15","h":"Rams","a":"Chiefs","p":[44.9,55.1]},{"l":"nba","s":"NBA","d":"2026-12-03","t":"22:00","h":"Trail Blazers","a":"Jazz"},{"l":"bundesliga","s":"SOC","d":"2026-12-04","t":"14:30","h":"Bayern Múnich","a":"Paderborn","p":[82.2,7.3,10.5]},{"l":"serie_a","s":"SOC","d":"2026-12-04","t":"14:45","h":"Bologna","a":"Roma","p":[19.8,57.2,23]},{"l":"ligue_1","s":"SOC","d":"2026-12-04","t":"14:45","h":"Toulouse","a":"PSG","p":[16,65.3,18.7]},{"l":"la_liga","s":"SOC","d":"2026-12-04","t":"15:00","h":"Alavés","a":"Espanyol","p":[47.7,24.3,28]},{"l":"nba","s":"NBA","d":"2026-12-04","t":"19:00","h":"Hawks","a":"76ers"},{"l":"epl","s":"SOC","d":"2026-12-05","t":"07:30","h":"Chelsea","a":"Liverpool","p":[30.6,44.6,24.8]},{"l":"la_liga","s":"SOC","d":"2026-12-05","t":"08:00","h":"Racing Santander","a":"Deportivo La Coruña","p":[41.3,33.4,25.3]},{"l":"serie_a","s":"SOC","d":"2026-12-05","t":"09:00","h":"Monza","a":"Como","p":[12.7,69.8,17.5]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"09:30","h":"RB Leipzig","a":"Mainz","p":[62.8,18.2,19]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"09:30","h":"Bayer Leverkusen","a":"Mönchengladbach","p":[75.4,10.6,14]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"09:30","h":"Friburgo","a":"Hoffenheim","p":[50.8,25.4,23.8]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"09:30","h":"Augsburgo","a":"Colonia","p":[46.2,29.8,24]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"09:30","h":"Union Berlín","a":"Hamburgo","p":[39.5,33.2,27.3]},{"l":"la_liga","s":"SOC","d":"2026-12-05","t":"10:15","h":"Rayo Vallecano","a":"Levante","p":[54.3,21.4,24.3]},{"l":"ligue_1","s":"SOC","d":"2026-12-05","t":"11:15","h":"Lille","a":"Auxerre","p":[62.6,15.2,22.2]},{"l":"serie_a","s":"SOC","d":"2026-12-05","t":"12:00","h":"Frosinone","a":"Inter","p":[17.4,65.2,17.4]},{"l":"la_liga","s":"SOC","d":"2026-12-05","t":"12:30","h":"Villarreal","a":"Real Sociedad","p":[54.3,23.8,21.9]},{"l":"bundesliga","s":"SOC","d":"2026-12-05","t":"12:30","h":"Eintracht Fráncfort","a":"Werder Bremen","p":[45.2,30.5,24.3]},{"l":"serie_a","s":"SOC","d":"2026-12-05","t":"14:45","h":"Napoli","a":"Lecce","p":[73.3,10.5,16.2]},{"l":"ligue_1","s":"SOC","d":"2026-12-05","t":"14:45","h":"Lens","a":"Le Havre","p":[72.8,11.3,15.9]},{"l":"ligue_1","s":"SOC","d":"2026-12-05","t":"14:45","h":"Mónaco","a":"Angers","p":[76.9,8.7,14.4]},{"l":"ligue_1","s":"SOC","d":"2026-12-05","t":"14:45","h":"Paris FC","a":"Le Mans","p":[68,13.3,18.7]},{"l":"ligue_1","s":"SOC","d":"2026-12-05","t":"14:45","h":"Estrasburgo","a":"Lorient","p":[45.8,26.4,27.8]},{"l":"la_liga","s":"SOC","d":"2026-12-05","t":"15:00","h":"Barcelona","a":"Celta de Vigo","p":[86.3,5.1,8.6]},{"l":"serie_a","s":"SOC","d":"2026-12-06","t":"06:30","h":"Genoa","a":"Torino","p":[42.3,27.7,30]},{"l":"la_liga","s":"SOC","d":"2026-12-06","t":"08:00","h":"Osasuna","a":"Elche","p":[45.5,27.1,27.4]},{"l":"serie_a","s":"SOC","d":"2026-12-06","t":"09:00","h":"Lazio","a":"Atalanta","p":[47.5,28.2,24.3]},{"l":"ligue_1","s":"SOC","d":"2026-12-06","t":"09:00","h":"Troyes","a":"Lyon","p":[24.3,49.6,26.1]},{"l":"bundesliga","s":"SOC","d":"2026-12-06","t":"09:30","h":"Schalke 04","a":"Borussia Dortmund","p":[19.7,58.2,22.1]},{"l":"la_liga","s":"SOC","d":"2026-12-06","t":"10:15","h":"Athletic Bilbao","a":"Real Madrid","p":[19.9,58.2,21.9]},{"l":"ligue_1","s":"SOC","d":"2026-12-06","t":"11:15","h":"Rennes","a":"Brest","p":[46.6,27.8,25.6]},{"l":"bundesliga","s":"SOC","d":"2026-12-06","t":"11:30","h":"Elversberg","a":"Stuttgart","p":[26.3,51.5,22.2]},{"l":"serie_a","s":"SOC","d":"2026-12-06","t":"12:00","h":"Juventus","a":"Udinese","p":[66.6,13.3,20.1]},{"l":"la_liga","s":"SOC","d":"2026-12-06","t":"12:30","h":"Getafe","a":"Valencia","p":[38.3,29.8,31.9]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Titans","a":"Commanders","p":[31.6,68.4]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Saints","a":"Packers","p":[24.8,75.2]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Giants","a":"49ers","p":[28.8,71.2]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Bears","a":"Jaguars","p":[63.6,36.4]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Buccaneers","a":"Chargers","p":[75.5,24.5]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Falcons","a":"Lions","p":[32.2,67.8]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"13:00","h":"Browns","a":"Bengals","p":[28.3,71.7]},{"l":"serie_a","s":"SOC","d":"2026-12-06","t":"14:45","h":"Milan","a":"Parma","p":[79.8,7,13.2]},{"l":"ligue_1","s":"SOC","d":"2026-12-06","t":"14:45","h":"Marsella","a":"Niza","p":[49.1,26.5,24.4]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"16:05","h":"Cardinals","a":"Eagles","p":[33.1,66.9]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"16:05","h":"Broncos","a":"Dolphins","p":[91.6,8.4]},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"16:25","h":"Patriots","a":"Bills"},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"16:25","h":"Vikings","a":"Panthers"},{"l":"nfl","s":"NFL","d":"2026-12-06","t":"20:20","h":"Steelers","a":"Texans"},{"l":"serie_a","s":"SOC","d":"2026-12-07","t":"12:30","h":"Venezia","a":"Sassuolo","p":[41.9,30.7,27.4]},{"l":"serie_a","s":"SOC","d":"2026-12-07","t":"14:45","h":"Fiorentina","a":"Cagliari","p":[58.1,18.5,23.4]},{"l":"nfl","s":"NFL","d":"2026-12-07","t":"20:15","h":"Seahawks","a":"Cowboys"},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"12:45","h":"Viking","a":"Feyenoord","p":[35.1,41,23.9]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"12:45","h":"Villarreal","a":"Sabah","p":[81.6,7.4,11]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"AEK Atenas","a":"Galatasaray","p":[38.2,36.4,25.4]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Roma","a":"Sporting CP","p":[59.5,19.3,21.2]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Aston Villa","a":"PSG","p":[26.2,50.3,23.5]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Barcelona","a":"Manchester City","p":[55.4,24.6,20]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Bayern Múnich","a":"Slavia Praga","p":[81.3,7.3,11.4]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Manchester United","a":"RB Leipzig","p":[48.8,28.6,22.6]},{"l":"champions_league","s":"SOC","d":"2026-12-08","t":"15:00","h":"Napoli","a":"Club Brugge","p":[54,23.8,22.2]},{"l":"champions_league","s":"SOC","d":"2026-12-09","t":"12:45","h":"Real Betis","a":"Como","p":[35.7,39.7,24.6]},{"l":"nfl","s":"NFL","d":"2026-12-10","t":"20:15","h":"Patriots","a":"Vikings"}];
+const SNAP='2026-12-02';let SLATE=null;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let S={bank:1000,k:.15,hfa:{},ratings:{NFL:{},NBA:{},MLB:{},SOC:{}},games:[],day:today(),sport:'NFL',rsport:'NFL'};
+try{const t=localStorage.getItem('walters-edge-v2');if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
+const $=id=>document.getElementById(id);
+const save=()=>{try{localStorage.setItem('walters-edge-v2',JSON.stringify(S))}catch(e){}};
+const n=v=>{const x=parseFloat(v);return isNaN(x)?0:x};
+const has=v=>v!==''&&v!==null&&v!==undefined&&!isNaN(parseFloat(v));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const r1=x=>Math.round(x*100)/100;
+const fmt=x=>(x>0?'+':'')+r1(x);
+const hfaOf=s=>has(S.hfa[s])?n(S.hfa[s]):(S.auto&&S.auto.hfa&&has(S.auto.hfa[s])?n(S.auto.hfa[s]):SP[s].hfa);
+function phi(z){const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2);const p=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p}
+function hav(a,b){const R=6371,t=x=>x*Math.PI/180,dl=t(b[0]-a[0]),dn=t(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function info(s,t){const e=TEAMS[s][t];return e?{c:CITY[e.c],r:e.r}:null}
+
+function analyze(g){
+  const P=SP[g.sport],sc=P.sd/13.5;
+  if(!has(g.line))return{err:'Falta la línea'};
+  const R=Object.assign({},(S.auto&&S.auto.r&&S.auto.r[g.sport])||{},S.ratings[g.sport]||{}),hr=R[g.home],ar=R[g.away];
+  const hasH=has(hr),hasA=has(ar);
+  if(hasH!==hasA)return{err:'Falta el rating de '+(hasH?g.away:g.home)};
+  const noR=!hasH&&!hasA,mkt=n(g.line);
+  const base=noR?-mkt:n(hr)+hfaOf(g.sport)-n(ar);
+  const f=noR?.5:1;
+  let ih=0,ia=0;(g.inj||[]).forEach(i=>{const v=P.inj[+i.tier]*STAT[+i.st][1];if(i.team==='h')ih+=v;else ia+=v});
+  const injAdj=(ia-ih)*f;
+  // viaje
+  const ih_=info(g.sport,g.home),ia_=info(g.sport,g.away);
+  let km=has(g.km)?n(g.km):(ih_&&ia_?hav(ia_.c,ih_.c):0);
+  let tz=has(g.tz)?n(g.tz):(ih_&&ia_?ih_.c[2]-ia_.c[2]:0);
+  const tpen=(Math.min(km,4500)/4500*.8+(tz>0?tz*.15:-tz*.07))*sc*f;
+  const rs=(v)=>v==='s'?P.rest[0]:v==='l'?P.rest[1]:0;
+  const restAdj=(rs(g.restH)-rs(g.restA))*f;
+  const other=n(g.other)*f;
+  const pre=base+injAdj+tpen+restAdj+other;
+  // clima
+  let w=0,roof=1;
+  if(P.wx){
+    const rf=ih_?ih_.r:(g.roof||'');roof=rf==='D'?0:rf==='R'?.5:1;
+    const wi=n(g.wind),te=has(g.temp)?n(g.temp):60;
+    w=(wi>=20?.12:wi>=15?.06:0)+(g.precip==='s'?.08:g.precip==='r'?.04:0)+(te<=25?.05:0);
+    w*=roof;
+  }
+  const margin=pre*(1-w);
+  const side=(margin+mkt)>=0?'home':'away';
+  const bl=side==='home'?(has(g.bestH)?n(g.bestH):mkt):(has(g.bestA)?n(g.bestA):mkt);
+  const edge=side==='home'?margin+bl:-(margin+bl);
+  let bonus=0;
+  if(edge>0){const imp=-bl,lo=Math.min(margin,imp),hi=Math.max(margin,imp);
+    for(const k in P.keys){const kk=+k;if((kk>lo&&kk<hi)||(-kk>lo&&-kk<hi))bonus+=P.keys[k]}}
+  const eff=edge+bonus,z=eff/P.sd;
+  let units=z>=.296?3:z>=.185?2:z>=.111?1:0;
+  if(noR)units=Math.min(units,1);
+  return{noR,margin,pre,side,bl,edge,bonus,eff,z,score:z*(noR?.6:1),units,prob:phi(edge/P.sd),
+    team:side==='home'?g.home:g.away,spread:side==='home'?bl:-bl,myLine:-margin,
+    parts:{ratings:base,inj:injAdj,trav:tpen,rest:restAdj,other:other,w:w},km,tz,roof};
+}
+
+function dayGames(){return S.games.filter(g=>g.date===S.day)}
+function renderPicks(){
+  const list=dayGames(),out=[];let bad=0;
+  list.forEach(g=>{const a=analyze(g);if(a.err)bad++;else out.push({g,a})});
+  const bets=out.filter(o=>o.a.units>0).sort((x,y)=>y.a.score-x.a.score);
+  const top=bets.slice(0,3);let h='',exp=0;
+  top.forEach(({g,a},i)=>{
+    const P=SP[g.sport],stake=a.units*.01*n(S.bank);exp+=stake;const p=a.parts;
+    h+=`<div class="card pick"><div class="rank">#${i+1} · ${P.n}</div><div class="row"><div class="big">${esc(a.team)} ${fmt(a.spread)}</div><div class="big" style="color:var(--ac)">${a.units}u · $${stake.toFixed(0)}</div></div>
+    <div class="mut">${esc(g.away)} @ ${esc(g.home)}</div>
+    <span class="tag g">Ventaja ${fmt(a.edge)} ${P.u}</span>${a.bonus>0?`<span class="tag g">Nº clave +${r1(a.bonus)}</span>`:''}<span class="tag">Prob. ≈ ${(a.prob*100).toFixed(1)} %</span>${a.noR?'<span class="tag w">Sin rating propio · confianza baja</span>':''}
+    <div class="mut" style="font-size:12px;margin-top:6px">Tu línea ${esc(g.home)} ${fmt(a.myLine)} vs mercado ${fmt(n(g.line))} · Desglose (a favor del local): ratings ${fmt(p.ratings)}, lesiones ${fmt(p.inj)}, viaje ${fmt(p.trav)}${a.km?` (${Math.round(a.km)} km)`:''}, descanso ${fmt(p.rest)}, otros ${fmt(p.other)}${p.w>0?`, clima −${Math.round(p.w*100)} % del margen`:''}</div></div>`});
+  if(!top.length)h='<div class="card mut">Ninguna apuesta con ventaja suficiente para este día. Añade partidos, líneas, lesiones y clima — pasar también es parte del sistema.</div>';
+  else h+=`<div class="mut" style="font-size:13px">Exposición del Top 3: $${exp.toFixed(0)} (${(exp/Math.max(1,n(S.bank))*100).toFixed(1)} % del bankroll)</div>`;
+  const rest=out.length-top.length;
+  if(rest||bad)h+=`<div class="mut" style="font-size:13px;margin-top:4px">${list.length} partidos analizados · ${rest} fuera del Top 3${bad?` · <span class="warn">${bad} incompletos</span>`:''}</div>`;
+  $('picks').innerHTML=h;
+  renderSearch();
+}
+
+
+
+const LG={SOC:[['epl','Premier League'],['la_liga','LaLiga'],['serie_a','Serie A'],['bundesliga','Bundesliga'],['ligue_1','Ligue 1'],['champions_league','Champions League']],NBA:[['nba','NBA']],NFL:[['nfl','NFL']],MLB:[['mlb','MLB']]};
+const LS=[['SOC','⚽ Fútbol'],['NBA','🏀 Basketball'],['MLB','⚾ Béisbol'],['NFL','🏈 NFL']];
+function ppf(p){const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416];
+  const pl=.02425;let q,r;
+  if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
+function schedGame(m){
+  const g={sport:m.s,date:m.d,away:m.a,home:m.h,line:'',inj:[],_o:true};
+  if(m.p){const dr=m.p[2]||0,pH=(m.p[0]+dr/2)/(m.p[0]+m.p[1]+dr),mg=SP[m.s].sd*ppf(Math.min(.995,Math.max(.005,pH))),st=m.s==='SOC'?.25:.5;
+    g.line=String(Math.round(-mg/st)*st);g.est=true;g.prob=m.p}
+  if(m.line!==undefined&&m.line!==null){g.line=String(m.line);g.est=!!m.est}
+  if(m.bestH!=null)g.bestH=String(m.bestH);if(m.bestA!=null)g.bestA=String(m.bestA);
+  if(m.temp!=null)g.temp=String(m.temp);if(m.wind!=null)g.wind=String(m.wind);if(m.precip)g.precip=m.precip;
+  if(m.roof)g.roof=m.roof;if(m.inj)g.inj=m.inj.map(x=>Object.assign({},x));
+  return g;
+}
+function renderLeagues(){
+  const box=$('leagues');if(!box)return;
+  const sp=S.lsport||'SOC',lgs=LG[sp];
+  if(!lgs.some(x=>x[0]===S.league))S.league=lgs[0][0];
+  const chip=(act,v,lab,on)=>`<button class="sm sec" style="margin:0 6px 6px 0;${on?'border-color:var(--ac);color:var(--ac)':''}" data-act="${act}" data-v="${v}">${lab}</button>`;
+  let h='<div>'+LS.map(x=>chip('lsport',x[0],x[1],x[0]===sp)).join('')+'</div>';
+  h+='<div class="mut" style="font-size:12px;margin:2px 0 4px">'+(sp==='SOC'?'Las 5 grandes ligas + Champions League':'Ligas disponibles')+'</div><div>'+lgs.map(x=>chip('league',x[0],x[1],x[0]===S.league)).join('')+'</div>';
+  const all=SCHED.map((m,k)=>[m,k]).filter(([m])=>m.l===S.league);
+  const day=all.filter(([m])=>m.d===S.day);
+  const nm=(LG[sp].find(x=>x[0]===S.league)||[])[1]||'';
+  if(!all.length){h+=`<div class="mut" style="margin-top:6px">${sp==='MLB'?'La MLB está en receso invernal: no hay partidos programados hasta la primavera.':'No hay partidos cargados para '+esc(nm)+'.'}</div>`}
+  else if(day.length){
+    h+=`<div style="margin:8px 0 4px"><b>${esc(nm)}</b> · ${S.day} · ${day.length} partido${day.length>1?'s':''}</div>`;
+    h+=day.map(([m,k])=>{
+      const dup=S.games.some(g=>g.sport===m.s&&g.date===m.d&&g.home===m.h&&g.away===m.a);
+      const pr=m.p?`<div class="mut" style="font-size:12px">Prob.: ${esc(m.h)} ${m.p[0]} %${m.p[2]!=null?' · empate '+m.p[2]+' %':''} · ${esc(m.a)} ${m.p[1]} %</div>`:'';
+      return `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:0"><div>${m.t} · ${esc(m.a)} @ ${esc(m.h)}</div>${pr}</div>${dup?'<span class="mut" style="font-size:12px;white-space:nowrap">✓ añadido</span>':`<button class="sm" data-act="addsch" data-k="${k}">Analizar</button>`}</div>`}).join('');
+  } else {
+    const nx=all.map(x=>x[0]).filter(m=>m.d>S.day)[0];
+    h+=`<div class="mut" style="margin-top:8px">Sin partidos de ${esc(nm)} el ${S.day}.</div>`;
+    if(nx)h+=`<div style="margin-top:6px"><button class="sm sec" data-act="goday" data-d="${nx.d}">Ir al próximo día con partidos (${nx.d})</button></div>`;
+  }
+  h+=`<div class="mut" style="font-size:11px;margin-top:8px">${S.auto&&S.auto.at?'Datos actualizados por el servidor: '+new Date(S.auto.at).toLocaleString()+'.':'Calendario incluido en la página, cargado el '+SNAP+' (sin servidor).'} Las probabilidades son de un modelo o de las cuotas publicadas por la fuente.</div>`;
+  box.innerHTML=h;
+}
+
+let SEL=null;
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+function findTeams(q){
+  q=norm(q.trim());if(!q)return[];const out=[],seen=new Set();
+  for(const s in SP){
+    const names=new Set([...Object.keys(TEAMS[s]),...Object.keys(S.ratings[s]||{})]);
+    S.games.filter(g=>g.sport===s).forEach(g=>{names.add(g.home);names.add(g.away)});
+    SCHED.filter(m=>m.s===s).forEach(m=>{names.add(m.h);names.add(m.a)});
+    names.forEach(t=>{if(t&&norm(t).includes(q)&&!seen.has(s+'|'+t)){seen.add(s+'|'+t);out.push({s,t})}});
+  }
+  return out.slice(0,10);
+}
+function nextGame(s,t){
+  const nt=norm(t),td=today();
+  const l=S.games.filter(g=>g.sport===s&&(norm(g.home)===nt||norm(g.away)===nt));
+  const up=l.filter(g=>g.date>=td).sort((a,b)=>a.date<b.date?-1:1);
+  return up[0]||null;
+}
+const TIPS={
+ NFL:['Confirma al QB titular y los reportes de lesiones (miércoles a viernes): el QB es el ajuste más grande.','Busca números clave (3 y 7) y compra el medio punto si la línea está cerca.','Viento ≥ 15 mph o nieve castigan el juego aéreo y acercan el marcador.','Equipos con semana corta o viaje largo hacia el este rinden menos.'],
+ NBA:['Revisa back-to-back y días de descanso: pesan más que el viaje.','La baja de una estrella el mismo día mueve la línea 2–5 puntos: compara con tu número antes de apostar.','Rachas largas de visitante acumulan fatiga.'],
+ MLB:['El abridor es el factor principal: compara su forma reciente y el bullpen de ambos equipos.','Viento y parque cambian las carreras; con techo cerrado no cuenta el clima.','Para valor, mira el run line y el moneyline contra tu número, no el favorito por defecto.'],
+ SOC:['Espera las alineaciones confirmadas (≈ 1 h antes) y revisa bajas de delanteros y portero.','El empate existe: considera hándicap asiático o doble oportunidad.','Cuenta la carga de calendario (copas europeas, viajes) en equipos de rotación corta.']
+};
+function renderSearch(){
+  const box=$('sres');if(!box)return;
+  const q=$('q').value,ms=findTeams(q);
+  if(!ms.length){box.innerHTML=q.trim()?'<div class="mut">Sin coincidencias. Prueba con otro nombre.</div>':'<div class="mut" style="font-size:13px">Escribe el nombre de un equipo y te muestro su próximo partido cargado, un resumen de datos y sugerencias.</div>';return}
+  if(!SEL||!ms.some(m=>m.s===SEL.s&&m.t===SEL.t))SEL=ms[0];
+  let h=ms.length>1?'<div style="margin-bottom:8px">'+ms.map(m=>`<button class="sm sec" style="margin:0 6px 6px 0;${m.s===SEL.s&&m.t===SEL.t?'border-color:var(--ac);color:var(--ac)':''}" data-act="pick" data-s="${m.s}" data-t="${esc(m.t)}">${esc(m.t)} · ${SP[m.s].n}</button>`).join('')+'</div>':'';
+  const {s,t}=SEL,P=SP[s],g=nextGame(s,t),R=S.ratings[s]||{},e=TEAMS[s][t];
+  const sm0=g?null:SCHED.map((m,k)=>[m,k]).filter(([m])=>m.s===s&&m.d>=today()&&(norm(m.h)===norm(t)||norm(m.a)===norm(t))).sort((x,y)=>(x[0].d+x[0].t)<(y[0].d+y[0].t)?-1:1)[0];
+  h+=`<div><b style="font-size:17px">${esc(t)}</b> <span class="mut">· ${P.n}${e?' · '+e.c:''}${e&&e.r==='D'?' · estadio cerrado':e&&e.r==='R'?' · techo retráctil':''}</span></div>`;
+  h+=`<div class="mut" style="font-size:13px">Rating propio: ${has(R[t])?fmt(+R[t])+' '+P.u:'sin definir'}</div>`;
+  if(!g&&sm0){const [m,k]=sm0;
+    const pr=m.p?`<span class="tag">${esc(m.h)} ${m.p[0]} %</span>${m.p[2]!=null?`<span class="tag">empate ${m.p[2]} %</span>`:''}<span class="tag">${esc(m.a)} ${m.p[1]} %</span>`:'';
+    h+=`<div class="card" style="margin:10px 0 0"><div class="rank">Partido más próximo (calendario)</div><div style="font-size:17px;font-weight:700">${esc(m.a)} @ ${esc(m.h)}</div><div class="mut" style="font-size:13px">${m.d} · ${m.t} (hora de La Habana) · ${esc(t)} juega de ${norm(m.h)===norm(t)?'local':'visitante'}</div>${pr}<div style="margin-top:8px"><button class="sm" data-act="addsch" data-k="${k}">Analizar este partido</button></div></div>`;
+  } else if(!g){
+    h+=`<div class="card" style="margin:10px 0 0"><div class="warn">No hay un próximo partido cargado para ${esc(t)}.</div>
+    <div class="mut" style="font-size:13px;margin:4px 0 8px">Esta página no puede consultar calendarios sola. Busca el partido y cárgalo aquí:</div>
+    <a href="https://www.google.com/search?q=${encodeURIComponent('próximo partido '+t+' '+P.n)}" target="_blank" rel="noopener">Ver próximo partido en la web</a>
+    <div class="grid" style="margin-top:10px"><button class="sm" data-act="mk" data-s="${s}" data-t="${esc(t)}" data-side="home">Crear partido como local</button><button class="sm sec" data-act="mk" data-s="${s}" data-t="${esc(t)}" data-side="away">Crear como visitante</button></div></div>`;
+  } else {
+    const a=analyze(g),isHome=norm(g.home)===norm(t),opp=isHome?g.away:g.home,pp=a.parts;
+    const mine=(g.inj||[]).filter(x=>x.team===(isHome?'h':'a')),theirs=(g.inj||[]).filter(x=>x.team!==(isHome?'h':'a'));
+    const il=l=>l.length?l.map(x=>esc(x.name||TIERS[x.tier])+' ('+STAT[x.st][0]+')').join(', '):'ninguno cargado';
+    h+=`<div class="card" style="margin:10px 0 0"><div class="rank">Partido más próximo</div>
+    <div style="font-size:17px;font-weight:700">${esc(g.away)} @ ${esc(g.home)}</div>
+    <div class="mut" style="font-size:13px">${g.date}${g.date===today()?' (hoy)':''} · ${esc(t)} juega de ${isHome?'local':'visitante'} · línea del local: ${has(g.line)?fmt(n(g.line)):'—'}</div>`;
+    if(a.err){h+=`<div class="warn" style="margin-top:8px">${esc(a.err)}: complétalo en el partido para obtener una sugerencia.</div>`}
+    else{
+      h+=`<div style="margin-top:8px"><b>Datos disponibles</b></div><ul style="margin:4px 0 0 18px;padding:0;font-size:13px">
+      <li>Lesionados ${esc(t)}: ${il(mine)}</li><li>Lesionados ${esc(opp)}: ${il(theirs)}</li>
+      <li>Viaje del visitante: ${a.km?Math.round(a.km)+' km, ':''}${a.tz>0?a.tz+' h hacia el este':a.tz<0?Math.abs(a.tz)+' h hacia el oeste':'sin cambio de huso'}${isHome?'':' (a favor del local '+fmt(pp.trav)+')'}</li>
+      <li>Descanso: ${g.restH==='s'?'local corto':g.restH==='l'?'local largo':'local normal'} · ${g.restA==='s'?'visitante corto':g.restA==='l'?'visitante largo':'visitante normal'}</li>
+      <li>Clima: ${P.wx?(a.roof===0?'estadio cerrado, no cuenta':(has(g.temp)||has(g.wind)||g.precip?[has(g.temp)?g.temp+' °F':'',has(g.wind)?g.wind+' mph':'',g.precip==='r'?'lluvia':g.precip==='s'?'nieve':''].filter(Boolean).join(', ')+(pp.w>0?' → margen −'+Math.round(pp.w*100)+' %':''):'sin datos cargados')):'no aplica (pabellón cerrado)'}</li></ul>
+      <div style="margin-top:10px"><b>Sugerencia del sistema</b></div>`;
+      if(a.units>0){const mineSide=norm(a.team)===norm(t);
+        h+=`<div class="pick card" style="margin:6px 0 0"><div class="big" style="font-size:17px;font-weight:700">${esc(a.team)} ${fmt(a.spread)} · ${a.units}u · $${(a.units*.01*n(S.bank)).toFixed(0)}</div>
+        <span class="tag g">Ventaja ${fmt(a.edge)} ${P.u}</span><span class="tag">Prob. ≈ ${(a.prob*100).toFixed(1)} %</span>${a.noR?'<span class="tag w">Sin rating propio · confianza baja</span>':''}
+        <div class="mut" style="font-size:12px;margin-top:4px">${mineSide?'El sistema apoya a '+esc(t)+'.':'El sistema apoya al rival ('+esc(a.team)+'), no a '+esc(t)+'.'} Tu línea: ${esc(g.home)} ${fmt(a.myLine)} vs mercado ${fmt(n(g.line))}.</div></div>`;
+      } else h+=`<div class="mut" style="margin-top:4px">Sin ventaja suficiente (tu línea ${esc(g.home)} ${fmt(a.myLine)} vs mercado ${fmt(n(g.line))}): lo recomendable es pasar.</div>`;
+    }
+    h+=`<button class="sm sec" style="margin-top:10px" data-act="gogame" data-i="${S.games.indexOf(g)}">Abrir el partido para editarlo</button></div>`;
+  }
+  h+=`<div style="margin-top:12px"><b>Qué mirar en ${P.n}</b></div><ul style="margin:4px 0 0 18px;padding:0;font-size:13px" class="mut">${TIPS[s].map(x=>'<li>'+x+'</li>').join('')}</ul>`;
+  box.innerHTML=h;
+}
+
+function dayOptions(){
+  const ds=new Set(S.games.map(g=>g.date));SCHED.forEach(m=>{if(m.d>=today())ds.add(m.d)});ds.add(today());ds.add(S.day);
+  $('day').innerHTML=[...ds].sort().map(d=>`<option value="${d}"${d===S.day?' selected':''}>${d}${d===today()?' (hoy)':''}</option>`).join('');
+}
+const sel=(opts,v,attr)=>`<select ${attr}>${opts.map(([val,lab])=>`<option value="${val}"${String(v)===String(val)?' selected':''}>${lab}</option>`).join('')}</select>`;
+function renderGames(){
+  let h='';
+  dayGames().forEach(g=>{
+    const P=SP[g.sport],a=analyze(g),i=S.games.indexOf(g);
+    const names=Object.keys(TEAMS[g.sport]).concat(Object.keys(S.ratings[g.sport]||{})).filter((v,k,arr)=>arr.indexOf(v)===k).sort();
+    const dl=`<datalist id="tl${i}">${names.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`;
+    const ha=info(g.sport,g.home);
+    const hint=(a.err?esc(a.err):(a.noR?'Sin ratings: ajustes situacionales':'Tu línea: '+esc(g.home)+' '+fmt(a.myLine)))+(g.est?' · <span class="warn">línea estimada desde las probabilidades del modelo, no de una casa de apuestas: reemplázala por la real</span>':'');
+    const fld=(lab,f,extra='')=>`<div><label>${lab}</label><input type="number" step="any" inputmode="decimal" data-i="${i}" data-f="${f}" value="${esc(g[f]??'')}" ${extra}></div>`;
+    const inj=(g.inj||[]).map((x,j)=>`<div class="inj">${sel([['h','Local'],['a','Visit.']],x.team,`data-i="${i}" data-j="${j}" data-jf="team"`)}<input placeholder="Jugador" data-i="${i}" data-j="${j}" data-jf="name" value="${esc(x.name||'')}">${sel(TIERS.map((t,k)=>[k,t]),x.tier,`data-i="${i}" data-j="${j}" data-jf="tier"`)}${sel(STAT.map((s,k)=>[k,s[0]]),x.st,`data-i="${i}" data-j="${j}" data-jf="st"`)}<button class="sm sec" data-act="idel" data-i="${i}" data-j="${j}">✕</button></div>`).join('');
+    const rest=[['n','Normal'],['s',P.rest[0]<0?'Corto/B2B':'Corto'],['l','Largo']];
+    h+=`<details class="card" data-i="${i}" ${g._o?'open':''}><summary>${P.n} · ${esc(g.away||'?')} @ ${esc(g.home||'?')} <span class="mut" style="font-weight:400">${a.err?'':'→ '+esc(a.team)+' '+fmt(a.spread)+(a.units?' · '+a.units+'u':'')}</span></summary>${dl}
+    <div class="grid" style="margin-top:8px">
+    <div><label>Visitante</label><input list="tl${i}" data-i="${i}" data-f="away" value="${esc(g.away)}"></div>
+    <div><label>Local</label><input list="tl${i}" data-i="${i}" data-f="home" value="${esc(g.home)}"></div>
+    ${fld('Línea del local (mercado)','line')}${fld('Otros ajustes (+ favorece local)','other')}
+    ${fld('Mejor línea para apostar al local','bestH')}${fld('Mejor línea (del local) para apostar al visitante','bestA')}
+    </div>
+    <div class="mut" style="font-size:13px;margin:10px 0 4px"><b>Lesionados</b> <a href="https://www.google.com/search?q=${encodeURIComponent(g.home+' injury report')}" target="_blank" rel="noopener">local</a> · <a href="https://www.google.com/search?q=${encodeURIComponent(g.away+' injury report')}" target="_blank" rel="noopener">visitante</a></div>
+    ${inj}<button class="sm sec" data-act="iadd" data-i="${i}">+ Lesión</button>
+    <div class="mut" style="font-size:13px;margin:10px 0 4px"><b>Viaje y descanso</b> (visitante)</div>
+    <div class="grid">${fld('Km de viaje (auto si NFL/NBA/MLB)','km',`placeholder="${a.km?Math.round(a.km):''}"`)}${fld('Husos horarios (local − visitante)','tz',`placeholder="${a.err?'':a.tz}"`)}
+    <div><label>Descanso local</label>${sel(rest,g.restH||'n',`data-i="${i}" data-f="restH"`)}</div><div><label>Descanso visitante</label>${sel(rest,g.restA||'n',`data-i="${i}" data-f="restA"`)}</div></div>
+    ${P.wx?`<div class="mut" style="font-size:13px;margin:10px 0 4px"><b>Clima en el estadio local</b> ${a.roof===0?'(estadio cerrado: no cuenta)':a.roof===.5?'(techo retráctil: cuenta a medias)':''} <a href="https://www.google.com/search?q=${encodeURIComponent('clima '+g.home+' hoy')}" target="_blank" rel="noopener">ver pronóstico</a></div>
+    <div class="grid3">${fld('Temp (°F)','temp')}${fld('Viento (mph)','wind')}<div><label>Precipitación</label>${sel([['','Ninguna'],['r','Lluvia'],['s','Nieve']],g.precip||'',`data-i="${i}" data-f="precip"`)}</div></div>`:''}
+    <div class="row" style="margin-top:10px"><div class="mut" style="font-size:13px">${hint}</div>
+    <div style="display:flex;gap:6px"><input style="width:90px" type="number" inputmode="decimal" placeholder="Margen real" data-res="${i}"><button class="sm sec" data-act="res" data-i="${i}">Resultado</button><button class="sm sec" data-act="del" data-i="${i}">✕</button></div></div></details>`;});
+  $('games').innerHTML=h||'<div class="card mut">No hay partidos para este día.</div>';
+}
+function renderRatings(){
+  const s=S.rsport,P=SP[s],R=S.ratings[s]||(S.ratings[s]={});
+  $('hfaU').textContent=P.u;$('hfa').value=hfaOf(s);
+  const AR=(S.auto&&S.auto.r&&S.auto.r[s])||{};
+  const ts=Object.keys(TEAMS[s]).concat(Object.keys(R),Object.keys(AR)).filter((v,k,a)=>a.indexOf(v)===k).sort();
+  $('ratings').innerHTML=ts.length?ts.map(t=>`<div class="rat"><div>${esc(t)}</div><input type="number" step="any" inputmode="decimal" data-team="${esc(t)}" placeholder="${has(AR[t])?'auto '+r1(AR[t]):'—'}" value="${has(R[t])?R[t]:''}"></div>`).join(''):'<div class="mut">Aún no hay equipos.</div>';
+}
+function renderAll(){dayOptions();renderLeagues();renderPicks();renderGames();renderRatings();save()}
+
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.jf){S.games[+t.dataset.i].auto=false;const x=S.games[+t.dataset.i].inj[+t.dataset.j];x[t.dataset.jf]=t.dataset.jf==='name'?t.value:t.value;if(t.dataset.jf!=='name'&&t.dataset.jf!=='team')x[t.dataset.jf]=+t.value;renderPicks();save();return}
+  if(t.dataset.f!==undefined){const g=S.games[+t.dataset.i];g[t.dataset.f]=t.value;g.auto=false;if(t.dataset.f==='line')g.est=false;renderPicks();save();return}
+  if(t.dataset.team!==undefined){const R=S.ratings[S.rsport];if(t.value==='')delete R[t.dataset.team];else R[t.dataset.team]=parseFloat(t.value);renderPicks();save()}
+});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.f==='home'||t.dataset.f==='away'||t.dataset.f==='restH'||t.dataset.f==='restA'||t.dataset.jf){renderGames();renderPicks()}});
+document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.i!==undefined&&d.tagName==='DETAILS'){S.games[+d.dataset.i]._o=d.open;save()}},true);
+document.addEventListener('click',e=>{
+  const t=e.target.closest('[data-act]');if(!t)return;const i=+t.dataset.i,g=S.games[i];
+  switch(t.dataset.act){
+  case'lsport':S.lsport=t.dataset.v;S.league=null;renderLeagues();save();break;
+  case'league':S.league=t.dataset.v;renderLeagues();save();break;
+  case'goday':S.day=t.dataset.d;$('addDate').value=S.day;renderAll();break;
+  case'addsch':{const m=SCHED[+t.dataset.k];S.games.push(schedGame(m));S.day=m.d;$('addDate').value=m.d;renderAll();document.getElementById('games').scrollIntoView({behavior:'smooth'});break}
+  case'pick':SEL={s:t.dataset.s,t:t.dataset.t};renderSearch();break;
+  case'gogame':S.day=g.date;g._o=true;renderAll();document.getElementById('games').scrollIntoView({behavior:'smooth'});break;
+  case'mk':{const d=$('addDate').value||S.day,nm=t.dataset.t,h=t.dataset.side==='home';
+    S.games.push({sport:t.dataset.s,date:d,away:h?'':nm,home:h?nm:'',line:'',inj:[],_o:true});S.day=d;renderAll();document.getElementById('games').scrollIntoView({behavior:'smooth'});break}
+  case'del':S.games.splice(i,1);renderAll();break;
+  case'iadd':g._o=true;g.auto=false;(g.inj=g.inj||[]).push({team:'h',name:'',tier:1,st:0});renderGames();renderPicks();save();break;
+  case'idel':g._o=true;g.auto=false;g.inj.splice(+t.dataset.j,1);renderGames();renderPicks();save();break;
+  case'res':{const inp=document.querySelector(`[data-res="${i}"]`);if(!has(inp.value)){inp.focus();return}
+    const a=analyze(g);
+    if(!a.err&&!a.noR){const err=n(inp.value)-a.margin,d=n(S.k)*err,R=S.ratings[g.sport];
+      R[g.home]=r1(n(R[g.home])+d);R[g.away]=r1(n(R[g.away])-d)}
+    S.games.splice(i,1);renderAll();break}
+  }
+});
+$('day').onchange=e=>{S.day=e.target.value;$('addDate').value=S.day;renderLeagues();renderPicks();renderGames();save()};
+$('q').oninput=()=>{SEL=null;renderSearch()};
+$('bank').oninput=e=>{S.bank=n(e.target.value);renderPicks();save()};
+$('sport').onchange=e=>{S.sport=e.target.value;save()};
+$('addDate').onchange=e=>{if(e.target.value){S.day=e.target.value;renderAll()}};
+$('addBulk').onclick=()=>{
+  $('bulk').value.split('\n').forEach(l=>{const m=l.match(/^\s*(.+?)\s*@\s*(.+?)\s*[,;]\s*([+-]?\d+(?:\.\d+)?)\s*$/);
+    if(m)S.games.push({sport:S.sport,date:$('addDate').value||S.day,away:m[1],home:m[2],line:m[3],inj:[]})});
+  S.day=$('addDate').value||S.day;$('bulk').value='';renderAll()};
+$('addOne').onclick=()=>{S.games.push({sport:S.sport,date:$('addDate').value||S.day,away:'',home:'',line:'',inj:[],_o:true});S.day=$('addDate').value||S.day;renderAll()};
+$('rsport').onchange=e=>{S.rsport=e.target.value;renderRatings();save()};
+$('hfa').oninput=e=>{S.hfa[S.rsport]=e.target.value;renderPicks();save()};
+$('addTeam').onclick=()=>{const v=$('newTeam').value.trim();if(v){const R=S.ratings[S.rsport];if(!(v in R))R[v]=0;$('newTeam').value='';renderAll()}};
+$('impCsv').onclick=()=>{const R=S.ratings[S.rsport];$('csv').value.split('\n').forEach(l=>{const p=l.split(/[,;\t]/);if(p.length>=2&&p[0].trim()&&has(p[1]))R[p[0].trim()]=parseFloat(p[1])});$('csv').value='';renderAll()};
+$('kf').oninput=e=>{S.k=n(e.target.value);save()};
+
+function parseOdds(v){v=String(v||'').trim();if(!v)return null;const x=parseFloat(v);if(isNaN(x))return null;
+  if(/^[+-]/.test(v)||Math.abs(x)>=100)return x>0?1+x/100:1+100/-x;return x>1?x:null}
+const toAm=d=>d>=2?'+'+Math.round((d-1)*100):String(Math.round(-100/(d-1)));
+function renderTools(){
+  const a=parseOdds($('oa').value),b=parseOdds($('ob').value),mp=has($('mp').value)?n($('mp').value)/100:null;
+  if(!a){$('tools').innerHTML='Introduce una cuota para empezar.';return}
+  let h=`Decimal ${r1(a)} · americana ${toAm(a)} · prob. implícita ${(100/a).toFixed(1)} %`;
+  let pf=1/a;
+  if(b){const ia=1/a,ib=1/b,tot=ia+ib;pf=ia/tot;h+=`<br>Margen de la casa ${((tot-1)*100).toFixed(1)} % · prob. sin margen: A ${(ia/tot*100).toFixed(1)} % / B ${(ib/tot*100).toFixed(1)} %`}
+  if(mp!==null){const ev=mp*(a-1)-(1-mp);h+=`<br>Punto de equilibrio ${(100/a).toFixed(1)} % · tu prob. ${(mp*100).toFixed(1)} % → EV por $1: <b style="color:${ev>0?'var(--ac)':'var(--bad)'}">${ev>0?'+':''}${ev.toFixed(3)}</b>${b?` · ventaja sobre el mercado sin margen: ${((mp-pf)*100).toFixed(1)} pts`:''}`;
+    if(ev>0&&a>1){const k=ev/(a-1);h+=`<br>Kelly completo ${(k*100).toFixed(1)} % del bankroll; Walters usa 1–3 unidades (1–3 %), así que ${(k*100)>3?'se queda muy por debajo':'es coherente'}.`}}
+  $('tools').innerHTML=h;
+}
+$('oa').oninput=$('ob').oninput=$('mp').oninput=renderTools;
+
+$('bank').value=S.bank;$('kf').value=S.k;$('sport').value=S.sport;$('rsport').value=S.rsport;$('addDate').value=S.day;
+renderAll();renderTools();
+function syncAuto(){
+  const td=today();
+  S.games=S.games.filter(g=>!(g.auto&&g.date<td));
+  SCHED.forEach(m=>{
+    if(m.d<td)return;
+    const ex=S.games.find(g=>g.sport===m.s&&g.date===m.d&&g.home===m.h&&g.away===m.a);
+    const ng=schedGame(m);ng._o=false;ng.auto=true;
+    if(!ex)S.games.push(ng);
+    else if(ex.auto){ng._o=ex._o;S.games[S.games.indexOf(ex)]=ng}
+  });
+}
+async function loadSlate(){
+  try{
+    const r=await fetch('data/slate.json?'+Date.now(),{cache:'no-store'});
+    if(!r.ok)return;
+    const d=await r.json();
+    if(!d||!d.generated)return;
+    SLATE=d;S.auto={r:d.ratings||{},hfa:d.hfa||{},at:d.generated};
+    if(Array.isArray(d.games)&&d.games.length)SCHED=d.games;
+    syncAuto();
+    $('upd').textContent='datos del servidor: '+new Date(d.generated).toLocaleString();
+    renderAll();
+  }catch(e){}
+}
+loadSlate();setInterval(loadSlate,600000);
+</script>
+</body>
+</html>
