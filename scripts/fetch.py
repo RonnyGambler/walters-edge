@@ -15,7 +15,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'docs', 'data')
 TZ = int(os.environ.get('TZ_OFFSET', '-5'))          # La Habana en invierno
 DAYS_AHEAD = int(os.environ.get('DAYS_AHEAD', '6'))
-UA = {'User-Agent': 'walters-edge/1.0 (proyecto personal)'}
+UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+      'Accept': 'application/json,text/plain,*/*'}
+DEBUG = []   # diagnóstico: se guarda en docs/data/debug.json
 
 LEAGUES = [  # clave, deporte, ruta ESPN, ¿clima?
     ('nfl', 'NFL', 'football/nfl', True),
@@ -45,9 +47,16 @@ def get_json(url, retries=2):
         try:
             req = urllib.request.Request(url, headers=UA)
             with urllib.request.urlopen(req, timeout=25) as r:
-                return json.loads(r.read().decode('utf-8'))
+                body = r.read().decode('utf-8')
+                j = json.loads(body)
+                if len(DEBUG) < 60:
+                    DEBUG.append({'url': url[:140].split('apiKey=')[0], 'ok': True, 'bytes': len(body),
+                                  'keys': list(j.keys())[:8] if isinstance(j, dict) else 'lista'})
+                return j
         except Exception as e:
             log('  aviso:', url[:90], '->', e)
+            if len(DEBUG) < 60:
+                DEBUG.append({'url': url[:140].split('apiKey=')[0], 'ok': False, 'error': str(e)[:200]})
             time.sleep(1.5 * (i + 1))
     return None
 
@@ -406,6 +415,8 @@ def main():
     save('geo_cache.json', geo)
     games.sort(key=lambda g: (g['d'], g['t']))
     save('slate.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': TZ, 'hfa': hfa, 'ratings': ratings, 'games': games})
+    save('debug.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'python': sys.version.split()[0],
+                        'partidos': len(games), 'peticiones': DEBUG})
     log('listo:', len(games), 'partidos')
 
 
