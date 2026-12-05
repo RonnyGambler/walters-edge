@@ -18,6 +18,7 @@ DAYS_AHEAD = int(os.environ.get('DAYS_AHEAD', '6'))
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
       'Accept': 'application/json,text/plain,*/*'}
 DEBUG = []   # diagnóstico: se guarda en docs/data/debug.json
+ERRS = {}
 
 LEAGUES = [  # clave, deporte, ruta ESPN, ¿clima?
     ('nfl', 'NFL', 'football/nfl', True),
@@ -49,14 +50,21 @@ def get_json(url, retries=2):
             with urllib.request.urlopen(req, timeout=25) as r:
                 body = r.read().decode('utf-8')
                 j = json.loads(body)
-                if len(DEBUG) < 60:
+                if len(DEBUG) < 15:
                     DEBUG.append({'url': url[:140].split('apiKey=')[0], 'ok': True, 'bytes': len(body),
                                   'keys': list(j.keys())[:8] if isinstance(j, dict) else 'lista'})
                 return j
+        except urllib.error.HTTPError as e:
+            log('  aviso:', url[:90], '->', e)
+            k = url.split('?')[0].split('apiKey=')[0] + ' -> ' + str(e)[:80]
+            ERRS.setdefault(k, {'veces': 0, 'ejemplo': url[:160].split('apiKey=')[0]})['veces'] += 1
+            if 400 <= e.code < 500 and e.code != 429:
+                return None          # un 4xx no mejora reintentando
+            time.sleep(1.5 * (i + 1))
         except Exception as e:
             log('  aviso:', url[:90], '->', e)
-            if len(DEBUG) < 60:
-                DEBUG.append({'url': url[:140].split('apiKey=')[0], 'ok': False, 'error': str(e)[:200]})
+            k = url.split('?')[0].split('apiKey=')[0] + ' -> ' + str(e)[:80]
+            ERRS.setdefault(k, {'veces': 0, 'ejemplo': url[:160].split('apiKey=')[0]})['veces'] += 1
             time.sleep(1.5 * (i + 1))
     return None
 
@@ -113,11 +121,27 @@ def line_from_probs(sport, pH, pA, pD):
 
 
 # ---------- ESPN ----------
+RANGE_OK = True   # si ESPN rechaza los rangos de fechas, se pasa a pedir día por día
+
+
 def scoreboard(path, d1, d2):
-    url = 'https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard?dates=%s-%s&limit=400' % (
-        path, d1.strftime('%Y%m%d'), d2.strftime('%Y%m%d'))
-    j = get_json(url)
-    return (j or {}).get('events') or []
+    global RANGE_OK
+    base = 'https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard' % path
+    if RANGE_OK:
+        rng = '%s-%s' % (d1.strftime('%Y%m%d'), d2.strftime('%Y%m%d'))
+        j = get_json('%s?dates=%s&limit=1000' % (base, rng)) or get_json('%s?dates=%s' % (base, rng))
+        if j is not None:
+            return j.get('events') or []
+        RANGE_OK = False
+        log('rangos de fechas rechazados: se pide día por día')
+    evs, seen, d = [], set(), d1
+    while d <= d2:
+        j = get_json('%s?dates=%s' % (base, d.strftime('%Y%m%d')))
+        for e in (j or {}).get('events') or []:
+            if e.get('id') not in seen:
+                seen.add(e.get('id')); evs.append(e)
+        d += dt.timedelta(days=1)
+    return evs
 
 
 def parse_event(e):
@@ -147,7 +171,8 @@ def season_start(sport, today):
 def update_results(results, today):
     for key, sport, path, _ in LEAGUES:
         store = results.setdefault(key, {})
-        start = today - dt.timedelta(days=5) if store else season_start(sport, today)
+        boot = results.setdefault('_boot', {})
+        start = today - dt.timedelta(days=5) if boot.get(key) else season_start(sport, today)
         end = today
         d = start
         while d <= end:
@@ -163,6 +188,8 @@ def update_results(results, today):
                 store[p['id']] = [p['date'], team_name(p['h']['team'], sport),
                                   team_name(p['a']['team'], sport), hs, as_, int(p['neutral'])]
             d = d2 + dt.timedelta(days=1)
+        boot[key] = True
+        save('results.json', results)
         log('resultados', key, len(store))
     return results
 
@@ -416,7 +443,7 @@ def main():
     games.sort(key=lambda g: (g['d'], g['t']))
     save('slate.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': TZ, 'hfa': hfa, 'ratings': ratings, 'games': games})
     save('debug.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'python': sys.version.split()[0],
-                        'partidos': len(games), 'peticiones': DEBUG})
+                        'partidos': len(games), 'errores': ERRS, 'ejemplos_ok': DEBUG})
     log('listo:', len(games), 'partidos')
 
 
