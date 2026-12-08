@@ -283,6 +283,18 @@ def parse_odds(c, h, a, sport):
     return line, est, p
 
 
+def parse_ou(c):
+    """Línea de totales (over/under) si el feed la trae; None si no."""
+    o = (c.get('odds') or [None])[0]
+    if not o:
+        return None
+    v = _dig(o, ('overUnder',), ('total', 'over', 'close', 'line'), ('total', 'over', 'open', 'line'))
+    try:
+        return float(str(v).lower().replace('o', '').replace('u', '').strip())
+    except Exception:
+        return None
+
+
 def fetch_best_lines(cache, now):
     """Mejores líneas (varias casas) con The Odds API. Solo NFL y NBA, cada ODDS_REFRESH_HOURS."""
     key = os.environ.get('ODDS_API_KEY')
@@ -309,7 +321,7 @@ def fetch_best_lines(cache, now):
                         elif oc.get('name') == an and oc.get('point') is not None:
                             ap.append(-oc['point'])   # en perspectiva del local
             if hp and ap:
-                out['%s|%s|%s' % (lk, hn.lower(), an.lower())] = {'line': median(hp), 'bestH': max(hp), 'bestA': min(ap)}
+                out['%s|%s|%s' % (lk, hn.lower(), an.lower())] = {'line': median(hp), 'bestH': max(hp), 'bestA': min(ap), 'nb': len(hp)}
     return out, {'at': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'lines': out}
 
 
@@ -394,6 +406,7 @@ def main():
     geo = load('geo_cache.json', {})
 
     games = []
+    inj_ok = {}
     for key, sport, path, wx in LEAGUES:
         evs = [parse_event(e) for e in scoreboard(path, today, today + dt.timedelta(days=DAYS_AHEAD))]
         evs = [p for p in evs if p and p['state'] == 'pre']
@@ -403,6 +416,8 @@ def main():
                 t = p[s]['team']
                 name_map[t.get('displayName')] = team_name(t, sport)
         inj = fetch_injuries(path, sport, name_map, stars) if sport != 'SOC' and evs else {}
+        if sport != 'SOC' and evs:
+            inj_ok[sport] = bool(inj)          # el feed de lesiones respondió con datos
         for p in evs:
             try:
                 utc = parse_utc(p['date'])
@@ -418,10 +433,15 @@ def main():
             if bl:
                 line, est = bl['line'], False
                 g['bestH'], g['bestA'] = bl['bestH'], bl['bestA']
+                if bl.get('nb'):
+                    g['nb'] = bl['nb']
             if line is not None:
                 g['line'], g['est'] = line, est
             if pr:
                 g['p'] = pr
+            ou = parse_ou(p['c'])
+            if ou is not None:
+                g['ou'] = ou
             ij = [dict(x, team='h') for x in inj.get(hn, [])] + [dict(x, team='a') for x in inj.get(an, [])]
             if ij:
                 g['inj'] = ij
@@ -441,7 +461,8 @@ def main():
         log('partidos', key, len([x for x in games if x['l'] == key]))
     save('geo_cache.json', geo)
     games.sort(key=lambda g: (g['d'], g['t']))
-    save('slate.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': TZ, 'hfa': hfa, 'ratings': ratings, 'games': games})
+    save('slate.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'tz': TZ, 'hfa': hfa, 'ratings': ratings, 'games': games,
+                     'meta': {'inj_ok': inj_ok, 'odds_cache_at': odds_cache.get('at')}})
     save('debug.json', {'generated': now.strftime('%Y-%m-%dT%H:%M:%SZ'), 'python': sys.version.split()[0],
                         'partidos': len(games), 'errores': ERRS, 'ejemplos_ok': DEBUG})
     log('listo:', len(games), 'partidos')

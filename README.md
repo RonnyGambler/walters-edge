@@ -35,3 +35,9 @@ La página aplica el método Walters: línea propia vs mercado, ajustes por lesi
 
 ## Probar en local
 `python scripts/fetch.py` (solo biblioteca estándar) y abre `docs/index.html` con un servidor estático (`python -m http.server -d docs`).
+
+
+## Top 5 del Día (novedades)
+- `docs/top5.js`: selector del Top 5 (Delta > 0, edge ≥ 3 %, confianza 0-100, diversificación 2/sport · 1/liga · 2/mercado, unidades por Delta), mercados hándicap, moneyline y totales, detalle de partido (últimos 10 con filtro local/visitante, H2H filtrable, tendencias con fuente y fecha, razonamiento) y historial de versiones en el navegador.
+- `scripts/fetch.py` ahora también publica la línea de totales (`ou`), nº de casas (`nb`) y `meta.inj_ok` (si el feed de lesiones respondió).
+- Límites: xG, córners y tarjetas no existen en el feed gratuito de ESPN (se muestran como "—"); lesiones de fútbol no disponibles; el H2H solo cubre la temporada cargada; el historial y la estabilidad del Delta se guardan en el navegador de cada usuario (GitHub Pages no puede escribir datos).

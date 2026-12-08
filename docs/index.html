@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Walters Edge – Top 3 del día</title>
+<title>Walters Edge – Top 5 del día</title>
 <style>
 :root{color-scheme:dark;--bg:#0a0e13;--card:#141b24;--line:#2a3441;--tx:#e8edf3;--mut:#8b98a8;--ac:#3ddc97;--warn:#f5b942;--bad:#ff6b6b}
 *{box-sizing:border-box}
@@ -30,11 +30,20 @@ button.sm{width:auto;padding:5px 10px;font-size:13px}
 .disc{font-size:12px;color:var(--mut);margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
 details>summary{cursor:pointer;font-weight:600;padding:2px 0}
 a{color:var(--ac)}
+
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--warn);margin-right:6px}
+.dot.live{background:var(--ac);animation:pl 1.6s infinite}@keyframes pl{0%{box-shadow:0 0 0 0 rgba(61,220,151,.6)}70%{box-shadow:0 0 0 8px rgba(61,220,151,0)}100%{box-shadow:0 0 0 0 rgba(61,220,151,0)}}
+.tip{position:relative}.tipbox{position:absolute;right:0;top:34px;width:min(300px,80vw);background:#0c1117;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:var(--tx);z-index:5}
+.mback{position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:50;overflow-y:auto;padding:12px}
+.mbox{max-width:760px;margin:0 auto;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px}
+table.t{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}table.t th{color:var(--mut);font-weight:500;text-align:left}table.t td,table.t th{padding:3px 4px;border-top:1px solid var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:620px){.two{grid-template-columns:1fr}}
+.t5 .big{font-size:17px}
 </style>
 </head>
 <body>
 <h1>Walters Edge</h1>
-<div class="sub">Top 3 apuestas por día · NFL, NBA, MLB y fútbol · <span id="upd">sin conexión al servidor de datos</span> · ratings + lesiones + viaje + descanso + clima, con el tamaño de apuesta estilo Walters.</div>
+<div class="sub">Top 5 del Día · NFL, NBA, MLB y fútbol · <span id="upd">sin conexión al servidor de datos</span> · ratings + lesiones + viaje + descanso + clima, con el tamaño de apuesta estilo Walters.</div>
 
 <div class="card">
   <label>🔎 Buscar equipo</label>
@@ -53,7 +62,7 @@ a{color:var(--ac)}
   <div><label>Sport (agregar)</label><select id="sport"><option value="NFL">NFL</option><option value="NBA">NBA</option><option value="MLB">MLB</option><option value="SOC">Fútbol</option></select></div>
 </div></div>
 
-<h2>⭐ Las 3 mejores apuestas del día</h2>
+<h2>🔥 Top 5 del Día</h2>
 <div id="picks"></div>
 
 <h2>Partidos del día</h2>
@@ -96,11 +105,13 @@ a{color:var(--ac)}
 <b>Lesiones</b>: cada jugador suma según su nivel y su estado (Out 100 %, Dudoso 80 %, Cuestionable 40 %, Probable 10 %).<br>
 <b>Viaje</b>: distancia y cambio de huso (más pesado hacia el este); se calcula solo con las ciudades de NFL/NBA/MLB. En fútbol escríbelo a mano.<br>
 <b>Ventaja</b> = tu línea contra el mejor número disponible. En NFL se suma un bono si cruza 3, 7, 6, 10, 4 o 14.<br>
-<b>Unidades</b> (1u = 1 % del bankroll, máx. 3u) según la ventaja medida en desviaciones típicas del deporte, para comparar deportes distintos. El Top 3 ordena por esa ventaja; sin rating propio la confianza baja y se limita a 1u.
+<b>Unidades</b> (1u = 1 % del bankroll, máx. 3u) según la ventaja medida en desviaciones típicas del deporte, para comparar deportes distintos. Sin rating propio no entra al Top 5.
+<br><b>Top 5 del Día</b>: candidatos con Delta &gt; 0 y edge ≥ 3 % en las próximas 36 h (hándicap, moneyline y totales); confianza 0–100 = datos completos 30 % + estabilidad del Delta 25 % + liquidez 20 % + coherencia con forma/H2H 15 % + frescura 10 %; diversificación (máx. 2 por deporte, 1 por liga, 2 por mercado); orden por Delta × confianza; unidades por Delta (≥5 → 3u, ≥3 → 2u, ≥1.5 → 1u).
 </div>
 
-<div class="disc">El calendario y las probabilidades de las ligas son una foto cargada el 2026-12-02 (no se actualizan solos). La página no puede conectarse sola a cuotas, listas de lesionados ni pronósticos del clima: cada partido trae enlaces de búsqueda rápida, y tú introduces los datos. Los valores de lesiones, viaje, descanso y clima son aproximaciones razonables, no cifras oficiales de Walters. Ninguna fórmula garantiza ganancias; apuesta solo lo que puedas perder y donde sea legal.</div>
+<div class="disc">Walters Edge es una herramienta de análisis estadístico. No garantiza ganancias. Apuesta solo lo que puedas permitirte perder. Verifica la legalidad de las apuestas en tu jurisdicción. La página no coloca apuestas: solo analiza y recomienda. Los datos (calendario, líneas, resultados, lesiones de NFL/NBA/MLB y clima) los actualiza un servidor gratuito cada ~30 minutos desde fuentes públicas; las lesiones de fútbol, xG, córners y tarjetas no están disponibles en el feed gratuito y se muestran como no disponibles. Los valores de lesiones, viaje, descanso y clima son aproximaciones, no cifras oficiales de Walters.</div>
 
+<script src="top5.js"></script>
 <script>
 const SP={
  NFL:{n:'NFL',hfa:2.5,sd:13.5,u:'pts',keys:{3:.6,7:.4,6:.25,10:.25,4:.2,14:.2,1:.1},rest:[-1,1],inj:[5.5,2,1,.5,.2],wx:true},
@@ -178,26 +189,7 @@ function analyze(g){
 }
 
 function dayGames(){return S.games.filter(g=>g.date===S.day)}
-function renderPicks(){
-  const list=dayGames(),out=[];let bad=0;
-  list.forEach(g=>{const a=analyze(g);if(a.err)bad++;else out.push({g,a})});
-  const bets=out.filter(o=>o.a.units>0).sort((x,y)=>y.a.score-x.a.score);
-  const top=bets.slice(0,3);let h='',exp=0;
-  top.forEach(({g,a},i)=>{
-    const P=SP[g.sport],stake=a.units*.01*n(S.bank);exp+=stake;const p=a.parts;
-    h+=`<div class="card pick"><div class="rank">#${i+1} · ${P.n}</div><div class="row"><div class="big">${esc(a.team)} ${fmt(a.spread)}</div><div class="big" style="color:var(--ac)">${a.units}u · $${stake.toFixed(0)}</div></div>
-    <div class="mut">${esc(g.away)} @ ${esc(g.home)}</div>
-    <span class="tag g">Ventaja ${fmt(a.edge)} ${P.u}</span>${a.bonus>0?`<span class="tag g">Nº clave +${r1(a.bonus)}</span>`:''}<span class="tag">Prob. ≈ ${(a.prob*100).toFixed(1)} %</span>${a.noR?'<span class="tag w">Sin rating propio · confianza baja</span>':''}
-    <div class="mut" style="font-size:12px;margin-top:6px">Tu línea ${esc(g.home)} ${fmt(a.myLine)} vs mercado ${fmt(n(g.line))} · Desglose (a favor del local): ratings ${fmt(p.ratings)}, lesiones ${fmt(p.inj)}, viaje ${fmt(p.trav)}${a.km?` (${Math.round(a.km)} km)`:''}, descanso ${fmt(p.rest)}, otros ${fmt(p.other)}${p.w>0?`, clima −${Math.round(p.w*100)} % del margen`:''}</div></div>`});
-  if(!top.length)h='<div class="card mut">Ninguna apuesta con ventaja suficiente para este día. Añade partidos, líneas, lesiones y clima — pasar también es parte del sistema.</div>';
-  else h+=`<div class="mut" style="font-size:13px">Exposición del Top 3: $${exp.toFixed(0)} (${(exp/Math.max(1,n(S.bank))*100).toFixed(1)} % del bankroll)</div>`;
-  const rest=out.length-top.length;
-  if(rest||bad)h+=`<div class="mut" style="font-size:13px;margin-top:4px">${list.length} partidos analizados · ${rest} fuera del Top 3${bad?` · <span class="warn">${bad} incompletos</span>`:''}</div>`;
-  $('picks').innerHTML=h;
-  renderSearch();
-}
-
-
+function renderPicks(){T5.render()}
 
 const LG={SOC:[['epl','Premier League'],['la_liga','LaLiga'],['serie_a','Serie A'],['bundesliga','Bundesliga'],['ligue_1','Ligue 1'],['champions_league','Champions League']],NBA:[['nba','NBA']],NFL:[['nfl','NFL']],MLB:[['mlb','MLB']]};
 const LS=[['SOC','⚽ Fútbol'],['NBA','🏀 Basketball'],['MLB','⚾ Béisbol'],['NFL','🏈 NFL']];
@@ -207,7 +199,8 @@ function ppf(p){const a=[-39.69683028665376,220.9460984245205,-275.9285104469687
   if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
   q=p-.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1)}
 function schedGame(m){
-  const g={sport:m.s,date:m.d,away:m.a,home:m.h,line:'',inj:[],_o:true};
+  const g={sport:m.s,date:m.d,time:m.t,lg:m.l,away:m.a,home:m.h,line:'',inj:[],_o:true};
+  if(m.ou!=null)g.ou=String(m.ou);if(m.nb)g.nb=m.nb;
   if(m.p){const dr=m.p[2]||0,pH=(m.p[0]+dr/2)/(m.p[0]+m.p[1]+dr),mg=SP[m.s].sd*ppf(Math.min(.995,Math.max(.005,pH))),st=m.s==='SOC'?.25:.5;
     g.line=String(Math.round(-mg/st)*st);g.est=true;g.prob=m.p}
   if(m.line!==undefined&&m.line!==null){g.line=String(m.line);g.est=!!m.est}
@@ -232,7 +225,7 @@ function renderLeagues(){
     h+=day.map(([m,k])=>{
       const dup=S.games.some(g=>g.sport===m.s&&g.date===m.d&&g.home===m.h&&g.away===m.a);
       const pr=m.p?`<div class="mut" style="font-size:12px">Prob.: ${esc(m.h)} ${m.p[0]} %${m.p[2]!=null?' · empate '+m.p[2]+' %':''} · ${esc(m.a)} ${m.p[1]} %</div>`:'';
-      return `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:0"><div>${m.t} · ${esc(m.a)} @ ${esc(m.h)}</div>${pr}</div>${dup?'<span class="mut" style="font-size:12px;white-space:nowrap">✓ añadido</span>':`<button class="sm" data-act="addsch" data-k="${k}">Analizar</button>`}</div>`}).join('');
+      return `<div class="row" style="padding:8px 0;border-top:1px solid var(--line)"><div style="min-width:0"><div>${m.t} · ${esc(m.a)} @ ${esc(m.h)}</div>${pr}<div><button class="sm sec" style="margin-top:5px" data-act="detail" data-k="${k}">Ver análisis</button></div></div>${dup?'<span class="mut" style="font-size:12px;white-space:nowrap">✓ añadido</span>':`<button class="sm" data-act="addsch" data-k="${k}">Analizar</button>`}</div>`}).join('');
   } else {
     const nx=all.map(x=>x[0]).filter(m=>m.d>S.day)[0];
     h+=`<div class="mut" style="margin-top:8px">Sin partidos de ${esc(nm)} el ${S.day}.</div>`;
@@ -440,7 +433,7 @@ async function loadSlate(){
     renderAll();
   }catch(e){}
 }
-loadSlate();setInterval(loadSlate,600000);
+loadSlate();setInterval(loadSlate,60000);
 </script>
 </body>
 </html>
