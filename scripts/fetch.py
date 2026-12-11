@@ -30,10 +30,13 @@ LEAGUES = [  # clave, deporte, ruta ESPN, ¿clima?
     ('bundesliga', 'SOC', 'soccer/ger.1', True),
     ('ligue_1', 'SOC', 'soccer/fra.1', True),
     ('champions_league', 'SOC', 'soccer/uefa.champions', True),
+    ('laliga2', 'SOC', 'soccer/esp.2', True),          # LaLiga Hypermotion
+    ('mls', 'SOC', 'soccer/usa.1', True),               # Major League Soccer
+    ('nhl', 'NHL', 'hockey/nhl', False),                # pabellones cerrados: sin clima
 ]
-SD = {'NFL': 13.5, 'NBA': 12.0, 'MLB': 4.4, 'SOC': 1.6}
-CAP = {'NFL': 28, 'NBA': 25, 'MLB': 9, 'SOC': 4}
-DEF_HFA = {'NFL': 2.5, 'NBA': 2.5, 'MLB': 0.3, 'SOC': 0.35}
+SD = {'NFL': 13.5, 'NBA': 12.0, 'MLB': 4.4, 'SOC': 1.6, 'NHL': 2.3}
+CAP = {'NFL': 28, 'NBA': 25, 'MLB': 9, 'SOC': 4, 'NHL': 6}
+DEF_HFA = {'NFL': 2.5, 'NBA': 2.5, 'MLB': 0.3, 'SOC': 0.35, 'NHL': 0.25}
 ALIAS = {"D-backs": "Diamondbacks"}
 ODDS_KEYS = {'nfl': 'americanfootball_nfl', 'nba': 'basketball_nba'}
 ODDS_REFRESH_HOURS = 6   # The Odds API gratis: 500 créditos/mes
@@ -116,7 +119,7 @@ def line_from_probs(sport, pH, pA, pD):
     pp = (pH + (pD or 0) / 2) / tot
     pp = min(.995, max(.005, pp))
     margin = SD[sport] * NormalDist().inv_cdf(pp)
-    st = .25 if sport == 'SOC' else .5
+    st = .25 if sport in ('SOC', 'NHL') else .5
     return round(round(-margin / st) * st, 2) + 0.0
 
 
@@ -154,11 +157,16 @@ def parse_event(e):
     st = (e.get('status') or {}).get('type') or {}
     return {'id': str(e.get('id')), 'date': e.get('date'), 'state': st.get('state'),
             'done': bool(st.get('completed')), 'h': h, 'a': a, 'c': c,
-            'neutral': bool(c.get('neutralSite'))}
+            'neutral': bool(c.get('neutralSite')),
+            'stype': ((e.get('season') or {}).get('type'))}      # 3 = postemporada (si ESPN lo expone)
 
 
-def season_start(sport, today):
+def season_start(sport, today, key=None):
     y, m = today.year, today.month
+    if key == 'mls':                      # temporada de febrero a diciembre
+        return dt.date(y if m >= 2 else y - 1, 2, 15)
+    if sport == 'NHL':
+        return dt.date(y if m >= 10 else y - 1, 10, 1)
     if sport == 'NFL':
         return dt.date(y if m >= 8 else y - 1, 9, 1)
     if sport == 'NBA':
@@ -172,7 +180,7 @@ def update_results(results, today):
     for key, sport, path, _ in LEAGUES:
         store = results.setdefault(key, {})
         boot = results.setdefault('_boot', {})
-        start = today - dt.timedelta(days=5) if boot.get(key) else season_start(sport, today)
+        start = today - dt.timedelta(days=5) if boot.get(key) else season_start(sport, today, key)
         end = today
         d = start
         while d <= end:
@@ -338,6 +346,8 @@ def tier_for(sport, pos, name, stars):
         return 0 if pos == 'QB' else (4 if pos in ('K', 'P', 'LS') else 3)
     if sport == 'MLB':
         return 2 if pos in ('SP', 'P') else 3
+    if sport == 'NHL':
+        return 0 if pos in ('G', 'GK') else 3          # el portero pesa como el QB
     return 3
 
 
@@ -428,6 +438,8 @@ def main():
                 continue
             hn, an = team_name(p['h']['team'], sport), team_name(p['a']['team'], sport)
             g = {'l': key, 's': sport, 'd': loc.strftime('%Y-%m-%d'), 't': loc.strftime('%H:%M'), 'h': hn, 'a': an}
+            if p.get('stype') == 3:
+                g['po'] = 1                 # partido de playoffs (el motor no aplica viaje/descanso)
             line, est, pr = parse_odds(p['c'], p['h'], p['a'], sport)
             bl = best.get('%s|%s|%s' % (key, (p['h']['team'].get('displayName') or '').lower(), (p['a']['team'].get('displayName') or '').lower()))
             if bl:

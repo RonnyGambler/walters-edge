@@ -12,11 +12,11 @@ const T5 = {
 const t5esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const t5r1 = x => Math.round(x * 10) / 10;
 const t5f = x => (x > 0 ? '+' : '') + t5r1(x);
-const T5_SPORT = lg => ({ nfl: 'NFL', nba: 'NBA', mlb: 'MLB' }[lg] || 'SOC');
+const T5_SPORT = lg => ({ nfl: 'NFL', nba: 'NBA', mlb: 'MLB', nhl: 'NHL' }[lg] || 'SOC');
 
 /* ------------------------------------------------------------------ resultados -> índices y modelo de totales */
 T5.build = function (res) {
-  const IDX = { NFL: {}, NBA: {}, MLB: {}, SOC: {} }, ALL = { NFL: [], NBA: [], MLB: [], SOC: [] };
+  const IDX = { NFL: {}, NBA: {}, MLB: {}, SOC: {}, NHL: {} }, ALL = { NFL: [], NBA: [], MLB: [], SOC: [], NHL: [] };
   for (const lg in res) {
     const sp = T5_SPORT(lg);
     if (!res[lg] || typeof res[lg] !== 'object') continue;
@@ -100,7 +100,8 @@ T5.confidence = function (c) {
   const comp = Math.max(0, 1 - c.missing.length / Math.max(c.required, 1) - (c.soft ? 0.1 : 0));
   const h = c.hist.slice(-3), pos = h.filter(v => v > 0).length;
   const stab = (pos + (3 - h.length) * 0.5) / 3;
-  const liq = c.nb ? Math.min(c.nb / 8, 1) : (c.est ? 0.15 : 0.25);
+  let liq = c.nb ? Math.min(c.nb / 8, 1) : (c.est ? 0.15 : 0.25);
+  if (c.liqUnv) liq *= 0.6;                         // penalización suave: liquidez no verificada
   const cons = c.consistency == null ? 0.5 : c.consistency;
   const age = SLATE && SLATE.generated ? (Date.now() - new Date(SLATE.generated).getTime()) / 60000 : 999;
   const fresh = age <= 120 ? 1 : Math.max(0, 1 - (age - 120) / 360);
@@ -135,7 +136,13 @@ T5.cands = function (g) {
     const miss = [];
     if (needW && !(has(g.temp) || has(g.wind))) miss.push('clima');
     if (sp !== 'SOC' && injOk === false) miss.push('lesiones');
-    return { missing: miss, required: 2 + (needW ? 1 : 0) + (sp !== 'SOC' ? 1 : 0), soft: sp === 'SOC' };
+    const warns = [];
+    if (g.lg === 'laliga2') {                       // Segunda: exigir ≥2 casas cuando se conoce
+      if (g.nb && g.nb < 2) miss.push('liquidez (<2 casas)');
+      else if (!g.nb) warns.push('liquidez no verificada (Segunda exige ≥2 casas)');
+    }
+    if (sp === 'NHL') warns.push('portero titular no verificado (solo se conoce vía lesiones)');
+    return { missing: miss, required: 2 + (needW ? 1 : 0) + (sp !== 'SOC' ? 1 : 0), soft: sp === 'SOC' || sp === 'NHL', warns, liqUnv: g.lg === 'laliga2' && !g.nb };
   };
   const l10h = T5.last10(sp, g.home), l10a = T5.last10(sp, g.away), hh = T5.h2h(sp, g.home, g.away);
   /* --- hándicap / moneyline */
@@ -156,7 +163,7 @@ T5.cands = function (g) {
       side: a.side, a, delta: z * 13.5, edge_pct: edge, units_native: a.units,
       model_prob: Math.min(0.97, Math.max(0.03, imp + (isML ? edge / 100 : a.prob - 0.5))), implied_prob: imp,
       consistency: marks.length ? marks.reduce((x, y) => x + y, 0) / marks.length : null,
-      reasoning: T5.reason(g, a), line: g.line, key: [sp, g.date, g.home, g.away, isML ? 'ml' : 'spread'].join('|'),
+      reasoning: T5.reason(g, a) + (a.lgNotes && a.lgNotes.length ? ' Ajustes de liga: ' + a.lgNotes.join('; ') + '.' : ''), line: g.line, key: [sp, g.date, g.home, g.away, isML ? 'ml' : 'spread'].join('|'),
       sources: ['ESPN (calendario y cuotas)', 'Ratings propios (resultados de la temporada)']
         .concat(a.parts.inj ? ['ESPN (lesiones)'] : []).concat(has(g.temp) ? ['Open-Meteo (clima)'] : []).concat(g.nb ? ['The Odds API (' + g.nb + ' casas)'] : [])
     });
@@ -223,7 +230,79 @@ T5.select = function (cands, now, hours) {
     warn.push('Solo ' + chosen.length + ' de ' + T5.SIZE + ' picks cumplen los filtros de calidad y diversificación' + (why.length ? ' (descartes → ' + why.join(', ') + ')' : '') + '.');
   }
   for (const sp in inc) warn.push(sp + ': candidatos excluidos por datos incompletos (' + [...inc[sp]].join('; ') + '). No se inventan valores.');
-  return { picks: chosen, warn, n: cands.length, ex };
+  return { picks: chosen, warn, n: cands.length, ex, pool };
+};
+
+
+/* ------------------------------------------------------------------ COMBINADA DEL DÍA (parlay 2–5 patas) */
+T5.COMBO = { MIN_LEGS: 2, MAX_LEGS: 5, MIN_EDGE: 0.05, LEG_EDGE: 3, MIN_CONF: 50, POOL: 16, SAME_LG: 0.9, DECAY: [1, 0.95, 0.88, 0.8], FLAT_ODDS: 1.91,
+  WARN: 'Las combinadas multiplican la varianza. Una racha negativa es normal incluso con Edge positivo.' };
+/* pata a partir de un candidato del pool: cuota justa 1/prob_implícita (moneyline) o 1.91 (hándicap/totales a precio par) → siempre "cuota estimada" */
+T5.leg = function (x) {
+  const c = x.c, ml = c.market === 'ml', imp = Math.min(0.95, Math.max(0.05, c.implied_prob || 0.5));
+  const odds = ml ? 1 / imp : T5.COMBO.FLAT_ODDS;
+  return { key: c.key, sport: c.sport, lg: c.lg, home: c.home, away: c.away, date: c.g ? c.g.date : '', market: c.market, mlabel: c.mlabel, tip: c.tip,
+    prob: c.model_prob, odds, est: true, edge_pct: c.edge_pct, delta: c.delta, conf: x.cf.score, label: x.cf.label, warns: c.warns || [] };
+};
+/* función pura: legs = [{key,sport,lg,home,away,date,prob,odds,edge_pct,conf,...}] → mejor combinada o motivo */
+T5.combo = function (legs, opt) {
+  const K = Object.assign({}, T5.COMBO, opt || {});
+  const ok = (legs || []).filter(l => l && l.prob > 0 && l.odds > 1 && l.edge_pct >= K.LEG_EDGE && l.conf >= K.MIN_CONF);
+  if (ok.length < K.MIN_LEGS) return { combo: null, n: ok.length, reason: 'Hoy no hay combinada validada. Solo ' + ok.length + ' pick' + (ok.length === 1 ? ' pasó' : 's pasaron') + ' los filtros; se necesitan al menos ' + K.MIN_LEGS + '.' };
+  const pool = ok.slice().sort((a, b) => b.edge_pct * b.conf - a.edge_pct * a.conf).slice(0, K.POOL);
+  const matchKey = l => [l.sport, l.date, l.home, l.away].join('|');
+  const teams = l => [l.sport + '|' + l.home, l.sport + '|' + l.away];
+  const pairOk = (a, b) => matchKey(a) !== matchKey(b) && !teams(a).some(t => teams(b).includes(t));
+  let best = null, tested = 0;
+  const rec = (start, cur) => {
+    if (cur.length >= K.MIN_LEGS) {
+      tested++;
+      let p = 1, o = 1, pen = 1;
+      cur.forEach(l => { p *= l.prob; o *= l.odds; });
+      for (let i = 0; i < cur.length; i++) for (let j = i + 1; j < cur.length; j++) if (cur[i].sport === cur[j].sport && cur[i].lg === cur[j].lg) pen *= K.SAME_LG;
+      const edge = p - 1 / o, score = edge * K.DECAY[cur.length - 2] * pen;
+      if (!best || score > best.score) best = { legs: cur.slice(), prob: p, odds: o, edge, ev: p * o - 1, score, pen };
+    }
+    if (cur.length >= K.MAX_LEGS) return;
+    for (let i = start; i < pool.length; i++) {
+      if (cur.every(l => pairOk(l, pool[i]))) { cur.push(pool[i]); rec(i + 1, cur); cur.pop(); }
+    }
+  };
+  rec(0, []);
+  if (!best) return { combo: null, n: ok.length, reason: 'Hoy no hay combinada validada. Hay ' + ok.length + ' picks, pero todos comparten partido o equipo (correlacionados).' };
+  if (best.edge < K.MIN_EDGE) return { combo: null, n: ok.length, best, reason: 'Hoy no hay combinada validada. La mejor combinación (' + best.legs.length + ' patas) tiene edge combinado ' + (best.edge * 100).toFixed(1) + ' % (< ' + K.MIN_EDGE * 100 + ' %).' };
+  best.units = 1;            // siempre 1u
+  return { combo: best, n: ok.length, tested };
+};
+T5.comboFrom = pool => T5.combo((pool || []).map(T5.leg));
+
+T5.comboHTML = function (r) {
+  const K = T5.COMBO, R = r.comboRes;
+  let h = '<h2 style="margin:16px 0 6px;font-size:17px">🎯 Combinada del Día</h2>';
+  if (!R || !R.combo) return h + `<div class="card mut" id="t5combo">${t5esc(R ? R.reason : 'Sin datos.')}<div class="mut" style="font-size:12px;margin-top:6px">${t5esc(K.WARN)}</div></div>`;
+  const c = R.combo, stake = 0.01 * n(S.bank), pc = c.prob * 100;
+  h += `<div class="card pick" id="t5combo"><div class="row"><b>${c.legs.length} patas · 1u · $${stake.toFixed(0)}</b><span class="tag g">Edge ${t5r1(c.edge * 100)} %</span></div>
+  <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:8px 0" title="Probabilidad combinada del modelo"><div style="width:${Math.min(100, pc)}%;background:var(--ac)"></div></div>
+  <div class="mut" style="font-size:12px">Prob. combinada ${t5r1(pc)} % · cuota combinada ${c.odds.toFixed(2)} (estimada) · EV ${t5r1(c.ev * 100)} % por unidad</div>
+  <div style="margin-top:6px">${c.legs.map(l => `<div class="row" style="font-size:13px;padding:3px 0"><span>${t5esc(l.tip)} <span class="mut">· ${t5esc(l.mlabel)} · ${t5esc(l.away)} @ ${t5esc(l.home)}</span></span><span class="mut" style="white-space:nowrap">${l.odds.toFixed(2)} · ${(l.prob * 100).toFixed(0)} %</span></div>`).join('')}</div>
+  <div class="warn" style="font-size:12px;margin-top:6px">⚠ Cuotas estimadas (cuota justa del feed o 1.91 a precio par): confirma la cuota real antes de apostar. ${t5esc(K.WARN)}${c.pen < 1 ? ' Patas de la misma liga: penalización ×' + c.pen.toFixed(2) + '.' : ''}</div>
+  ${[...new Set(c.legs.flatMap(l => l.warns))].length ? '<div class="warn" style="font-size:12px">⚠ ' + [...new Set(c.legs.flatMap(l => l.warns))].map(t5esc).join('<br>⚠ ') + '</div>' : ''}
+  <button class="sm sec" style="margin-top:8px" data-t5="why">¿Por qué esta combinada?</button></div>`;
+  return h;
+};
+T5.comboWhy = function () {
+  const R = T5.last && T5.last.comboRes, K = T5.COMBO;
+  if (!R || !R.combo) return '<button class="sm sec" data-t5="close" style="float:right">Cerrar</button><h2>Combinada del Día</h2><p>' + t5esc(R ? R.reason : '') + '</p>';
+  const c = R.combo;
+  return `<button class="sm sec" data-t5="close" style="float:right">Cerrar</button><h2 style="margin-top:0">¿Por qué esta combinada?</h2>
+  <ol style="font-size:13px;padding-left:18px;line-height:1.5">
+  <li>Candidatas: picks con Delta &gt; 0, edge ≥ ${K.LEG_EDGE} %, datos completos y confianza ≥ media (${K.MIN_CONF}). Hoy pasaron ${R.n}.</li>
+  <li>Correlación: nunca dos patas del mismo partido ni del mismo equipo; patas del mismo deporte y liga puntúan ×${K.SAME_LG}.</li>
+  <li>Se probaron ${R.tested} combinaciones de ${K.MIN_LEGS} a ${K.MAX_LEGS} patas. Prob. combinada = producto de las probabilidades del modelo (${t5r1(c.prob * 100)} %); cuota combinada = producto de cuotas (${c.odds.toFixed(2)}).</li>
+  <li>Edge = prob. combinada − 1/cuota combinada = ${t5r1(c.edge * 100)} %. Puntuación = edge × descuento por patas (${K.DECAY.join(' / ')}) × penalización de liga. Se exige edge combinado ≥ ${K.MIN_EDGE * 100} %.</li>
+  <li>Siempre 1u. Las cuotas son estimadas (cuota justa en moneyline; 1.91 en hándicap/totales).</li></ol>
+  <div class="warn" style="font-size:12px">⚠ ${t5esc(K.WARN)} Ninguna combinada es segura.</div>
+  <h3 style="font-size:14px">Patas</h3>${c.legs.map(l => `<div style="font-size:13px;padding:3px 0"><b>${t5esc(l.tip)}</b> — ${t5esc(l.away)} @ ${t5esc(l.home)} · prob ${(l.prob * 100).toFixed(0)} % · cuota ${l.odds.toFixed(2)} · edge ${t5r1(l.edge_pct)} % · confianza ${t5esc(l.label)} (${l.conf})</div>`).join('')}`;
 };
 
 /* ------------------------------------------------------------------ render del Top 5 */
@@ -233,8 +312,10 @@ T5.compute = function (list) {
   T5.saveHist();
   const F = T5.F;
   const now = Date.now(), isToday = S.day === today();
+  const full = all.slice();
   all = all.filter(c => (!F.sport || c.sport === F.sport) && (!F.market || c.market === F.market));
   const r = T5.select(all, now, isToday ? T5.HOURS : 0);
+  try { r.comboRes = T5.comboFrom(T5.select(full, now, isToday ? T5.HOURS : 0).pool.map(x => Object.assign({}, x, { cf: x.cf || T5.confidence(x.c) }))); } catch (e) { r.comboRes = { combo: null, n: 0, reason: 'Hoy no hay combinada validada (error de cálculo).' }; }
   if (!isToday) r.picks = r.picks.filter(p => true);
   r.picks.forEach(p => { p.cf = T5.confidence(p.c); });
   r.picks = r.picks.filter(p => (!F.units || p.units === F.units) && (!F.conf || p.cf.label === F.conf));
@@ -255,6 +336,7 @@ T5.card = function (p) {
   <div title="Confianza ${p.cf.score}/100" style="display:flex;align-items:center;gap:8px;margin:6px 0"><div style="height:6px;width:110px;background:var(--line);border-radius:4px;overflow:hidden"><div style="height:100%;width:${p.cf.score}%;background:${col}"></div></div><span class="mut" style="font-size:12px">confianza ${p.cf.label} (${p.cf.score})</span></div>
   <div style="font-size:13px">${t5esc(rs)}</div>
   ${p.flag ? '<div class="warn" style="font-size:12px">⚠ ' + t5esc(p.flag) + '</div>' : ''}
+  ${(c.warns || []).length ? '<div class="warn" style="font-size:12px">⚠ ' + c.warns.map(t5esc).join('<br>⚠ ') + '</div>' : ''}
   <div class="mut" style="font-size:11px;margin-top:4px">Fuentes: ${t5esc(c.sources.join(', '))}</div>
   <button class="sm sec" style="margin-top:8px" data-t5="open" data-key="${t5esc(c.key)}">Ver análisis completo</button></div>`;
 };
@@ -270,7 +352,7 @@ T5.render = function () {
   let h = `<div class="card"><div class="row" style="flex-wrap:wrap"><div><span id="t5dot" class="dot"></span><span id="t5upd" class="mut" style="font-size:12px"></span></div>
     <span class="tip"><button class="sm sec" data-t5="meth">Ver metodología</button><span class="tipbox" id="t5meth" hidden>Se eligen los partidos con Delta &gt; 0 y edge ≥ 3 %, se puntúa la confianza (datos completos, estabilidad del Delta, liquidez, coherencia con H2H y frescura) y se diversifica por deporte, liga y mercado. Orden: Delta × confianza. Unidades: Delta ≥ 5 → 3u, ≥ 3 → 2u, ≥ 1.5 → 1u.</span></span></div>
     <div class="grid" style="margin-top:8px;grid-template-columns:1fr 1fr 1fr 1fr">
-    <div><label>Deporte</label>${sel('sport', [['', 'Todos'], ['NFL', 'NFL'], ['NBA', 'NBA'], ['MLB', 'MLB'], ['SOC', 'Fútbol']], F.sport)}</div>
+    <div><label>Deporte</label>${sel('sport', [['', 'Todos'], ['NFL', 'NFL'], ['NBA', 'NBA'], ['MLB', 'MLB'], ['SOC', 'Fútbol'], ['NHL', 'Hockey']], F.sport)}</div>
     <div><label>Mercado</label>${sel('market', [['', 'Todos'], ['spread', 'Hándicap'], ['ml', 'Moneyline'], ['totals', 'Totales']], F.market)}</div>
     <div><label>Unidades</label>${sel('units', [[0, 'Todas'], [1, '1u'], [2, '2u'], [3, '3u']], F.units)}</div>
     <div><label>Confianza</label>${sel('conf', [['', 'Todas'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], F.conf)}</div></div>
@@ -279,6 +361,7 @@ T5.render = function () {
   if (r.warn.length) h += '<div class="card warn" style="font-size:12px">⚠ ' + r.warn.map(t5esc).join('<br>⚠ ') + '</div>';
   const exp = r.picks.reduce((s, p) => s + p.units * 0.01 * n(S.bank), 0);
   if (r.picks.length) h += `<div class="mut" style="font-size:13px">Exposición del Top 5: $${exp.toFixed(0)} (${(exp / Math.max(1, n(S.bank)) * 100).toFixed(1)} % del bankroll) · ${r.n} oportunidades analizadas</div>`;
+  h += T5.comboHTML(r);
   h += T5.histHTML(r);
   h += '<div class="disc" style="margin-top:10px">El Top 5 del Día se genera automáticamente con la fórmula Walters (Delta + Game Factors). No garantiza ganancias. Las cuotas cambian; verifica antes de apostar. Apuesta solo lo que puedas permitirte perder. La app no coloca apuestas: solo analiza y recomienda.</div>';
   box.innerHTML = h;
@@ -314,7 +397,7 @@ T5.drawModal = function () {
   let m = document.getElementById('t5modal');
   if (!T5.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 't5modal'; document.body.appendChild(m); }
-  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + T5.detailHTML(T5.modal) + '</div></div>';
+  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + (T5.modal.combo ? T5.comboWhy() : T5.detailHTML(T5.modal)) + '</div></div>';
 };
 
 T5.table = function (sp, team, filt, who) {
@@ -374,7 +457,7 @@ T5.detailHTML = function (g) {
   cs.forEach(c => {
     const cf = T5.confidence(c);
     h += `<div class="card" style="margin-top:8px"><div class="row"><b>${t5esc(c.mlabel)}: ${t5esc(c.tip)}</b><span class="${c.delta > 0 ? 'tag g' : 'tag'}">Delta ${t5f(c.delta)}${c.delta > 0 ? ' · ' + (c.delta >= 1.5 ? T5.unitsFor(c.delta) : 0) + 'u' : ''}</span></div>
-    <div class="mut" style="font-size:12px">Edge ${t5r1(c.edge_pct)} % · confianza ${cf.label} (${cf.score}) ${c.missing.length ? '· faltan: ' + t5esc(c.missing.join(', ')) : ''}</div>
+    <div class="mut" style="font-size:12px">Edge ${t5r1(c.edge_pct)} % · confianza ${cf.label} (${cf.score}) ${c.missing.length ? '· faltan: ' + t5esc(c.missing.join(', ')) : ''}${(c.warns || []).length ? '<br>⚠ ' + c.warns.map(t5esc).join(' · ') : ''}</div>
     <div style="font-size:13px;margin-top:4px">${c.delta > 0 ? t5esc(c.reasoning) : 'Sin ventaja: no apostar.'}</div></div>`;
   });
   h += '<h3 style="margin:14px 0 4px;font-size:15px">Team Overview — últimos 10</h3><div class="two">' + T5.table(g.sport, g.home, T5.ov.h, 'h') + T5.table(g.sport, g.away, T5.ov.a, 'a') + '</div>' +
@@ -391,6 +474,7 @@ document.addEventListener('click', ev => {
   const a = el.dataset.t5 || 'detail';
   if (a === 'stop') return;
   if (a === 'close') { if (el.classList.contains('mback') && ev.target !== el) return; T5.modal = null; T5.drawModal(); return; }
+  if (a === 'why') { T5.modal = { combo: true }; T5.drawModal(); return; }
   if (a === 'meth') { const b = document.getElementById('t5meth'); if (b) b.hidden = !b.hidden; return; }
   if (a === 'ov') { T5.ov[el.dataset.w] = el.dataset.v; T5.drawModal(); return; }
   if (a === 'open') {
