@@ -7,7 +7,7 @@ const T5 = {
   F: { sport: '', market: '', units: 0, conf: '', value: true },
   ov: { h: '', a: '' }, h2hHome: false, modal: null, last: null,
   W: { completeness: 30, stability: 25, liquidity: 20, consistency: 15, freshness: 10 },
-  MIN_EDGE: 3, MIN_CONF: 50, HOURS: 36, SIZE: 5
+  MIN_EDGE: 5.5, MIN_CONF: 50, HOURS: 36, SIZE: 5
 };
 const t5esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const t5r1 = x => Math.round(x * 10) / 10;
@@ -196,16 +196,18 @@ T5.cands = function (g) {
 };
 
 /* ------------------------------------------------------------------ selector (mismos 6 pasos que el backend) */
-T5.unitsFor = d => (d >= 5 ? 3 : d >= 3 ? 2 : 1);
-T5.select = function (cands, now, hours) {
-  const ex = { 'delta<=0': 0, fuera_de_ventana: 0, 'edge<3%': 0, datos_incompletos: 0, confianza_baja: 0 }, inc = {};
-  const minEdge = T5.F.value ? T5.MIN_EDGE : 0.1;
+T5.unitsFor = d => (d >= 5 ? 3 : d >= 3 ? 2 : 1);      // (solo detalle por Delta; el dimensionamiento del Top 5 usa el Edge)
+/* v6.1 — escala de unidades por Edge (pp): <5.5 → 0 · 5.5 → 0.5 · 7 → 1 · 9 → 1.5 · 11 → 2 · 13 → 2.5 · ≥15 → 3 (techo absoluto 3u = 3 % del bankroll) */
+T5.unitsEdge = e => { const t = [[15, 3], [13, 2.5], [11, 2], [9, 1.5], [7, 1], [5.5, 0.5]]; if (e == null) return 0; for (const [lo, u] of t) if (e >= lo) return Math.min(u, 3); return 0; };
+T5.select = function (cands, now, hours, minEdgeOverride) {
+  const ex = { 'delta<=0': 0, fuera_de_ventana: 0, 'edge<5.5%': 0, datos_incompletos: 0, confianza_baja: 0 }, inc = {};
+  const minEdge = minEdgeOverride != null ? minEdgeOverride : (T5.F.value ? T5.MIN_EDGE : 0.1);
   let pool = [];
   cands.forEach(c => {
     if (c.edge_pct == null) { ex.datos_incompletos++; (inc[c.sport] = inc[c.sport] || new Set()).add(c.missing[0] || 'datos'); return; }
     if (c.delta <= 0) { ex['delta<=0']++; return; }
     if (hours && !(c.ts >= now && c.ts <= now + hours * 3600e3)) { ex.fuera_de_ventana++; return; }
-    if (c.edge_pct < minEdge) { ex['edge<3%']++; return; }
+    if (c.edge_pct < minEdge) { ex['edge<5.5%']++; return; }
     if (c.missing.length) { ex.datos_incompletos++; (inc[c.sport] = inc[c.sport] || new Set()).add(c.missing.join(', ')); return; }
     const cf = T5.confidence(c);
     if (cf.score < T5.MIN_CONF) { ex.confianza_baja++; return; }
@@ -222,9 +224,9 @@ T5.select = function (cands, now, hours) {
     if (chosen.length >= T5.SIZE || chosen.includes(x) || chosen.some(p => p.c === x.c)) return;
     if (x.c.delta >= 1.5 && can(x.c, 3)) chosen.push(Object.assign({ flag: 'tercer pick del mismo deporte (única forma de completar 5)' }, x));
   });
-  filler.forEach(x => { if (chosen.length < T5.SIZE && !chosen.some(p => p.c === x.c) && can(x.c, 3)) chosen.push(Object.assign({ flag: '1u baja confianza' }, x)); });
+  filler.forEach(x => { if (chosen.length < T5.SIZE && !chosen.some(p => p.c === x.c) && can(x.c, 3)) chosen.push(Object.assign({ flag: 'baja confianza (Delta < 1.5)' }, x)); });
   chosen.sort((x, y) => sc(y) - sc(x) || y.c.edge_pct - x.c.edge_pct);
-  chosen.forEach((p, i) => { p.rank = i + 1; p.units = p.c.delta >= 1.5 ? T5.unitsFor(p.c.delta) : 1; if (p.flag) warn.push('#' + p.rank + ' ' + p.c.home + '-' + p.c.away + ': ' + p.flag); });
+  chosen.forEach((p, i) => { p.rank = i + 1; p.units = T5.unitsEdge(p.c.edge_pct); if (!p.units) p.flag = (p.flag ? p.flag + ' · ' : '') + 'sin apuesta (edge < 5.5 %)'; if (p.flag) warn.push('#' + p.rank + ' ' + p.c.home + '-' + p.c.away + ': ' + p.flag); });
   if (chosen.length < T5.SIZE) {
     const why = Object.entries(ex).filter(e => e[1]).map(e => e[0] + ': ' + e[1]);
     warn.push('Solo ' + chosen.length + ' de ' + T5.SIZE + ' picks cumplen los filtros de calidad y diversificación' + (why.length ? ' (descartes → ' + why.join(', ') + ')' : '') + '.');
@@ -324,10 +326,10 @@ T5.compute = function (list) {
   const full = all.slice();
   all = all.filter(c => (!F.sport || c.sport === F.sport) && (!F.market || c.market === F.market));
   const r = T5.select(all, now, isToday ? T5.HOURS : 0);
-  try { r.comboRes = T5.comboFrom(T5.select(full, now, isToday ? T5.HOURS : 0).pool.map(x => Object.assign({}, x, { cf: x.cf || T5.confidence(x.c) }))); } catch (e) { r.comboRes = { combo: null, n: 0, reason: 'Hoy no hay combinada validada (error de cálculo).' }; }
+  try { r.comboRes = T5.comboFrom(T5.select(full, now, isToday ? T5.HOURS : 0, T5.COMBO.LEG_EDGE).pool.map(x => Object.assign({}, x, { cf: x.cf || T5.confidence(x.c) }))); } catch (e) { r.comboRes = { combo: null, n: 0, reason: 'Hoy no hay combinada validada (error de cálculo).' }; }
   if (!isToday) r.picks = r.picks.filter(p => true);
   r.picks.forEach(p => { p.cf = T5.confidence(p.c); });
-  r.picks = r.picks.filter(p => (!F.units || p.units === F.units) && (!F.conf || p.cf.label === F.conf));
+  r.picks = r.picks.filter(p => (!F.units || p.units === +F.units) && (!F.conf || p.cf.label === F.conf));
   return r;
 };
 
@@ -359,13 +361,13 @@ T5.render = function () {
   T5.last = r;
   const F = T5.F, sel = (id, opts, v) => `<select data-t5="f" data-tf="${id}">${opts.map(o => `<option value="${o[0]}"${String(o[0]) === String(v) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
   let h = `<div class="card"><div class="row" style="flex-wrap:wrap"><div><span id="t5dot" class="dot"></span><span id="t5upd" class="mut" style="font-size:12px"></span></div>
-    <span class="tip"><button class="sm sec" data-t5="meth">Ver metodología</button><span class="tipbox" id="t5meth" hidden>Se eligen los partidos con Delta &gt; 0 y edge ≥ 3 %, se puntúa la confianza (datos completos, estabilidad del Delta, liquidez, coherencia con H2H y frescura) y se diversifica por deporte, liga y mercado. Orden: Delta × confianza. Unidades: Delta ≥ 5 → 3u, ≥ 3 → 2u, ≥ 1.5 → 1u.</span></span></div>
+    <span class="tip"><button class="sm sec" data-t5="meth">Ver metodología</button><span class="tipbox" id="t5meth" hidden>Se eligen los partidos con Delta &gt; 0 y edge ≥ 5.5 %, se puntúa la confianza (datos completos, estabilidad del Delta, liquidez, coherencia con H2H y frescura) y se diversifica por deporte, liga y mercado. Orden: Delta × confianza. Unidades por Edge: 5.5 % → 0.5u, 7 → 1u, 9 → 1.5u, 11 → 2u, 13 → 2.5u, ≥ 15 % → 3u (techo 3u).</span></span></div>
     <div class="grid" style="margin-top:8px;grid-template-columns:1fr 1fr 1fr 1fr">
     <div><label>Deporte</label>${sel('sport', [['', 'Todos'], ['NFL', 'NFL'], ['NBA', 'NBA'], ['MLB', 'MLB'], ['SOC', 'Fútbol'], ['NHL', 'Hockey']], F.sport)}</div>
     <div><label>Mercado</label>${sel('market', [['', 'Todos'], ['spread', 'Hándicap'], ['ml', 'Moneyline'], ['totals', 'Totales']], F.market)}</div>
-    <div><label>Unidades</label>${sel('units', [[0, 'Todas'], [1, '1u'], [2, '2u'], [3, '3u']], F.units)}</div>
+    <div><label>Unidades</label>${sel('units', [[0, 'Todas'], [0.5, '0.5u'], [1, '1u'], [1.5, '1.5u'], [2, '2u'], [2.5, '2.5u'], [3, '3u']], F.units)}</div>
     <div><label>Confianza</label>${sel('conf', [['', 'Todas'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], F.conf)}</div></div>
-    <label style="margin-top:8px;display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" data-t5="f" data-tf="value" ${F.value ? 'checked' : ''}> Solo value bets (edge ≥ 3 %)</label></div>`;
+    <label style="margin-top:8px;display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" data-t5="f" data-tf="value" ${F.value ? 'checked' : ''}> Solo value bets (edge ≥ 5.5 %)</label></div>`;
   h += r.picks.length ? r.picks.map(T5.card).join('') : '<div class="card mut">Ningún pick cumple los filtros de calidad para este día. Pasar también es parte del sistema.</div>';
   if (r.warn.length) h += '<div class="card warn" style="font-size:12px">⚠ ' + r.warn.map(t5esc).join('<br>⚠ ') + '</div>';
   const exp = r.picks.reduce((s, p) => s + p.units * 0.01 * n(S.bank), 0);
