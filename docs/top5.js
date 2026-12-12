@@ -1,4 +1,4 @@
-/* Walters Edge — Top 5 del Día, detalle de partido (últimos 10, H2H, tendencias) y confianza.
+/* WolfEdge (by Ronny Aragón Ysalgue) — Top 5 del Día, detalle de partido (últimos 10, H2H, tendencias) y confianza.
    Se carga ANTES del script principal (solo declara funciones); usa S, SP, SLATE, analyze(), phi(), TEAMS... en tiempo de ejecución.
    COMPLIANCE: esta página NO coloca apuestas; solo analiza y recomienda. Respeta los Términos de cada fuente de datos. */
 'use strict';
@@ -276,6 +276,15 @@ T5.combo = function (legs, opt) {
 };
 T5.comboFrom = pool => T5.combo((pool || []).map(T5.leg));
 
+T5.aboutHTML = function () {
+  return `<button class="sm sec" data-t5="close" style="float:right" aria-label="Cerrar">Cerrar</button>
+  <div class="brand"><img src="img/logo-icon.svg" alt="" width="44" height="44"><div><h2 style="margin:0">Wolf<span style="color:var(--ac)">Edge</span></h2><div class="by">El Edge de la manada</div></div></div>
+  <p style="font-size:14px">WolfEdge analiza cada partido con la fórmula de Billy Walters: power ratings, ajustes situacionales (lesiones, viaje, descanso, clima), Delta frente a la línea de la casa y tamaño de apuesta de 1 a 3 unidades. Incluye Top 5 del Día y Combinada del Día.</p>
+  <p style="font-size:14px">Se inspira en el Computer Group de Walters (ventaja matemática) y en la disciplina financiera de Sierra Sports Consulting.</p>
+  <p style="font-size:14px"><b>Creado y desarrollado por Ronny Aragón Ysalgue.</b></p>
+  <div class="disc">© 2026 WolfEdge. Herramienta de análisis estadístico: no coloca apuestas ni garantiza ganancias. Apuesta solo lo que puedas permitirte perder.</div>`;
+};
+
 T5.comboHTML = function (r) {
   const K = T5.COMBO, R = r.comboRes;
   let h = '<h2 style="margin:16px 0 6px;font-size:17px">🎯 Combinada del Día</h2>';
@@ -365,6 +374,7 @@ T5.render = function () {
   h += T5.histHTML(r);
   h += '<div class="disc" style="margin-top:10px">El Top 5 del Día se genera automáticamente con la fórmula Walters (Delta + Game Factors). No garantiza ganancias. Las cuotas cambian; verifica antes de apostar. Apuesta solo lo que puedas permitirte perder. La app no coloca apuestas: solo analiza y recomienda.</div>';
   box.innerHTML = h;
+  try { const set = (i, v) => { const e = document.getElementById(i); if (e) e.textContent = v; }; set('k1', r.n); set('k2', r.picks.length + (r.comboRes && r.comboRes.combo ? 1 : 0)); set('k3', new Set((S.games || []).map(g => g.lg)).size || '–'); } catch (e) {}
   T5.tick();
   if (typeof renderSearch === 'function') renderSearch();
 };
@@ -397,7 +407,7 @@ T5.drawModal = function () {
   let m = document.getElementById('t5modal');
   if (!T5.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 't5modal'; document.body.appendChild(m); }
-  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + (T5.modal.combo ? T5.comboWhy() : T5.detailHTML(T5.modal)) + '</div></div>';
+  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + (T5.modal.about ? T5.aboutHTML() : T5.modal.combo ? T5.comboWhy() : T5.detailHTML(T5.modal)) + '</div></div>';
 };
 
 T5.table = function (sp, team, filt, who) {
@@ -452,7 +462,7 @@ T5.detailHTML = function (g) {
   const cs = T5.cands(g).filter(c => c.edge_pct != null);
   T5.saveHist();
   let h = `<div class="row"><b style="font-size:17px">${t5esc(g.away)} @ ${t5esc(g.home)}</b><button class="sm sec" data-t5="close">Cerrar ✕</button></div>
-  <div class="mut" style="font-size:12px">${SP[g.sport].n} · ${g.date} ${g.time || g.t || ''}${g.est ? ' · línea estimada desde probabilidades' : ''}</div>`;
+  <div class="mut" style="font-size:12px">${SP[g.sport].n} · ${g.date} ${g.time || g.t || ''}${g.est ? ' · moneyline real del mercado (sin hándicap publicado)' : ''}</div>`;
   if (!cs.length) h += '<div class="card mut" style="margin-top:8px">Sin línea/cuotas o sin rating propio para calcular el Delta de este partido.</div>';
   cs.forEach(c => {
     const cf = T5.confidence(c);
@@ -474,6 +484,7 @@ document.addEventListener('click', ev => {
   const a = el.dataset.t5 || 'detail';
   if (a === 'stop') return;
   if (a === 'close') { if (el.classList.contains('mback') && ev.target !== el) return; T5.modal = null; T5.drawModal(); return; }
+  if (a === 'about') { T5.modal = { about: true }; T5.drawModal(); return; }
   if (a === 'why') { T5.modal = { combo: true }; T5.drawModal(); return; }
   if (a === 'meth') { const b = document.getElementById('t5meth'); if (b) b.hidden = !b.hidden; return; }
   if (a === 'ov') { T5.ov[el.dataset.w] = el.dataset.v; T5.drawModal(); return; }
@@ -505,3 +516,5 @@ T5.loadResults = async function () {
 if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.addEventListener) {
   window.addEventListener('load', () => { T5.loadResults(); setInterval(T5.loadResults, 600000); setInterval(T5.tick, 30000); });
 }
+
+document.addEventListener('click', ev => { if (ev.target.closest && ev.target.closest('#aboutBtn')) { T5.modal = { about: true }; T5.drawModal(); } });

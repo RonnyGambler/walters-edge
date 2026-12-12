@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1780 512" role="img" aria-label="WolfEdge">
+<g>
+<!-- Prompt para generador de imágenes (alternativa): "Minimalist geometric wolf head logo, side profile facing right, low-poly polygonal lines, one eye is a glowing emerald green triangle (#10B981), pointed ears ending in small ascending triangle shapes like candlestick charts, calm intelligent expression, no teeth. Enclosed in a deep navy blue circle (#0A0E1A) with a thin gold border (#FBBF24). Flat vector style, high contrast, no gradients, no photorealism." -->
+<circle cx="256" cy="256" r="244" fill="#0A0E1A" stroke="#FBBF24" stroke-width="8"/>
+<g stroke="#0A0E1A" stroke-width="3" stroke-linejoin="round">
+<polygon points="150,232 165,128 214,190" fill="#2A3350"/>
+<polygon points="214,190 250,178 232,250 150,232" fill="#3A4670"/>
+<polygon points="250,178 300,98 326,188" fill="#2A3350"/>
+<polygon points="250,178 326,188 340,222 232,250" fill="#A0A8BD"/>
+<polygon points="326,188 340,222 440,268 395,236" fill="#F5F7FA"/>
+<polygon points="340,222 440,268 456,292 372,296" fill="#A0A8BD"/>
+<polygon points="232,250 340,222 372,296 300,330" fill="#6B7A9E"/>
+<polygon points="456,292 440,314 380,322 372,296" fill="#F5F7FA"/>
+<polygon points="300,330 372,296 380,322 345,365" fill="#3A4670"/>
+<polygon points="150,232 232,250 300,330 200,360 140,330" fill="#1C2438"/>
+<polygon points="200,360 300,330 345,365 305,408 200,412" fill="#6B7A9E"/>
+<polygon points="456,292 462,298 444,314" fill="#0A0E1A"/>
+</g>
+<!-- ojo: triángulo esmeralda -->
+<polygon points="318,244 358,252 322,272" fill="#10B981"/>
+<!-- remates de orejas: pequeños triángulos ascendentes (velas) -->
+<polygon points="157,134 165,104 173,134" fill="#10B981"/>
+<polygon points="292,104 300,74 308,104" fill="#10B981"/>
+</g>
+<text x="560" y="330" font-family="Manrope,Inter,Segoe UI,Arial,sans-serif" font-weight="800" font-size="210" fill="#F5F7FA" letter-spacing="-4">Wolf<tspan fill="#10B981">Edge</tspan></text>
+</svg>
