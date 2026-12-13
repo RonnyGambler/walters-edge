@@ -62,6 +62,9 @@ SPORT_ALIAS = {"nfl": "NFL", "nba": "NBA", "mlb": "MLB", "futbol": "SOC", "fútb
 
 @app.on_event("startup")
 def _startup():
+    # Seguridad: sin un JWT_SECRET propio (32+ caracteres) cualquiera podría forjar tokens → la API se niega a arrancar.
+    if settings.jwt_secret.startswith("CAMBIA-ESTO") or len(settings.jwt_secret) < 32:
+        raise RuntimeError("JWT_SECRET no definido o demasiado corto (mínimo 32 caracteres). Genera uno con: openssl rand -hex 32")
     init_db()
     try:
         from .auth.seed_admin import ensure_admin
