@@ -1,0 +1,4 @@
+# OPCIONAL (VM propia con Redis, p. ej. Oracle): pip install -r requirements.txt -r requirements-extras.txt
+celery==5.4.*
+redis==5.2.*
+playwright==1.48.*          # solo el scraper opcional de noticias

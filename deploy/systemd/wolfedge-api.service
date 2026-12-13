@@ -1,0 +1,23 @@
+[Unit]
+Description=WolfEdge API (FastAPI)
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+User=wolfedge
+Group=wolfedge
+WorkingDirectory=__BACK__
+EnvironmentFile=__BACK__/.env
+Environment=WOLFEDGE_SERVICE=wolfedge-api
+# --proxy-headers: la IP real del cliente (X-Forwarded-For de Nginx) es la que cuenta el límite de 5 logins/15 min
+ExecStart=__BACK__/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=5
+# endurecimiento básico
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/log/wolfedge
+
+[Install]
+WantedBy=multi-user.target

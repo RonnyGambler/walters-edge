@@ -1,0 +1,93 @@
+# WolfEdge — backend (FastAPI) · Render + Neon + cron-job.org (v7)
+
+Creado y desarrollado por **Ronny Aragón Ysalgue** · © 2026 WolfEdge · *El Edge de la manada*
+
+Herramienta de análisis estadístico basada en el método de Billy Walters. **No coloca apuestas ni garantiza ganancias.**
+
+## ⚠️ Lee esto primero: disponibilidad por país
+Los **Términos de Servicio de Render (sección 1.8, control de exportaciones)** prohíben usar el servicio a quien esté ubicado en una región sancionada y **nombran Cuba** expresamente. Otros proveedores (GitHub, Neon, cron-job.org, UptimeRobot…) tienen sus propias condiciones. Esta guía describe el despliegue técnico, pero **tú eres quien debe comprobar que puedes abrir cuentas y usar cada servicio según sus términos**. Este proyecto no incluye ni recomienda métodos para eludir restricciones de ningún proveedor. Si no puedes usar Render: el código es independiente del hosting (cualquier plataforma que ejecute Python 3.12 + PostgreSQL sirve), y la página de GitHub Pages sigue funcionando en **modo estático** sin servidor.
+
+## Qué es cada pieza
+| Pieza | Servicio | Para qué |
+|---|---|---|
+| Frontend | GitHub Pages (`docs/`) | La página. Funciona sola (modo estático) o conectada al backend |
+| API | Render Web Service (gratis) | Login, Top 5, Combinada, admin, `/health` |
+| Base de datos | **Neon** (gratis, permanente) | Usuarios, historial, caché. **No uses Render PostgreSQL gratis: caduca a los 30 días** |
+| Planificador | **cron-job.org** | Llama a `/api/cron/*` (en lugar de Celery) |
+| Anti-sleep + vigilancia | **UptimeRobot** | Ping a `/api/ping` y chequeo de `/health` |
+
+Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.)
+
+---
+## Paso 1 — Subir el código a GitHub
+El repo `walters-edge` ya contiene `docs/` (la página). Añade a la raíz las carpetas `backend/`, `deploy/` y el archivo `render.yaml` (ya están en este proyecto).
+
+## Paso 2 — Base de datos en Neon
+1. neon.tech → crear cuenta → *New Project* (nombre `wolfedge`).
+2. En el panel: **Connection string**. Copia la URL (`postgresql://usuario:clave@ep-xxxx.neon.tech/neondb?sslmode=require`). Contiene tu contraseña: no la pegues en ningún chat ni archivo del repo.
+3. El código convierte `postgresql://` en `postgresql+psycopg://` solo; si usas el host con `-pooler` desactiva los prepared statements automáticamente.
+
+## Paso 3 — Backend en Render
+1. render.com → *New +* → **Blueprint** → elige tu repo (lee `render.yaml`). *(O *Web Service* manual: Root Directory `backend`, Build `pip install -r requirements.txt`, Start `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`.)*
+2. Variables de entorno (panel *Environment*). `JWT_SECRET` y `CRON_SECRET` se generan solos.
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | la URL de Neon |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | tu admin inicial (10+ caracteres, letras y números) |
+| `ODDS_API_KEY` | The Odds API (500 créditos/mes gratis) |
+| `API_FOOTBALL_KEY` | API-Football (100 peticiones/día gratis) |
+| `NEWSAPI_KEY`, `ROTOWIRE_KEY` | opcionales |
+| `CORS_ORIGINS` | ya viene: `https://ronnygambler.github.io,http://localhost:5173` |
+
+3. Render no tiene consola en el plan gratuito, por eso **el arranque crea el admin solo** si no existe ninguno. Cuando veas en los logs `ensure_admin … creado`, **borra `ADMIN_PASSWORD`** del panel.
+4. Comprueba: `https://<tu-servicio>.onrender.com/api/ping` → `{"status":"alive"}` y `/health`.
+
+## Paso 4 — Planificador (cron-job.org) y vigilancia (UptimeRobot)
+Siga **`deploy/cron-jobs.md`** (5 jobs POST con `Authorization: Bearer <CRON_SECRET>`) y **`deploy/uptimerobot.md`** (monitor `/api/ping` cada 5 min + monitor de `/health`). Lanza una vez `/api/cron/bootstrap`.
+
+## Paso 5 — Conectar la página de GitHub Pages
+En `docs/config.js` cambia `window.WOLFEDGE_BACKEND_URL = ''` por `'https://<tu-servicio>.onrender.com'`, haz commit. La página pedirá login; el Top 5 y la Combinada vendrán del servidor; el LED verde/ámbar/rojo del header refleja `/health` (consulta cada 60 s). Si el servidor duerme o falla, la página sigue visible con *“Datos temporalmente no disponibles”*.
+
+> **Privacidad:** los archivos de `docs/` (y los datos de `docs/data/`) son públicos en GitHub Pages. El login protege lo que sirve el backend (`/api/top5`, `/api/combo`, admin), no el HTML estático.
+
+## Usuarios (panel Admin)
+Entra como admin → botón **Admin**: añadir, suspender/reactivar, eliminar (soft delete) y registro de auditoría. Un usuario suspendido o eliminado pierde el acceso al instante. No se puede suspender ni borrar al último admin.
+
+## Cómo funciona
+- **Fórmula Walters** (`engine/walters.py`): power ratings, ajustes (lesiones, viaje, descanso, clima, localía por liga), Delta frente a la línea real de la casa, Edge en puntos porcentuales.
+- **Unidades por Edge** (`calcular_stake`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.9 → 2u · 13–14.9 → 2.5u · ≥15 → 3u. Techo absoluto 3u (3 % del bankroll). Kelly fraccional al 15 % solo como referencia.
+- **Top 5** (`engine/top5.py`): Delta>0, edge≥5.5 %, datos completos, confianza≥media, diversificación por deporte/liga/mercado/partido.
+- **Combinada** (`engine/combo.py`): 2–5 patas, nunca dos del mismo partido ni equipo, edge combinado ≥5 %, siempre 1u, nunca “segura”.
+- **Datos incompletos → el pick se descarta.** No se rellena nada a mano.
+- **Hockey (NHL):** calendario/clasificación de `api-web.nhle.com` (sin clave). Corsi/PDO y portero titular **no** tienen fuente verificada: quedan marcados como no disponibles y bajan la confianza.
+
+## Salud (`/health`)
+`healthy` todo ok · `degraded` (HTTP 200): el planificador no ha llamado en >10 min, el Top 5 tiene >26 h o las cuotas >60 min · `unhealthy` (HTTP 503): base de datos caída.
+
+## Límites de la capa gratuita y mitigación
+- **Render gratis** duerme tras ~15 min sin tráfico → UptimeRobot cada 5 min. Pocas horas de instancia al mes y poca RAM: un solo servicio, un solo proceso, sin Playwright. Verifica los límites vigentes en la documentación de Render.
+- **Neon** suspende el cómputo por inactividad: la primera consulta tras un rato puede tardar ~1 s (el pool recicla conexiones).
+- **The Odds API**: 500 créditos/mes → el código limita el gasto con `ODDS_DAILY_CREDIT_BUDGET`. **API-Football**: 100/día, respuestas cacheadas.
+
+## Solución de problemas
+| Síntoma | Causa / arreglo |
+|---|---|
+| La primera petición tarda 30–60 s | Render estaba dormido. Comprueba el monitor de `/api/ping` |
+| Los jobs de cron-job.org salen en rojo por timeout | Primer arranque en frío; la petición suele llegar igualmente. Si se repite, sube el *timeout* a 30 s |
+| `401` en `/api/cron/*` | El `Bearer` no coincide con `CRON_SECRET` |
+| `503` en `/api/cron/*` | Falta `CRON_SECRET` en Render |
+| `/health` → `degraded` (`cron_scheduler: stale`) | cron-job.org no está llamando; revisa su historial |
+| `/health` → `unhealthy` | `DATABASE_URL` incorrecta o Neon suspendido; revisa los logs |
+| La página dice “Datos temporalmente no disponibles” | El backend no responde (dormido, caído o URL mal puesta en `config.js`) |
+| Login: demasiados intentos | Límite de 5 intentos por IP cada 15 min |
+| Build de Render falla en `bcrypt` | Mantén `bcrypt==4.0.1` (passlib no es compatible con versiones ≥4.1) |
+
+## Desarrollo y pruebas
+```
+cd backend && python -m pytest -q tests          # pruebas de lógica (unidades, JWT, refresh, combo, health)
+```
+Las rutas con base de datos (login, refresh, admin, cron) **no están cubiertas por pruebas automáticas** y no se han ejecutado contra PostgreSQL real: pruébalas tras el despliegue (checklist en `deploy/`).
+
+## Seguridad
+JWT HS256 con algoritmo fijado, `iss`/`aud`/`exp` obligatorios, access 30 min, refresh 7 días con rotación y revocación de toda la familia si se reutiliza; bcrypt; 5 logins/15 min por IP; CRON_SECRET con comparación en tiempo constante; ninguna clave de API en el frontend (`grep -r API_KEY docs/` vacío). Los tokens del navegador están en `localStorage` (así lo pide el diseño): un fallo XSS los expondría, por eso toda salida se escapa.

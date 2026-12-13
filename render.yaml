@@ -1,0 +1,35 @@
+# Blueprint de Render (New + → Blueprint → elige este repo). Plan GRATUITO, sin Render PostgreSQL (caduca a los 30 días): la BD es Neon.
+services:
+  - type: web
+    name: wolfedge-api
+    runtime: python
+    plan: free
+    region: oregon                 # cámbialo si Render ofrece otra región más cercana a tu base de datos Neon
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /api/ping
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DATABASE_URL            # la de Neon (README paso 2). sync:false = la pegas tú en el panel; no se guarda en el repo
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://ronnygambler.github.io,http://localhost:5173
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ODDS_API_KEY
+        sync: false
+      - key: API_FOOTBALL_KEY
+        sync: false
+      - key: NEWSAPI_KEY
+        sync: false
+      - key: ROTOWIRE_KEY
+        sync: false

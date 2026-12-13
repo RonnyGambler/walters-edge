@@ -1,0 +1,560 @@
+{
+ "NFL": {
+  "Bills": {
+   "lat": 42.89,
+   "lon": -78.88,
+   "tz": -5,
+   "roof": ""
+  },
+  "Dolphins": {
+   "lat": 25.76,
+   "lon": -80.19,
+   "tz": -5,
+   "roof": ""
+  },
+  "Patriots": {
+   "lat": 42.36,
+   "lon": -71.06,
+   "tz": -5,
+   "roof": ""
+  },
+  "Jets": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Ravens": {
+   "lat": 39.29,
+   "lon": -76.61,
+   "tz": -5,
+   "roof": ""
+  },
+  "Bengals": {
+   "lat": 39.1,
+   "lon": -84.51,
+   "tz": -5,
+   "roof": ""
+  },
+  "Browns": {
+   "lat": 41.5,
+   "lon": -81.69,
+   "tz": -5,
+   "roof": ""
+  },
+  "Steelers": {
+   "lat": 40.44,
+   "lon": -79.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Texans": {
+   "lat": 29.76,
+   "lon": -95.37,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Colts": {
+   "lat": 39.77,
+   "lon": -86.16,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Jaguars": {
+   "lat": 30.33,
+   "lon": -81.66,
+   "tz": -5,
+   "roof": ""
+  },
+  "Titans": {
+   "lat": 36.16,
+   "lon": -86.78,
+   "tz": -6,
+   "roof": ""
+  },
+  "Broncos": {
+   "lat": 39.74,
+   "lon": -104.99,
+   "tz": -7,
+   "roof": ""
+  },
+  "Chiefs": {
+   "lat": 39.1,
+   "lon": -94.58,
+   "tz": -6,
+   "roof": ""
+  },
+  "Raiders": {
+   "lat": 36.17,
+   "lon": -115.14,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Chargers": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Cowboys": {
+   "lat": 32.78,
+   "lon": -96.8,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Giants": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Eagles": {
+   "lat": 39.95,
+   "lon": -75.17,
+   "tz": -5,
+   "roof": ""
+  },
+  "Commanders": {
+   "lat": 38.91,
+   "lon": -77.04,
+   "tz": -5,
+   "roof": ""
+  },
+  "Bears": {
+   "lat": 41.88,
+   "lon": -87.63,
+   "tz": -6,
+   "roof": ""
+  },
+  "Lions": {
+   "lat": 42.33,
+   "lon": -83.05,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Packers": {
+   "lat": 44.51,
+   "lon": -88.02,
+   "tz": -6,
+   "roof": ""
+  },
+  "Vikings": {
+   "lat": 44.98,
+   "lon": -93.27,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Falcons": {
+   "lat": 33.75,
+   "lon": -84.39,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Panthers": {
+   "lat": 35.23,
+   "lon": -80.84,
+   "tz": -5,
+   "roof": ""
+  },
+  "Saints": {
+   "lat": 29.95,
+   "lon": -90.07,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Buccaneers": {
+   "lat": 27.95,
+   "lon": -82.46,
+   "tz": -5,
+   "roof": ""
+  },
+  "Cardinals": {
+   "lat": 33.45,
+   "lon": -112.07,
+   "tz": -7,
+   "roof": "D"
+  },
+  "Rams": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": "D"
+  },
+  "49ers": {
+   "lat": 37.77,
+   "lon": -122.42,
+   "tz": -8,
+   "roof": ""
+  },
+  "Seahawks": {
+   "lat": 47.61,
+   "lon": -122.33,
+   "tz": -8,
+   "roof": ""
+  }
+ },
+ "NBA": {
+  "Hawks": {
+   "lat": 33.75,
+   "lon": -84.39,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Celtics": {
+   "lat": 42.36,
+   "lon": -71.06,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Nets": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Hornets": {
+   "lat": 35.23,
+   "lon": -80.84,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Bulls": {
+   "lat": 41.88,
+   "lon": -87.63,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Cavaliers": {
+   "lat": 41.5,
+   "lon": -81.69,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Mavericks": {
+   "lat": 32.78,
+   "lon": -96.8,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Nuggets": {
+   "lat": 39.74,
+   "lon": -104.99,
+   "tz": -7,
+   "roof": "D"
+  },
+  "Pistons": {
+   "lat": 42.33,
+   "lon": -83.05,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Warriors": {
+   "lat": 37.77,
+   "lon": -122.42,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Rockets": {
+   "lat": 29.76,
+   "lon": -95.37,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Pacers": {
+   "lat": 39.77,
+   "lon": -86.16,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Clippers": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Lakers": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Grizzlies": {
+   "lat": 35.15,
+   "lon": -90.05,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Heat": {
+   "lat": 25.76,
+   "lon": -80.19,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Bucks": {
+   "lat": 43.04,
+   "lon": -87.91,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Timberwolves": {
+   "lat": 44.98,
+   "lon": -93.27,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Pelicans": {
+   "lat": 29.95,
+   "lon": -90.07,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Knicks": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Thunder": {
+   "lat": 35.47,
+   "lon": -97.52,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Magic": {
+   "lat": 28.54,
+   "lon": -81.38,
+   "tz": -5,
+   "roof": "D"
+  },
+  "76ers": {
+   "lat": 39.95,
+   "lon": -75.17,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Suns": {
+   "lat": 33.45,
+   "lon": -112.07,
+   "tz": -7,
+   "roof": "D"
+  },
+  "Trail Blazers": {
+   "lat": 45.52,
+   "lon": -122.68,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Kings": {
+   "lat": 38.58,
+   "lon": -121.49,
+   "tz": -8,
+   "roof": "D"
+  },
+  "Spurs": {
+   "lat": 29.42,
+   "lon": -98.49,
+   "tz": -6,
+   "roof": "D"
+  },
+  "Raptors": {
+   "lat": 43.65,
+   "lon": -79.38,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Jazz": {
+   "lat": 40.76,
+   "lon": -111.89,
+   "tz": -7,
+   "roof": "D"
+  },
+  "Wizards": {
+   "lat": 38.91,
+   "lon": -77.04,
+   "tz": -5,
+   "roof": "D"
+  }
+ },
+ "MLB": {
+  "Orioles": {
+   "lat": 39.29,
+   "lon": -76.61,
+   "tz": -5,
+   "roof": ""
+  },
+  "Red Sox": {
+   "lat": 42.36,
+   "lon": -71.06,
+   "tz": -5,
+   "roof": ""
+  },
+  "Yankees": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Rays": {
+   "lat": 27.95,
+   "lon": -82.46,
+   "tz": -5,
+   "roof": "D"
+  },
+  "Blue Jays": {
+   "lat": 43.65,
+   "lon": -79.38,
+   "tz": -5,
+   "roof": "R"
+  },
+  "White Sox": {
+   "lat": 41.88,
+   "lon": -87.63,
+   "tz": -6,
+   "roof": ""
+  },
+  "Guardians": {
+   "lat": 41.5,
+   "lon": -81.69,
+   "tz": -5,
+   "roof": ""
+  },
+  "Tigers": {
+   "lat": 42.33,
+   "lon": -83.05,
+   "tz": -5,
+   "roof": ""
+  },
+  "Royals": {
+   "lat": 39.1,
+   "lon": -94.58,
+   "tz": -6,
+   "roof": ""
+  },
+  "Twins": {
+   "lat": 44.98,
+   "lon": -93.27,
+   "tz": -6,
+   "roof": ""
+  },
+  "Astros": {
+   "lat": 29.76,
+   "lon": -95.37,
+   "tz": -6,
+   "roof": "R"
+  },
+  "Angels": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": ""
+  },
+  "Athletics": {
+   "lat": 38.58,
+   "lon": -121.49,
+   "tz": -8,
+   "roof": ""
+  },
+  "Mariners": {
+   "lat": 47.61,
+   "lon": -122.33,
+   "tz": -8,
+   "roof": "R"
+  },
+  "Rangers": {
+   "lat": 32.78,
+   "lon": -96.8,
+   "tz": -6,
+   "roof": "R"
+  },
+  "Braves": {
+   "lat": 33.75,
+   "lon": -84.39,
+   "tz": -5,
+   "roof": ""
+  },
+  "Marlins": {
+   "lat": 25.76,
+   "lon": -80.19,
+   "tz": -5,
+   "roof": "R"
+  },
+  "Mets": {
+   "lat": 40.75,
+   "lon": -73.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Phillies": {
+   "lat": 39.95,
+   "lon": -75.17,
+   "tz": -5,
+   "roof": ""
+  },
+  "Nationals": {
+   "lat": 38.91,
+   "lon": -77.04,
+   "tz": -5,
+   "roof": ""
+  },
+  "Cubs": {
+   "lat": 41.88,
+   "lon": -87.63,
+   "tz": -6,
+   "roof": ""
+  },
+  "Reds": {
+   "lat": 39.1,
+   "lon": -84.51,
+   "tz": -5,
+   "roof": ""
+  },
+  "Brewers": {
+   "lat": 43.04,
+   "lon": -87.91,
+   "tz": -6,
+   "roof": "R"
+  },
+  "Pirates": {
+   "lat": 40.44,
+   "lon": -79.99,
+   "tz": -5,
+   "roof": ""
+  },
+  "Cardinals": {
+   "lat": 38.63,
+   "lon": -90.2,
+   "tz": -6,
+   "roof": ""
+  },
+  "Diamondbacks": {
+   "lat": 33.45,
+   "lon": -112.07,
+   "tz": -7,
+   "roof": "R"
+  },
+  "Rockies": {
+   "lat": 39.74,
+   "lon": -104.99,
+   "tz": -7,
+   "roof": ""
+  },
+  "Dodgers": {
+   "lat": 34.05,
+   "lon": -118.24,
+   "tz": -8,
+   "roof": ""
+  },
+  "Padres": {
+   "lat": 32.72,
+   "lon": -117.16,
+   "tz": -8,
+   "roof": ""
+  },
+  "Giants": {
+   "lat": 37.77,
+   "lon": -122.42,
+   "tz": -8,
+   "roof": ""
+  }
+ }
+}

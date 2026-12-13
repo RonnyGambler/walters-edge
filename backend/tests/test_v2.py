@@ -1,0 +1,141 @@
+"""Tests del Top 5 y del fallback de proveedores (sin red, sin Redis, sin BD)."""
+import datetime as dt
+import os
+import unittest
+
+import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
+
+from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
+from app.ingest.base import SourceError                                          # noqa: E402
+from app.providers.base import BaseProvider                                      # noqa: E402
+from app.providers.registry import ProviderRegistry                              # noqa: E402
+
+NOW = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.timezone.utc)
+
+
+def cand(i, sport="nfl", league="nfl", market="spread", delta=4.0, edge=6.0, **kw):
+    d = dict(match_id=i, sport=sport, league=league, home=f"H{i}", away=f"A{i}", kickoff=NOW + dt.timedelta(hours=5),
+             market=market, market_label="x", odds=1.9, model_prob=.6, implied_prob=.5, edge_pct=edge, delta=delta,
+             reasoning="r", n_books=8, missing=[], required=4, delta_history=[1, 2, 3], consistency=1.0, age_minutes=10)
+    d.update(kw)
+    return Candidate(**d)
+
+
+class MemStore:
+    def __init__(self):
+        self.d, self.status = {}, {}
+
+    def get_json(self, k):
+        return self.d.get(k)
+
+    def set_json(self, k, v, ttl=0):
+        self.d[k] = v
+
+    def mark_source(self, n, ok, detail=""):
+        self.status[n] = ok
+
+
+class Fake(BaseProvider):
+    def __init__(self, name, fail=False, data=None):
+        self.name, self.category, self.fail, self.data = name, "odds", fail, data or [{"kickoff": NOW, "v": name}]
+
+    def fetch(self, **_):
+        if self.fail:
+            raise SourceError("HTTP 429")
+        return self.data
+
+    def normalize(self, raw, **_):
+        return raw
+
+    def health_check(self):
+        return not self.fail
+
+
+class RegistryTests(unittest.TestCase):
+    def reg(self, *ps, store=None):
+        r = ProviderRegistry(store=store or MemStore(), sleep=lambda s: None)
+        for p in ps:
+            r.register(p)
+        return r
+
+    def test_primary_ok(self):
+        self.assertEqual(self.reg(Fake("a"), Fake("b")).call("odds", league="x").provider, "a")
+
+    def test_secondary_when_primary_fails(self):
+        r = self.reg(Fake("a", fail=True), Fake("b")).call("odds", league="x")
+        self.assertEqual((r.provider, r.cached), ("b", False))
+
+    def test_cache_when_all_fail_and_datetime_roundtrip(self):
+        st = MemStore()
+        self.reg(Fake("a"), store=st).call("odds", league="x")                 # llena la caché
+        r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st).call("odds", league="x")
+        self.assertTrue(r.cached)
+        self.assertEqual(r.data[0]["kickoff"], NOW)
+
+    def test_error_without_cache(self):
+        with self.assertRaises(SourceError):
+            self.reg(Fake("a", fail=True)).call("odds", league="x")
+
+    def test_unconfigured_provider_is_skipped(self):
+        class NoKey(Fake):
+            env_key = "rotowire_key"
+        self.assertEqual(self.reg(NoKey("a"), Fake("b")).call("odds", league="x").provider, "b")
+
+
+class Top5Tests(unittest.TestCase):
+    def sel(self, cs, **k):
+        return Top5Selector().select(cs, now=NOW, **k)
+
+    def test_units(self):
+        self.assertEqual([units_for(x) for x in (3.0, 5.4, 5.5, 7.0, 9.0, 11.0, 13.0, 15.0, 40.0)], [0, 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.0])
+
+    def test_filters(self):
+        cs = [cand(1, delta=-1), cand(2, edge=2.0), cand(3, missing=["lesiones"]), cand(4, delta_history=[], n_books=0, consistency=0.0, age_minutes=900)]
+        r = self.sel(cs)
+        self.assertEqual(r.picks, [])
+        self.assertIn("lesiones", " ".join(r.warnings))
+
+    def test_diversification_rules(self):
+        cs = [cand(1, "nfl", "nfl", "spread", 6), cand(2, "nfl", "nfl", "totals", 5), cand(3, "nba", "nba", "spread", 4),
+              cand(4, "soccer", "epl", "totals", 4), cand(5, "soccer", "la_liga", "totals", 3.5),
+              cand(6, "soccer", "serie_a", "h2h", 3), cand(7, "mlb", "mlb", "h2h", 3)]
+        p = self.sel(cs).picks
+        self.assertLessEqual(len(p), 5)
+        for key in ("sport", "league", "market_key"):
+            counts = {}
+            for x in p:
+                counts[x[key]] = counts.get(x[key], 0) + 1
+            self.assertLessEqual(max(counts.values()), {"sport": 2, "league": 1, "market_key": 2}[key])
+
+    def test_third_pick_same_sport_is_flagged(self):
+        cs = [cand(i, "soccer", f"l{i}", ["spread", "h2h", "totals"][i % 3], 4.0 - i * 0.1) for i in range(1, 7)]
+        r = self.sel(cs)
+        self.assertTrue(any(x["warning"] for x in r.picks) or len(r.picks) < 5)
+        self.assertLessEqual(sum(x["sport"] == "soccer" for x in r.picks), 3)
+
+    def test_ranking_and_fields(self):
+        r = self.sel([cand(1, delta=3.0, edge=8.0), cand(2, "nba", "nba", "h2h", 6.0, edge=16.0)])
+        self.assertEqual([x["rank"] for x in r.picks], [1, 2])
+        self.assertEqual(r.picks[0]["units"], 3.0)
+        for f in ("match_id", "sport", "league", "home", "away", "kickoff", "market", "odds", "model_probability",
+                  "implied_probability", "edge_pct", "delta", "units", "confidence", "reasoning", "sources", "evidence"):
+            self.assertIn(f, r.picks[0])
+
+    def test_window_36h(self):
+        c = cand(1, kickoff=NOW + dt.timedelta(hours=40))
+        self.assertEqual(self.sel([c]).picks, [])
+
+    def test_low_delta_only_as_filler(self):
+        r = self.sel([cand(1, delta=1.0)])
+        self.assertEqual(r.picks[0]["warning"], "baja confianza (delta < 1.5)")
+        self.assertEqual(r.picks[0]["units"], 0.5)
+
+    def test_fewer_than_five_has_warning(self):
+        self.assertTrue(self.sel([cand(1)]).warnings)
+
+    def test_confidence_range(self):
+        self.assertGreater(confidence(cand(1))["score"], 90)
+
+
+if __name__ == "__main__":
+    unittest.main()

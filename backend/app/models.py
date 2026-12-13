@@ -1,0 +1,171 @@
+from __future__ import annotations
+
+import datetime as dt
+from typing import Optional
+
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+def now():
+    return dt.datetime.now(dt.timezone.utc)
+
+
+class Team(Base):
+    __tablename__ = "teams"
+    __table_args__ = (UniqueConstraint("sport", "name"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(4), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    short: Mapped[str] = mapped_column(String(80))
+    api_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)   # id en API-Football
+    city: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    lat: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    lon: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    tz: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                    # huso (horas respecto a UTC)
+    roof: Mapped[str] = mapped_column(String(1), default="")                            # D cerrado, R retráctil
+
+
+class Match(Base):
+    __tablename__ = "matches"
+    __table_args__ = (UniqueConstraint("league", "ext_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    sport: Mapped[str] = mapped_column(String(4), index=True)
+    league: Mapped[str] = mapped_column(String(24), index=True)
+    ext_id: Mapped[str] = mapped_column(String(64))
+    home_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    away_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    kickoff: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="scheduled")                # scheduled | live | final
+    home_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    away_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    neutral: Mapped[bool] = mapped_column(Boolean, default=False)
+    fixture_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)           # id API-Football
+
+
+class OddsSnap(Base):
+    """Última cuota conocida por partido y mercado (spread, h2h, totals, btts)."""
+    __tablename__ = "odds"
+    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    market: Mapped[str] = mapped_column(String(12))
+    line: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                  # spread: línea del local
+    price_home: Mapped[Optional[float]] = mapped_column(Float, nullable=True)            # decimal (over en totals, yes en btts)
+    price_away: Mapped[Optional[float]] = mapped_column(Float, nullable=True)            # decimal (under / no)
+    price_draw: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    best_home: Mapped[Optional[float]] = mapped_column(Float, nullable=True)             # mejor línea para el local
+    best_away: Mapped[Optional[float]] = mapped_column(Float, nullable=True)             # mejor línea (perspectiva local) para el visitante
+    n_books: Mapped[int] = mapped_column(Integer, default=0)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class TeamStat(Base):
+    """Partidos pasados con estadísticas (xG, córners, tarjetas). Para fútbol; el resto usa Match."""
+    __tablename__ = "team_stats"
+    __table_args__ = (UniqueConstraint("team_id", "fixture_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    fixture_id: Mapped[int] = mapped_column(Integer)
+    date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    venue: Mapped[str] = mapped_column(String(1))                                        # H | A
+    opponent: Mapped[str] = mapped_column(String(80))
+    gf: Mapped[int] = mapped_column(Integer)
+    ga: Mapped[int] = mapped_column(Integer)
+    xg_for: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    xg_against: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    corners: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    cards: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    source: Mapped[str] = mapped_column(String(24), default="api_football")
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class InjuryRec(Base):
+    __tablename__ = "injuries"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    player: Mapped[str] = mapped_column(String(80))
+    position: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    status: Mapped[str] = mapped_column(String(14))
+    is_qb: Mapped[bool] = mapped_column(Boolean, default=False)
+    value: Mapped[float] = mapped_column(Float, default=0.0)
+    backup_value: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(24), default="")
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class WeatherSnap(Base):
+    __tablename__ = "weather"
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), primary_key=True)
+    temp_f: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    wind_mph: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    precip_mm: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class RatingRec(Base):
+    __tablename__ = "ratings"
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), primary_key=True)
+    sport: Mapped[str] = mapped_column(String(4))
+    rating: Mapped[float] = mapped_column(Float)          # en puntos/carreras/goles (la fórmula usa esto)
+    index: Mapped[float] = mapped_column(Float)           # escala -10..+10 (solo presentación)
+    as_of: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class NewsItem(Base):
+    __tablename__ = "news"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    team_id: Mapped[int] = mapped_column(ForeignKey("teams.id"), index=True)
+    title: Mapped[str] = mapped_column(String(300))
+    url: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    source: Mapped[str] = mapped_column(String(40))
+    fetched_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Prediction(Base):
+    __tablename__ = "predictions"
+    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    market: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(8))                                         # home | away | over | under | yes | no | none
+    delta: Mapped[float] = mapped_column(Float, default=0.0)
+    units: Mapped[int] = mapped_column(Integer, default=0)
+    edge_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    prob_model: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    prob_market: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    tip: Mapped[str] = mapped_column(String(120), default="")
+    reasoning: Mapped[str] = mapped_column(String(600), default="")
+    detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class Top5History(Base):
+    """Cada versión generada del Top 5 (transparencia + validación de la fórmula)."""
+    __tablename__ = "top5_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[str] = mapped_column(String(10), index=True)          # YYYY-MM-DD del día al que pertenece
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    generated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    n_candidates: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class ComboHistory(Base):
+    """Cada Combinada del Día generada (auditoría de la fórmula)."""
+    __tablename__ = "combo_history"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    date: Mapped[str] = mapped_column(String(10), index=True)
+    generated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+    n_legs: Mapped[int] = mapped_column(Integer, default=0)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
+class KvCache(Base):
+    """Caché clave-valor en PostgreSQL (sustituye a Redis cuando REDIS_URL está vacío)."""
+    __tablename__ = "kv_cache"
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    value: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    expires_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

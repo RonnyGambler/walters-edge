@@ -1,0 +1,126 @@
+"""Tareas de ingesta (funciones planas, SIN Celery). Las llaman:
+  · v7 (Render + cron-job.org): app/api/cron.py  → POST /api/cron/*  (protegido con CRON_SECRET)
+  · Oracle/VM con Celery:       app/scheduler.py → envoltorios @celery.task
+Frecuencias recomendadas (spec v2/v7):
+
+  cada 5 min   : refresh_live_odds        (partidos que empiezan en < 2 h)
+  cada 15 min  : refresh_prematch_odds    (próximas 48 h + fixtures + xG + decisión)
+  cada 2 h     : refresh_injuries, regenerate_top5
+  cada 3 h     : refresh_news
+  cada 6 h     : refresh_weather
+  00:00 UTC    : recalculate_ratings_and_top5
+  una vez      : bootstrap -> `celery -A app.scheduler.celery call app.scheduler.bootstrap`
+"""
+import time
+
+from . import cache, pipeline
+from .api import top5
+from .config import settings
+from .db import init_db, session_scope
+from .logs import logj
+
+
+def _guard(name):
+    """Un fallo no tumba el worker: se registra y el siguiente ciclo reintenta."""
+    def deco(fn):
+        def run(*a, **k):
+            try:
+                init_db()
+                return fn(*a, **k)
+            except Exception as e:  # noqa: BLE001
+                cache.mark_source(f"task:{name}", False, str(e))
+                logj("error", "task_failed", task=name, error=str(e))
+        run.__name__ = fn.__name__
+        return run
+    return deco
+
+
+def _decide(db):
+    pipeline.predict_all(db)
+
+
+@_guard("live_odds")
+def refresh_live_odds():
+    """Cada 5 min: cuotas de partidos que empiezan en < 2 h (consumo de créditos acotado por ODDS_DAILY_CREDIT_BUDGET)."""
+    with session_scope() as db:
+        n = pipeline.ingest_odds(db, hours=2)
+        _decide(db)
+    cache.mark_source("task:live_odds", True, f"{n} eventos")
+    cache.set_json("last_odds_refresh", {"at": pipeline.now().isoformat(), "events": n}, 86400)
+
+
+@_guard("prematch_odds")
+def refresh_prematch_odds():
+    """Cada 15 min: cuotas pre-partido (próximas 48 h) + fixtures + xG + decisión."""
+    with session_scope() as db:
+        n = pipeline.ingest_odds(db, hours=48)
+        pipeline.attach_fixtures(db)
+        ms = pipeline.upcoming_matches(db, 48)
+        pipeline.refresh_team_stats(db, ms)
+        _decide(db)
+    cache.mark_source("task:prematch_odds", True, f"{n} eventos")
+    cache.set_json("last_odds_refresh", {"at": pipeline.now().isoformat(), "events": n}, 86400)
+    cache.set_json("last_cycle", {"at": pipeline.now().isoformat(), "events": n}, 86400)
+
+
+@_guard("injuries")
+def refresh_injuries():
+    with session_scope() as db:
+        pipeline.refresh_injuries(db)
+        _decide(db)
+    cache.mark_source("task:injuries", True)
+
+
+@_guard("news")
+def refresh_news():
+    with session_scope() as db:
+        pipeline.refresh_news(db, pipeline.upcoming_matches(db))
+        _decide(db)
+    cache.mark_source("task:news", True)
+
+
+@_guard("weather")
+def refresh_weather():
+    with session_scope() as db:
+        pipeline.refresh_weather(db, pipeline.upcoming_matches(db, 7 * 24))
+        _decide(db)
+    cache.mark_source("task:weather", True)
+
+
+@_guard("top5")
+def regenerate_top5():
+    """Cada 2 h: regenera el Top 5 (hoy y mañana), guarda versión en top5_history y avisa por Redis -> WebSocket."""
+    with session_scope() as db:
+        r = top5.generate_and_store(db)
+    cache.mark_source("task:top5", True, f"{sum(len(x['picks']) for x in r)} picks")
+
+
+@_guard("ratings_top5")
+def recalculate_ratings_and_top5():
+    """00:00 UTC: 1) resultados del día anterior 2) power ratings 3) Top 5 hoy/mañana 4) historial 5) evento WS 6) logs."""
+    t0 = time.monotonic()
+    with session_scope() as db:
+        pipeline.ingest_results(db)
+        pipeline.recompute_ratings(db)
+        pipeline.predict_all(db)
+        r = top5.generate_and_store(db)
+    logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r])
+
+
+@_guard("bootstrap")
+def bootstrap():
+    with session_scope() as db:
+        pipeline.ingest_results(db, bootstrap=True)
+        pipeline.recompute_ratings(db)
+    refresh_prematch_odds()
+    refresh_injuries()
+    regenerate_top5()
+
+
+@_guard("combo")
+def regenerate_combo():
+    import datetime as dt
+    from .api import combo
+    with session_scope() as db:
+        combo.store_combo(db, dt.datetime.now(dt.timezone.utc).date().isoformat())
+    cache.mark_source("task:combo", True)

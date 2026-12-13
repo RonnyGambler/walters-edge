@@ -1,0 +1,12 @@
+# Render gratuito + Neon: sin Celery, sin Redis, sin Playwright (512 MB de RAM).
+fastapi==0.115.*
+uvicorn[standard]==0.32.*
+sqlalchemy==2.0.*
+psycopg[binary]==3.2.*      # driver síncrono (la v2 usa SQLAlchemy sync; asyncpg no hace falta)
+pydantic-settings==2.6.*
+httpx==0.27.*
+alembic
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1               # passlib 1.7 no funciona con bcrypt >= 4.1
+PyJWT==2.9.*                # en lugar de python-jose (ver auth/jwt_handler.py)
+slowapi==0.1.9
