@@ -12,6 +12,8 @@
 <meta property="og:description" content="Creado por Ronny Aragón Ysalgue">
 <meta property="og:image" content="img/logo-icon-512.png">
 <meta name="theme-color" content="#0A0E1A">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <style>
@@ -24,6 +26,29 @@
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.kpi{background:var(--bg-base);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}.kpi b{display:block;font:700 20px var(--mono);color:var(--ac)}.kpi span{font-size:11px;color:var(--mut)}
 .pick .big,.tag.g,table.t td{font-family:var(--mono)}
 .pick:hover{border-color:var(--ac)}
+/* ===== Banner "Edge Ray" (lobo + texto vertical). Se usa en el Header (.wb--head) y en el Hero (.wb--hero) ===== */
+.wb{position:relative;isolation:isolate;overflow:hidden;width:100%;max-width:800px;height:250px;margin:0 auto;background:#0A0E1A;border:1px solid var(--line);border-radius:14px;display:flex;justify-content:space-between;align-items:stretch}
+.wb .wb__img{height:100%;width:auto;max-width:72%;object-fit:cover;object-position:left center;display:block;
+  mix-blend-mode:screen;                      /* el negro de la foto desaparece y se funde con el azul noche */
+  -webkit-mask-image:linear-gradient(to right,#000 72%,transparent);mask-image:linear-gradient(to right,#000 72%,transparent)}
+.wb__side{position:relative;flex:0 0 auto;min-width:130px;display:flex;align-items:center;justify-content:center;padding:0 22px}
+.wb__icons{position:absolute;inset:8px 0;display:flex;flex-direction:column;justify-content:space-around;align-items:center;
+  opacity:.15;                                  /* iconos blancos al 15 % (marca de agua) */
+  z-index:0;pointer-events:none;user-select:none}
+.wb__title{position:relative;z-index:1;writing-mode:vertical-rl;font-family:"Bebas Neue",Oswald,Impact,"Arial Narrow",sans-serif;font-weight:400;
+  font-size:60px;line-height:1;letter-spacing:.06em;text-transform:uppercase;color:#FFFFFF;white-space:nowrap;
+  text-shadow:0 0 6px #ff1a1a,0 0 18px #ff1a1a,0 0 38px rgba(255,0,0,.75)}  /* resplandor rojo = ojo del lobo */
+.wb--head{height:128px;max-width:560px;margin:0}
+.wb--head .wb__side{min-width:84px;padding:0 14px}
+.wb--head .wb__title{font-size:36px}
+.wb--head .wb__icons{inset:6px 0}
+.wb__icons svg{width:34px;height:34px;display:block}.wb--head .wb__icons svg{width:18px;height:18px}
+header.brand .by{margin-top:4px}
+@media(max-width:560px){
+  .wb{height:190px}.wb__title{font-size:48px}.wb__side{min-width:92px;padding:0 14px}.wb__icons{display:none}   /* móvil: texto más pequeño, sin iconos */
+  .wb--head{height:96px}.wb--head .wb__title{font-size:28px}.wb--head .wb__side{min-width:64px;padding:0 10px}
+}
+@media(prefers-reduced-motion:reduce){.wb *{transition:none!important}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .card,button{transition:border-color .18s ease-out,transform .18s ease-out}
 *{box-sizing:border-box}
@@ -62,8 +87,8 @@ table.t{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}table.
 </style>
 </head>
 <body>
-<header class="brand"><img src="img/logo-icon.svg" alt="Logo WolfEdge" width="44" height="44"><div><h1>Wolf<span>Edge</span></h1><div class="by">by Ronny Aragón Ysalgue</div></div><button class="sm sec" style="margin-left:auto" id="aboutBtn" aria-label="Acerca de WolfEdge">Acerca de</button></header>
-<section class="hero"><h2>El Edge de la manada, automatizado</h2><div class="mut" style="font-size:13px">Top 5 del Día y Combinada con la fórmula de Billy Walters: ratings, lesiones, viaje, descanso y clima.</div>
+<header class="brand" style="align-items:flex-start;flex-wrap:wrap"><div class="wb wb--head" role="img" aria-label="Edge Ray: lobo de ojo rojo"><img class="wb__img" src="img/wolf-hero.jpg" alt="" width="1280" height="720" fetchpriority="high"><div class="wb__side"><div class="wb__icons" aria-hidden="true"><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M16 10l5 3.6-1.9 5.8h-6.2L11 13.6z"/><path d="M16 10V3.2M21 13.6l6.3-2M19.1 19.4l4 5.3M12.9 19.4l-4 5.3M11 13.6l-6.3-2"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="16" cy="16" rx="14" ry="8.5" transform="rotate(-35 16 16)"/><path d="M12.5 19.5l7-7M14.5 14.5l3 3M16.5 12.5l3 3M10.5 17.5l3 3"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M16 3v26M3 16h26M6 6.5c5 4.5 5 14.5 0 19M26 6.5c-5 4.5-5 14.5 0 19"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M8 5.5c4 3.5 4 17.5 0 21M24 5.5c-4 3.5-4 17.5 0 21M9.5 10l2.5.8M9.8 14.5l2.7.3M9.8 18.5l2.7-.3M9.5 22.5l2.5-.8M22.5 10L20 10.8M22.2 14.5l-2.7.3M22.2 18.5l-2.7-.3M22.5 22.5L20 21.7"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l9 20c.6 1.3 1.6 2 3 2h8"/><ellipse cx="23.5" cy="27" rx="4.5" ry="1.8"/></svg></span></div><span class="wb__title">Edge Ray</span></div></div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start"><div class="by">by Ronny Aragón Ysalgue</div></div><button class="sm sec" style="margin-left:auto" id="aboutBtn" aria-label="Acerca de WolfEdge">Acerca de</button></header>
+<section class="hero"><div class="wb wb--hero" role="img" aria-label="Edge Ray: lobo de ojo rojo"><img class="wb__img" src="img/wolf-hero.jpg" alt="" width="1280" height="720" loading="lazy"><div class="wb__side"><div class="wb__icons" aria-hidden="true"><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M16 10l5 3.6-1.9 5.8h-6.2L11 13.6z"/><path d="M16 10V3.2M21 13.6l6.3-2M19.1 19.4l4 5.3M12.9 19.4l-4 5.3M11 13.6l-6.3-2"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="16" cy="16" rx="14" ry="8.5" transform="rotate(-35 16 16)"/><path d="M12.5 19.5l7-7M14.5 14.5l3 3M16.5 12.5l3 3M10.5 17.5l3 3"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M16 3v26M3 16h26M6 6.5c5 4.5 5 14.5 0 19M26 6.5c-5 4.5-5 14.5 0 19"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="16" cy="16" r="13"/><path d="M8 5.5c4 3.5 4 17.5 0 21M24 5.5c-4 3.5-4 17.5 0 21M9.5 10l2.5.8M9.8 14.5l2.7.3M9.8 18.5l2.7-.3M9.5 22.5l2.5-.8M22.5 10L20 10.8M22.2 14.5l-2.7.3M22.2 18.5l-2.7-.3M22.5 22.5L20 21.7"/></svg></span><span><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l9 20c.6 1.3 1.6 2 3 2h8"/><ellipse cx="23.5" cy="27" rx="4.5" ry="1.8"/></svg></span></div><span class="wb__title">Edge Ray</span></div></div><h2 style="margin-top:12px">El Edge de la manada, automatizado</h2><div class="mut" style="font-size:13px">Top 5 del Día y Combinada con la fórmula de Billy Walters: ratings, lesiones, viaje, descanso y clima.</div>
 <div class="kpis"><div class="kpi"><b id="k1">–</b><span>partidos analizados</span></div><div class="kpi"><b id="k2">–</b><span>value bets hoy</span></div><div class="kpi"><b id="k3">–</b><span>ligas activas</span></div></div>
 <div class="au">Creado y desarrollado por Ronny Aragón Ysalgue</div></section>
 <div class="sub">Top 5 del Día · NFL, NBA, MLB, NHL y fútbol · <span id="upd">sin conexión al servidor de datos</span> · ratings + lesiones + viaje + descanso + clima, con el tamaño de apuesta estilo Walters.</div>
@@ -498,6 +523,12 @@ async function loadSlate(){
   }catch(e){}
 }
 loadSlate();setInterval(loadSlate,60000);
+</script>
+<script>
+/* Edge Ray: ajusta el tamaño del texto vertical para que SIEMPRE quepa en el alto del banner (aunque la fuente tarde o no cargue). */
+(function(){function fit(){document.querySelectorAll('.wb').forEach(function(b){var t=b.querySelector('.wb__title');if(!t)return;t.style.fontSize='';var max=parseFloat(getComputedStyle(t).fontSize),h=b.clientHeight-24,n=0;
+while(t.scrollHeight>h&&max>14&&n++<60){max-=2;t.style.fontSize=max+'px';}});}
+window.addEventListener('load',fit);window.addEventListener('resize',fit);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);})();
 </script>
 <script src="config.js"></script>
 <script src="js/api.js"></script>
