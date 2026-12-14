@@ -46,7 +46,7 @@ table.wt{width:100%;border-collapse:collapse;font-size:13px}table.wt td,table.wt
 
   /* ---------- barra de usuario + LED ---------- */
   const bar = document.createElement('div'); bar.className = 'weBar'; bar.id = 'weBar';
-  const brand = document.querySelector('header.brand'); (brand ? brand.parentNode : document.body).insertBefore(bar, brand ? brand.nextSibling : document.body.firstChild);
+  const brand = document.querySelector('header.we-top'); (brand ? brand.parentNode : document.body).insertBefore(bar, brand ? brand.nextSibling : document.body.firstChild);
   function drawBar() {
     const u = api.user; if (!u) { bar.innerHTML = '<span id="weLedWrap"></span>'; return; }
     bar.innerHTML = `<span id="weLedWrap"><span id="weLed" tabindex="0" role="img" aria-label="Estado del sistema"></span><span id="weLedTxt">comprobando…</span></span>
