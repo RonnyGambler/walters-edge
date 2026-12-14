@@ -214,39 +214,59 @@ footer p+p{margin-top:8px}
 .we-hero .we-btn{text-decoration:none}
 .we-top a,.we-hero a,footer a{text-decoration:none}.we-top a{color:var(--text)}.we-legs{padding:0}.we-top .we-brand b span{color:var(--neon-green)}footer{margin-top:30px;padding:26px 0 36px;border-top:1px solid var(--line);background:rgba(6,9,18,.7);text-align:center;font-size:12.5px;color:var(--muted)}footer .we-wrap{max-width:760px}
 @media(max-width:520px){.we-top .we-wrap{width:calc(100% - 16px);gap:4px}.we-brand{gap:6px;flex:0 1 auto}.we-brand img{width:28px;height:28px}.we-brand b{font-size:20px!important}.we-sports{gap:0}.we-sports a{min-width:30px!important;padding:3px 2px!important}.we-sports i{font-size:16px!important}.we-sports small{font-size:8px!important}}
+
+body{background:linear-gradient(135deg,#1a0b2e 0%,#0a0e1a 100%) fixed!important;background-color:#0a0e1a;position:relative}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:url("img/wolf-hero.jpg") center/cover no-repeat fixed;opacity:.15;pointer-events:none}
+.we-top{background:rgba(10,14,26,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.we-top .we-hd{display:flex;align-items:center;justify-content:space-between;padding:10px 0}
+.we-sports{display:flex;gap:18px}.we-sports a{font-size:30px;line-height:1;min-width:0!important;padding:4px!important;transition:transform .18s}.we-sports a:hover{transform:scale(1.2)}
+.we-brand img{width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,.25)}
+.we-brand b{font:400 32px/1 var(--display)!important;letter-spacing:.06em;color:#fff}.we-brand b span{color:var(--neon-green)}
+.we-hero{padding:clamp(56px,10vw,110px) 0 36px}
+.we-hero h1{font:400 clamp(5rem,15vw,10rem)/.9 var(--display);letter-spacing:.01em;background:none;-webkit-background-clip:initial;color:#fff;filter:none}
+.we-hero h1 span{display:block}.we-hero h1 .w{color:#fff}.we-hero h1 .g{color:var(--neon-green);text-shadow:0 0 30px rgba(57,255,20,.35)}
+.we-hero p{font-family:Georgia,"Times New Roman",serif;font-size:clamp(17px,3.6vw,22px)}
+.we-feat{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:920px;margin:10px auto 30px;padding:20px;border-radius:20px;background:rgba(255,255,255,.05);backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);border:1px solid rgba(255,255,255,.08)}
+.we-feat div{text-align:center}.we-feat i{display:block;font-style:normal;font-size:30px}.we-feat b{font:600 14px var(--body);letter-spacing:.04em}
+.we-main{display:grid;grid-template-columns:2fr 1fr;gap:22px;align-items:start;padding:20px 0 30px}
+.we-main .we-full{grid-column:1/-1}
+.we-main .we-spot{max-width:none;margin:0;height:100%}
+.we-h{font:400 clamp(28px,4vw,38px)/1 var(--display);letter-spacing:.06em;margin-bottom:6px}
+.we-list{display:grid;gap:10px}
+.we-list .we-card{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;background:rgba(10,14,26,.75)}
+.we-list .we-card h4{font-size:14px;margin:0;padding:0}.we-list .we-card .we-mkt{font-size:12px}
+.we-list .we-card b.o{font:700 22px var(--mono);color:var(--neon-green);text-shadow:0 0 12px rgba(57,255,20,.4)}
+.we-list .we-card:hover{transform:translateY(-2px)}
+.we-main .we-combo{max-width:none;border:1px solid rgba(255,49,49,.45);box-shadow:0 0 40px rgba(255,49,49,.12)}
+.we-main .we-combo header h3{color:var(--text)}
+.we-sub{margin:0 0 12px!important;text-align:left!important}
+@media(max-width:820px){.we-main{grid-template-columns:1fr}.we-feat{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.we-top .we-hd{flex-direction:column;gap:8px}.we-sports{gap:14px}.we-brand b{font-size:28px!important}.we-hero h1{font-size:clamp(2.6rem,12.5vw,5rem);overflow-wrap:anywhere}}
 </style>
 </head>
 <body>
 <header class="we-top">
-  <div class="we-wrap">
-    <a class="we-brand" href="#inicio" aria-label="WolfEdge, inicio">
-      <img src="img/logo-icon.svg" alt="" width="40" height="40">
-      <b>Wolf<span>Edge</span></b>
-    </a>
+  <div class="we-wrap we-hd">
     <nav class="we-sports" aria-label="Deportes">
-      <a href="#top5" data-sp="SOC"><i aria-hidden="true">⚽</i><small>Fútbol</small></a>
-      <a href="#top5" data-sp="NFL"><i aria-hidden="true">🏈</i><small>NFL</small></a>
-      <a href="#top5" data-sp="NBA"><i aria-hidden="true">🏀</i><small>NBA</small></a>
-      <a href="#top5" data-sp="MLB"><i aria-hidden="true">⚾</i><small>MLB</small></a>
-      <a href="#top5" data-sp="NHL"><i aria-hidden="true">🏒</i><small>NHL</small></a>
+      <a href="#top5" data-sp="SOC" title="Fútbol">⚽</a><a href="#top5" data-sp="NFL" title="NFL">🏈</a><a href="#top5" data-sp="NBA" title="NBA">🏀</a><a href="#top5" data-sp="MLB" title="MLB">⚾</a><a href="#top5" data-sp="NHL" title="NHL">🏒</a>
     </nav>
+    <a class="we-brand" href="#inicio" aria-label="WolfEdge, inicio"><img src="img/wolf-hero.jpg" alt="" width="40" height="40"><b>WOLF<span>EDGE</span></b></a>
   </div>
 </header>
 <main id="inicio">
   <div class="we-wrap we-hero">
-    <span class="kicker">El Edge de la manada</span>
-    <h1>Caza las grandes ganancias</h1>
-    <p><strong>El Edge de la manada.</strong> Análisis estadístico avanzado para los que juegan en serio.</p>
-    <a class="we-btn we-green we-xl" href="#top5">Ver picks de hoy</a>
-    <div class="we-kpis"><div><b id="k1">–</b><span>partidos analizados</span></div><div><b id="k2">–</b><span>value bets hoy</span></div><div><b id="k3">–</b><span>ligas activas</span></div></div>
+    <h1><span class="w">CAZA LAS</span><span class="g">GRANDES GANANCIAS</span></h1>
+    <p><em>El Edge de la manada. Análisis estadístico avanzado.</em></p>
+    <a class="we-btn we-green we-xl" href="#top5">VER PICKS DE HOY</a>
   </div>
-  <section><div class="we-wrap"><div id="we-spot"></div></div></section>
-  <section id="top5"><div class="we-wrap">
-    <div class="we-sec"><h2>Top 5 del día</h2></div>
-    <span class="we-sub"><span id="we-dot" class="dot"></span><span id="we-upd">cargando datos…</span></span>
-    <div class="we-grid" id="we-grid"></div>
-  </div></section>
-  <section><div class="we-wrap"><div id="we-combo"></div></div></section>
+  <div class="we-wrap"><div class="we-feat">
+    <div><i>🧠</i><b>Modelo IA</b></div><div><i>📊</i><b>Datos Reales</b></div><div><i>💰</i><b>Bankroll</b></div><div><i>🎯</i><b>Top 5</b></div>
+  </div></div>
+  <div class="we-wrap we-main" id="top5">
+    <div id="we-spot"></div>
+    <aside><h2 class="we-h">TOP 5 DEL DÍA</h2><span class="we-sub"><span id="we-dot" class="dot"></span><span id="we-upd">cargando datos…</span></span><div id="we-grid" class="we-list"></div></aside>
+    <div id="we-combo" class="we-full"></div>
+  </div>
 <div class="eng">
 <h2>Explorar</h2>
 <div class="card">

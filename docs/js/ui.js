@@ -14,7 +14,7 @@
   function spot(p) {
     if (!p) return '<div class="we-empty">Aún no hay un pick con la confianza suficiente. Pasar también es parte del sistema.</div>';
     const c = p.c, g = c.g || {}, sp = SPN[c.sport] || ['', c.sport || ''];
-    return `<article class="we-spot"><h3>Máxima confianza del sistema</h3>
+    return `<article class="we-spot"><h3>PARTIDO DESTACADO</h3>
       <p class="we-league">${sp[0]} ${esc(sp[1])} · ${esc(g.date || '')}</p>
       <div class="we-vs"><div class="we-team">${crest(c.away)}${esc(c.away)}</div>
         <div class="we-mid"><span class="vs-t">@</span><time>${esc(g.time || g.t || '')}</time><small>${esc(c.mlabel || '')}</small></div>
@@ -24,19 +24,17 @@
   }
 
   function card(p, i) {
-    const c = p.c, g = c.g || {}, sp = SPN[c.sport] || ['', c.sport || ''], o = oddsOf(c);
-    return `<article class="we-card" data-t5="open" data-key="${esc(c.key)}" tabindex="0" style="cursor:pointer">
-      <span class="we-rank">0${i + 1}</span><div class="we-sport">${sp[0]} ${esc(sp[1])}</div>
-      <h4>${esc(c.away)} @ ${esc(c.home)}</h4><div class="we-mkt">${esc(c.tip)} · ${esc(c.mlabel || '')}</div>
-      <div class="we-row"><div class="we-odds"><small>Cuota justa</small><b>${o ? o.toFixed(2) : '–'}</b></div>
-      <div class="we-units"><small>Unidades</small><b>${unitsTxt(p.units)}</b></div></div></article>`;
+    const c = p.c, sp = SPN[c.sport] || ['', c.sport || ''], o = oddsOf(c);
+    return `<article class="we-card" data-t5="open" data-key="${esc(c.key)}" tabindex="0">
+      <div style="min-width:0"><h4>${sp[0]} ${esc(c.away)} @ ${esc(c.home)}</h4><div class="we-mkt">${esc(c.tip)} · ${unitsTxt(p.units)}</div></div>
+      <b class="o" title="Cuota justa estimada">${o ? o.toFixed(2) : '–'}</b></article>`;
   }
 
   function combo(r) {
     const R = r && r.comboRes;
     if (!R || !R.combo) return `<div class="we-empty">${esc(R ? R.reason : 'Sin datos.')}<br><small>Ninguna combinada es segura.</small></div>`;
     const c = R.combo;
-    return `<article class="we-combo"><header><h3>🎯 Combinada del día</h3><span class="we-tag">${c.legs.length} patas · 1u</span></header>
+    return `<article class="we-combo"><header><h3>🎯 COMBINADA DEL DÍA</h3><span class="we-tag">${c.legs.length} patas · 1u</span></header>
       <ul class="we-legs">${c.legs.map(l => `<li><div><strong>${esc(l.away)} @ ${esc(l.home)}</strong><span>${esc(l.tip)} · ${esc(l.mlabel || '')}</span></div><em>${l.odds.toFixed(2)}</em></li>`).join('')}</ul>
       <div class="we-totals"><div class="we-tot o"><small>Cuota total (est.)</small><b>${c.odds.toFixed(2)}</b></div>
       <div class="we-tot"><small>Probabilidad</small><b>${(c.prob * 100).toFixed(1)} %</b><div class="we-bar" aria-hidden="true"><i style="width:${Math.min(100, c.prob * 100)}%"></i></div></div></div>
