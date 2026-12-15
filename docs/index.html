@@ -393,6 +393,8 @@ function lastGameDays(sp,team,g){
 }
 function lgAdj(g,P,sc,f,dr){
   const X={adj:0,rest:0,travel:null,notes:[]};
+  if(g.nt)X.notes.push('sede neutral: ventaja de local = 0');
+  if(g.cup)X.notes.push('copa: mercado a 90 min (sin prórroga ni penales); máx. 1u'+(g.sup?'':' · riesgo de rotación según la ronda'));
   if(g.lg==='laliga2')X.notes.push('ventaja de local ×1.2 (Segunda: más peso del campo)');
   if(g.lg==='mls'){
     const H=mlsC(g.home),A=mlsC(g.away);
@@ -422,7 +424,7 @@ function analyze(g){
   const hasH=has(hr),hasA=has(ar);
   if(hasH!==hasA)return{err:'Falta el rating de '+(hasH?g.away:g.home)};
   const noR=!hasH&&!hasA,mkt=n(g.line);
-  const base=noR?-mkt:n(hr)+hfaOf(g.sport)*(g.lg==='laliga2'?1.2:1)-n(ar);
+  const base=noR?-mkt:n(hr)+hfaOf(g.sport)*(g.nt?0:(g.lg==='laliga2'?1.2:1))-n(ar);
   const f=noR?.5:1;
   let ih=0,ia=0;(g.inj||[]).forEach(i=>{const v=P.inj[+i.tier]*STAT[+i.st][1];if(i.team==='h')ih+=v;else ia+=v});
   const injAdj=(ia-ih)*f;
@@ -465,7 +467,7 @@ function analyze(g){
 function dayGames(){return S.games.filter(g=>g.date===S.day)}
 function renderPicks(){T5.render()}
 
-const LG={SOC:[['epl','Premier League'],['la_liga','LaLiga'],['serie_a','Serie A'],['bundesliga','Bundesliga'],['ligue_1','Ligue 1'],['champions_league','Champions League'],['laliga2','LaLiga Hypermotion'],['mls','MLS']],NHL:[['nhl','NHL']],NBA:[['nba','NBA']],NFL:[['nfl','NFL']],MLB:[['mlb','MLB']]};
+const LG={SOC:[['epl','Premier League'],['la_liga','LaLiga'],['serie_a','Serie A'],['bundesliga','Bundesliga'],['ligue_1','Ligue 1'],['champions_league','Champions League'],['laliga2','LaLiga Hypermotion'],['mls','MLS'],['fa_cup','FA Cup'],['efl_cup','EFL Cup'],['community_shield','Community Shield'],['copa_del_rey','Copa del Rey'],['supercopa_espana','Supercopa de España'],['uefa_super_cup','UEFA Super Cup'],['us_open_cup','US Open Cup'],['leagues_cup','Leagues Cup']],NHL:[['nhl','NHL']],NBA:[['nba','NBA']],NFL:[['nfl','NFL']],MLB:[['mlb','MLB']]};
 const LS=[['SOC','⚽ Fútbol'],['NBA','🏀 Basketball'],['MLB','⚾ Béisbol'],['NFL','🏈 NFL'],['NHL','🏒 Hockey']];
 function ppf(p){const a=[-39.69683028665376,220.9460984245205,-275.9285104469687,138.357751867269,-30.66479806614716,2.506628277459239],b=[-54.47609879822406,161.5858368580409,-155.6989798598866,66.80131188771972,-13.28068155288572],c=[-.007784894002430293,-.3223964580411365,-2.400758277161838,-2.549732539343734,4.374664141464968,2.938163982698783],d=[.007784695709041462,.3224671290700398,2.445134137142996,3.754408661907416];
   const pl=.02425;let q,r;
@@ -480,7 +482,7 @@ function schedGame(m){
   if(m.line!==undefined&&m.line!==null){g.line=String(m.line);g.est=!!m.est}
   if(m.bestH!=null)g.bestH=String(m.bestH);if(m.bestA!=null)g.bestA=String(m.bestA);
   if(m.temp!=null)g.temp=String(m.temp);if(m.wind!=null)g.wind=String(m.wind);if(m.precip)g.precip=m.precip;
-  if(m.po)g.po=1;if(m.roof)g.roof=m.roof;if(m.inj)g.inj=m.inj.map(x=>Object.assign({},x));
+  if(m.po)g.po=1;if(m.cup){g.cup=1;g.rd=m.rd;if(m.sup)g.sup=1}if(m.nt)g.nt=1;if(m.roof)g.roof=m.roof;if(m.inj)g.inj=m.inj.map(x=>Object.assign({},x));
   return g;
 }
 function renderLeagues(){
@@ -489,7 +491,7 @@ function renderLeagues(){
   if(!lgs.some(x=>x[0]===S.league))S.league=lgs[0][0];
   const chip=(act,v,lab,on)=>`<button class="sm sec" style="margin:0 6px 6px 0;${on?'border-color:var(--ac);color:var(--ac)':''}" data-act="${act}" data-v="${v}">${lab}</button>`;
   let h='<div>'+LS.map(x=>chip('lsport',x[0],x[1],x[0]===sp)).join('')+'</div>';
-  h+='<div class="mut" style="font-size:12px;margin:2px 0 4px">'+(sp==='SOC'?'Las 5 grandes ligas + Champions, LaLiga Hypermotion y MLS':'Ligas disponibles')+'</div><div>'+lgs.map(x=>chip('league',x[0],x[1],x[0]===S.league)).join('')+'</div>';
+  h+='<div class="mut" style="font-size:12px;margin:2px 0 4px">'+(sp==='SOC'?'Las 5 grandes ligas + Champions, LaLiga Hypermotion, MLS y copas/supercopas (FA Cup, EFL Cup, Community Shield, Copa del Rey, Supercopa, UEFA Super Cup, US Open Cup, Leagues Cup)':'Ligas disponibles')+'</div><div>'+lgs.map(x=>chip('league',x[0],x[1],x[0]===S.league)).join('')+'</div>';
   const all=SCHED.map((m,k)=>[m,k]).filter(([m])=>m.l===S.league);
   const day=all.filter(([m])=>m.d===S.day);
   const nm=(LG[sp].find(x=>x[0]===S.league)||[])[1]||'';

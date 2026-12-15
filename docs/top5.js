@@ -107,6 +107,7 @@ T5.confidence = function (c) {
   const fresh = age <= 120 ? 1 : Math.max(0, 1 - (age - 120) / 360);
   const parts = { completeness: comp, stability: stab, liquidity: liq, consistency: cons, freshness: fresh };
   let score = 0; for (const k in parts) score += T5.W[k] * parts[k];
+  if (c.rot) score -= 10;                           // riesgo de rotación: penaliza la confianza
   score = Math.round(score * 10) / 10;
   return { score, parts, label: score >= 70 ? 'alta' : score >= T5.MIN_CONF ? 'media' : 'baja' };
 };
@@ -131,7 +132,8 @@ T5.cands = function (g) {
   const ts = T5.kick(g), roof = (typeof info === 'function' && info(sp, g.home)) ? info(sp, g.home).r : (g.roof || '');
   const needW = P.wx && roof !== 'D' && g.roof !== 'D';
   const injOk = SLATE && SLATE.meta && SLATE.meta.inj_ok ? SLATE.meta.inj_ok[sp] : undefined;
-  const base = { g, sport: sp, ts, lg: g.lg || 'manual', home: g.home, away: g.away, nb: g.nb || 0, est: !!g.est };
+  const rot = !!g.cup && !g.sup && (!g.rd || !/(quarter|semi|final|cuartos)/i.test(g.rd) || /(round of|1st|2nd|3rd|4th|5th|first|second|third|fourth|primera|segunda)/i.test(g.rd));
+  const base = { g, cup: !!g.cup, rot, sport: sp, ts, lg: g.lg || 'manual', home: g.home, away: g.away, nb: g.nb || 0, est: !!g.est };
   const common = () => {
     const miss = [];
     if (needW && !(has(g.temp) || has(g.wind))) miss.push('clima');
@@ -141,6 +143,7 @@ T5.cands = function (g) {
       if (g.nb && g.nb < 2) miss.push('liquidez (<2 casas)');
       else if (!g.nb) warns.push('liquidez no verificada (Segunda exige ≥2 casas)');
     }
+    if (g.cup) warns.push('copa: mercado a 90 min (sin prórroga ni penales); no mezclar con «clasifica»' + (rot ? ' · riesgo de rotación (ronda temprana o desconocida)' : ''));
     if (sp === 'NHL') warns.push('portero titular no verificado (solo se conoce vía lesiones)');
     return { missing: miss, required: 2 + (needW ? 1 : 0) + (sp !== 'SOC' ? 1 : 0), soft: sp === 'SOC' || sp === 'NHL', warns, liqUnv: g.lg === 'laliga2' && !g.nb };
   };
@@ -198,7 +201,7 @@ T5.cands = function (g) {
 /* ------------------------------------------------------------------ selector (mismos 6 pasos que el backend) */
 T5.unitsFor = d => (d >= 5 ? 3 : d >= 3 ? 2 : 1);      // (solo detalle por Delta; el dimensionamiento del Top 5 usa el Edge)
 /* v6.1 — escala de unidades por Edge (pp): <5.5 → 0 · 5.5 → 0.5 · 7 → 1 · 9 → 1.5 · 11 → 2 · 13 → 2.5 · ≥15 → 3 (techo absoluto 3u = 3 % del bankroll) */
-T5.unitsEdge = e => { const t = [[15, 3], [13, 2.5], [11, 2], [9, 1.5], [7, 1], [5.5, 0.5]]; if (e == null) return 0; for (const [lo, u] of t) if (e >= lo) return Math.min(u, 3); return 0; };
+T5.unitsEdge = (e, cap) => { const t = [[15, 3], [13, 2.5], [11, 2], [9, 1.5], [7, 1], [5.5, 0.5]]; if (e == null) return 0; for (const [lo, u] of t) if (e >= lo) return Math.min(u, cap || 3); return 0; };   // copas/supercopas: cap = 1
 T5.select = function (cands, now, hours, minEdgeOverride) {
   const ex = { 'delta<=0': 0, fuera_de_ventana: 0, 'edge<5.5%': 0, datos_incompletos: 0, confianza_baja: 0 }, inc = {};
   const minEdge = minEdgeOverride != null ? minEdgeOverride : (T5.F.value ? T5.MIN_EDGE : 0.1);
@@ -226,7 +229,7 @@ T5.select = function (cands, now, hours, minEdgeOverride) {
   });
   filler.forEach(x => { if (chosen.length < T5.SIZE && !chosen.some(p => p.c === x.c) && can(x.c, 3)) chosen.push(Object.assign({ flag: 'baja confianza (Delta < 1.5)' }, x)); });
   chosen.sort((x, y) => sc(y) - sc(x) || y.c.edge_pct - x.c.edge_pct);
-  chosen.forEach((p, i) => { p.rank = i + 1; p.units = T5.unitsEdge(p.c.edge_pct); if (!p.units) p.flag = (p.flag ? p.flag + ' · ' : '') + 'sin apuesta (edge < 5.5 %)'; if (p.flag) warn.push('#' + p.rank + ' ' + p.c.home + '-' + p.c.away + ': ' + p.flag); });
+  chosen.forEach((p, i) => { p.rank = i + 1; p.units = T5.unitsEdge(p.c.edge_pct, p.c.cup ? 1 : 3); if (p.units && p.c.rot) p.units = Math.max(0, p.units - 0.5); if (!p.units) p.flag = (p.flag ? p.flag + ' · ' : '') + 'sin apuesta (edge < 5.5 %)'; if (p.flag) warn.push('#' + p.rank + ' ' + p.c.home + '-' + p.c.away + ': ' + p.flag); });
   if (chosen.length < T5.SIZE) {
     const why = Object.entries(ex).filter(e => e[1]).map(e => e[0] + ': ' + e[1]);
     warn.push('Solo ' + chosen.length + ' de ' + T5.SIZE + ' picks cumplen los filtros de calidad y diversificación' + (why.length ? ' (descartes → ' + why.join(', ') + ')' : '') + '.');

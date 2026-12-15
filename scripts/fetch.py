@@ -33,7 +33,21 @@ LEAGUES = [  # clave, deporte, ruta ESPN, ¿clima?
     ('laliga2', 'SOC', 'soccer/esp.2', True),          # LaLiga Hypermotion
     ('mls', 'SOC', 'soccer/usa.1', True),               # Major League Soccer
     ('nhl', 'NHL', 'hockey/nhl', False),                # pabellones cerrados: sin clima
+    # --- copas y supercopas de fútbol (rutas ESPN; si una ruta no existe o no responde, esa competición se ignora sin romper nada)
+    ('fa_cup', 'SOC', 'soccer/eng.fa', True),
+    ('efl_cup', 'SOC', 'soccer/eng.league_cup', True),
+    ('community_shield', 'SOC', 'soccer/eng.charity', True),
+    ('copa_del_rey', 'SOC', 'soccer/esp.copa_del_rey', True),   # también es la copa de LaLiga Hypermotion
+    ('supercopa_espana', 'SOC', 'soccer/esp.super_cup', True),
+    ('uefa_super_cup', 'SOC', 'soccer/uefa.super_cup', True),
+    ('us_open_cup', 'SOC', 'soccer/usa.open', True),
+    ('leagues_cup', 'SOC', 'soccer/concacaf.leagues.cup', True),
 ]
+# Copas: neutral=True => sede neutral siempre (home_advantage = 0). Finales a partido único también se tratan como neutrales.
+CUPS = {'fa_cup': {'neutral': False}, 'efl_cup': {'neutral': False}, 'community_shield': {'neutral': True},
+        'copa_del_rey': {'neutral': False}, 'supercopa_espana': {'neutral': True}, 'uefa_super_cup': {'neutral': True},
+        'us_open_cup': {'neutral': False}, 'leagues_cup': {'neutral': False}}
+SUPER = {'community_shield', 'supercopa_espana', 'uefa_super_cup'}
 SD = {'NFL': 13.5, 'NBA': 12.0, 'MLB': 4.4, 'SOC': 1.6, 'NHL': 2.3}
 CAP = {'NFL': 28, 'NBA': 25, 'MLB': 9, 'SOC': 4, 'NHL': 6}
 DEF_HFA = {'NFL': 2.5, 'NBA': 2.5, 'MLB': 0.3, 'SOC': 0.35, 'NHL': 0.25}
@@ -127,7 +141,7 @@ def line_from_probs(sport, pH, pA, pD):
 RANGE_OK = True   # si ESPN rechaza los rangos de fechas, se pasa a pedir día por día
 
 
-def scoreboard(path, d1, d2):
+def scoreboard(path, d1, d2, optional=False):
     global RANGE_OK
     base = 'https://site.api.espn.com/apis/site/v2/sports/%s/scoreboard' % path
     if RANGE_OK:
@@ -135,6 +149,8 @@ def scoreboard(path, d1, d2):
         j = get_json('%s?dates=%s&limit=1000' % (base, rng)) or get_json('%s?dates=%s' % (base, rng))
         if j is not None:
             return j.get('events') or []
+        if optional:
+            return []                       # copa sin ruta/datos: no cambia el modo de petición de las demás
         RANGE_OK = False
         log('rangos de fechas rechazados: se pide día por día')
     evs, seen, d = [], set(), d1
@@ -158,7 +174,18 @@ def parse_event(e):
     return {'id': str(e.get('id')), 'date': e.get('date'), 'state': st.get('state'),
             'done': bool(st.get('completed')), 'h': h, 'a': a, 'c': c,
             'neutral': bool(c.get('neutralSite')),
+            'round': ' '.join(str(n.get('headline') or '') for n in (c.get('notes') or [])).strip(),
             'stype': ((e.get('season') or {}).get('type'))}      # 3 = postemporada (si ESPN lo expone)
+
+
+def is_neutral(key, p):
+    """Sede neutral: marcada por ESPN, supercopas, o final a partido único (no semifinal)."""
+    if p.get('neutral'):
+        return True
+    if key in CUPS:
+        r = (p.get('round') or '').lower()
+        return CUPS[key]['neutral'] or ('final' in r and 'semi' not in r and 'quarter' not in r and 'cuartos' not in r)
+    return False
 
 
 def season_start(sport, today, key=None):
@@ -185,7 +212,7 @@ def update_results(results, today):
         d = start
         while d <= end:
             d2 = min(d + dt.timedelta(days=13), end)
-            for e in scoreboard(path, d, d2):
+            for e in scoreboard(path, d, d2, optional=key in CUPS):
                 p = parse_event(e)
                 if not p or not p['done']:
                     continue
@@ -194,7 +221,7 @@ def update_results(results, today):
                 except Exception:
                     continue
                 store[p['id']] = [p['date'], team_name(p['h']['team'], sport),
-                                  team_name(p['a']['team'], sport), hs, as_, int(p['neutral'])]
+                                  team_name(p['a']['team'], sport), hs, as_, int(is_neutral(key, p))]
             d = d2 + dt.timedelta(days=1)
         boot[key] = True
         save('results.json', results)
@@ -418,7 +445,7 @@ def main():
     games = []
     inj_ok = {}
     for key, sport, path, wx in LEAGUES:
-        evs = [parse_event(e) for e in scoreboard(path, today, today + dt.timedelta(days=DAYS_AHEAD))]
+        evs = [parse_event(e) for e in scoreboard(path, today, today + dt.timedelta(days=DAYS_AHEAD), optional=key in CUPS)]
         evs = [p for p in evs if p and p['state'] == 'pre']
         name_map = {}
         for p in evs:
@@ -438,6 +465,14 @@ def main():
                 continue
             hn, an = team_name(p['h']['team'], sport), team_name(p['a']['team'], sport)
             g = {'l': key, 's': sport, 'd': loc.strftime('%Y-%m-%d'), 't': loc.strftime('%H:%M'), 'h': hn, 'a': an}
+            if key in CUPS:
+                g['cup'] = 1                # copa/supercopa: máx. 1u, riesgo de rotación en rondas tempranas
+                if p.get('round'):
+                    g['rd'] = p['round'][:40]
+                if key in SUPER:
+                    g['sup'] = 1
+                if is_neutral(key, p):
+                    g['nt'] = 1             # sede neutral: ventaja de local = 0
             if p.get('stype') == 3:
                 g['po'] = 1                 # partido de playoffs (el motor no aplica viaje/descanso)
             line, est, pr = parse_odds(p['c'], p['h'], p['a'], sport)
