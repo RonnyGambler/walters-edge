@@ -1,0 +1,44 @@
+"""Calibración: model_predictions + predictions.units a Float (0.5u se truncaba con Integer).
+
+Revision ID: 0004
+Revises: 0003
+"""
+import sqlalchemy as sa
+from alembic import op
+
+revision = "0004"
+down_revision = "0003"
+
+
+def upgrade():
+    bind = op.get_bind()
+    insp = sa.inspect(bind)
+    if "model_predictions" not in insp.get_table_names():
+        op.create_table(
+            "model_predictions",
+            sa.Column("id", sa.Integer, primary_key=True),
+            sa.Column("match_id", sa.Integer, sa.ForeignKey("matches.id"), index=True),
+            sa.Column("match_date", sa.DateTime(timezone=True), index=True),
+            sa.Column("market", sa.String(12)),
+            sa.Column("side", sa.String(8)),
+            sa.Column("line", sa.Float, nullable=True),
+            sa.Column("odds", sa.Float, nullable=True),
+            sa.Column("p_raw", sa.Float, nullable=True),
+            sa.Column("p_cal", sa.Float, nullable=True),
+            sa.Column("calibrated", sa.Boolean, server_default=sa.false()),
+            sa.Column("p_implied_novig", sa.Float, nullable=True),
+            sa.Column("edge_pct", sa.Float, nullable=True),
+            sa.Column("stake", sa.Float, server_default="0"),
+            sa.Column("outlier", sa.Boolean, server_default=sa.false()),
+            sa.Column("competition", sa.String(24), nullable=True),
+            sa.Column("flags", sa.JSON, nullable=True),
+            sa.Column("result", sa.String(6), nullable=True),
+            sa.Column("updated_at", sa.DateTime(timezone=True)),
+            sa.UniqueConstraint("match_id", "market"),
+        )
+    op.alter_column("predictions", "units", type_=sa.Float, existing_type=sa.Integer, postgresql_using="units::double precision")
+
+
+def downgrade():
+    op.drop_table("model_predictions")
+    op.alter_column("predictions", "units", type_=sa.Integer, existing_type=sa.Float)

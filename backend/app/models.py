@@ -132,13 +132,37 @@ class Prediction(Base):
     market: Mapped[str] = mapped_column(String(12))
     side: Mapped[str] = mapped_column(String(8))                                         # home | away | over | under | yes | no | none
     delta: Mapped[float] = mapped_column(Float, default=0.0)
-    units: Mapped[int] = mapped_column(Integer, default=0)
+    units: Mapped[float] = mapped_column(Float, default=0.0)                              # 0.5u … 3u (Float: antes Integer truncaba 0.5)
     edge_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     prob_model: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     prob_market: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     tip: Mapped[str] = mapped_column(String(120), default="")
     reasoning: Mapped[str] = mapped_column(String(600), default="")
     detail: Mapped[dict] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ModelPrediction(Base):
+    """Registro de cada predicción para validar/recalibrar: una fila por (partido, mercado), actualizada hasta el inicio del partido."""
+    __tablename__ = "model_predictions"
+    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    match_date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    market: Mapped[str] = mapped_column(String(12))
+    side: Mapped[str] = mapped_column(String(8))
+    line: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                 # línea del lado elegido (spread/totals)
+    odds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    p_raw: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    p_cal: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    calibrated: Mapped[bool] = mapped_column(Boolean, default=False)
+    p_implied_novig: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    edge_pct: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    stake: Mapped[float] = mapped_column(Float, default=0.0)
+    outlier: Mapped[bool] = mapped_column(Boolean, default=False)
+    competition: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
+    flags: Mapped[list] = mapped_column(JSON, default=list)
+    result: Mapped[Optional[str]] = mapped_column(String(6), nullable=True)             # win | loss | push
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 

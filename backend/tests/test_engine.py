@@ -1,4 +1,5 @@
 import os
+import tests._shims  # noqa: F401
 import random
 import sys
 import unittest
@@ -28,12 +29,13 @@ class Engine(unittest.TestCase):
         d = self.e.evaluate(c)
         self.assertEqual(d.side, "home")
         self.assertAlmostEqual(d.delta_home, 3.5)
-        self.assertEqual(d.units, 2)
+        self.assertEqual(d.units, 0)        # sin Platt activo ni cuotas reales no hay stake (el Delta solo da dirección)
+        self.assertFalse(d.data_complete)
 
     def test_value_on_away_when_line_too_big(self):
         d = self.e.evaluate(ctx(line=8.0))    # margen 3.5 vs 8 -> delta -4.5
         self.assertEqual(d.side, "away")
-        self.assertEqual(d.units, 2)
+        self.assertEqual(d.units, 0)
 
     def test_no_bet_when_marginal(self):
         d = self.e.evaluate(ctx(line=3.0))    # delta 0.5 < 1.0

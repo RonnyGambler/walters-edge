@@ -87,7 +87,7 @@ class Top5Tests(unittest.TestCase):
         return Top5Selector().select(cs, now=NOW, **k)
 
     def test_units(self):
-        self.assertEqual([units_for(x) for x in (3.0, 5.4, 5.5, 7.0, 9.0, 11.0, 13.0, 15.0, 40.0)], [0, 0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.0])
+        self.assertEqual([units_for(x) for x in (3.0, 5.4, 5.5, 7.0, 9.0, 11.0, 13.0, 15.0, 40.0)], [0, 0, 0.5, 1.0, 1.5, 2.0, 0, 0, 0])
 
     def test_filters(self):
         cs = [cand(1, delta=-1), cand(2, edge=2.0), cand(3, missing=["lesiones"]), cand(4, delta_history=[], n_books=0, consistency=0.0, age_minutes=900)]
@@ -114,9 +114,9 @@ class Top5Tests(unittest.TestCase):
         self.assertLessEqual(sum(x["sport"] == "soccer" for x in r.picks), 3)
 
     def test_ranking_and_fields(self):
-        r = self.sel([cand(1, delta=3.0, edge=8.0), cand(2, "nba", "nba", "h2h", 6.0, edge=16.0)])
+        r = self.sel([cand(1, delta=3.0, edge=8.0), cand(2, "nba", "nba", "h2h", 6.0, edge=9.5)])
         self.assertEqual([x["rank"] for x in r.picks], [1, 2])
-        self.assertEqual(r.picks[0]["units"], 3.0)
+        self.assertEqual(r.picks[0]["units"], 1.5)
         for f in ("match_id", "sport", "league", "home", "away", "kickoff", "market", "odds", "model_probability",
                   "implied_probability", "edge_pct", "delta", "units", "confidence", "reasoning", "sources", "evidence"):
             self.assertIn(f, r.picks[0])

@@ -19,14 +19,15 @@ KW = dict(secret=S, issuer="wolfedge", audience="wolfedge-web")
 
 class Units(unittest.TestCase):
     def test_scale(self):
-        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 12.9: 2, 13.0: 2.5, 14.9: 2.5, 15.0: 3, 99: 3}
+        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 11.99: 2, 12.0: 0, 12.9: 0, 13.0: 0, 15.0: 0, 99: 0}   # >=12 % = outlier = 0u
         for e, u in cases.items():
             self.assertEqual(units_for_edge(e), u, e)
 
     def test_stake_cap(self):
-        r = calcular_stake(50, 1000, odds=3.0, model_prob=.9)
-        self.assertEqual(r["units"], 3.0)
-        self.assertEqual(r["amount"], 30.0)
+        r = calcular_stake(11.5, 1000, odds=3.0, model_prob=.9)
+        self.assertEqual(r["units"], 2.0)
+        self.assertEqual(r["amount"], 20.0)
+        self.assertEqual(calcular_stake(50, 1000)["units"], 0)       # outlier: no se apuesta
         self.assertLessEqual(r["kelly_fraction_pct"], 3.0)
         self.assertEqual(calcular_stake(4, 1000)["amount"], 0)
 

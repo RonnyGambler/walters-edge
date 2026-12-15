@@ -101,6 +101,7 @@ def recalculate_ratings_and_top5():
     t0 = time.monotonic()
     with session_scope() as db:
         pipeline.ingest_results(db)
+        pipeline.settle_predictions(db)
         pipeline.recompute_ratings(db)
         pipeline.predict_all(db)
         r = top5.generate_and_store(db)

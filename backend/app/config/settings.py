@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     api_sports_key: str = ""
     # Noticias
     newsapi_key: str = ""
+    calibration_required: bool = True   # sin Platt activo (calibration.json) no se apuesta
     news_weight: float = 0.5            # 0 desactiva el ajuste por noticias
     # Scraper de noticias (apagado por defecto)
     scrape_enabled: bool = False

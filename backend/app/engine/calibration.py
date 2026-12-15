@@ -1,0 +1,178 @@
+"""Calibración de probabilidades (Platt) y guardrails de Edge. Módulo PURO: solo biblioteca estándar.
+
+Flujo en producción:
+    p_raw  = Φ(Delta / sd)              (la conversión que ya existía; ver WaltersEngine.evaluate)
+    p_cal  = sigmoid(A * logit(p_raw) + B)   con A, B de calibration.json (entrenados offline, walk-forward)
+    edge   = p_cal − p_implied_novig
+El Delta es solo una señal direccional y de ranking; lo que se compara con la casa es p_cal.
+
+sklearn NO se importa aquí: solo lo usa scripts/walkforward_calibrate.py.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+from typing import Iterable, Optional, Sequence
+
+EPS = 1e-6
+DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
+
+# --- guardrails (puntos porcentuales de probabilidad) ---
+MIN_EDGE = 5.5
+OUTLIER_EDGE = 12.0                    # edge >= 12 % => "outlier / posible error de datos": NO se apuesta, se registra
+EDGE_TABLE = [(11.0, 2.0), (9.0, 1.5), (7.0, 1.0), (5.5, 0.5)]
+MAX_UNITS = 3.0                        # techo absoluto: 3 % del bankroll
+CUP_MAX_UNITS = 1.0
+KELLY_FRACTION = 0.15
+
+DEFAULT_PARAMS = {"A": 1.0, "B": 0.0, "active": False, "n": 0, "trained_at": None, "metrics": {}, "reason": "sin calibración entrenada"}
+
+
+# ------------------------------------------------------------------ matemáticas básicas
+def clip(p: float, eps: float = EPS) -> float:
+    return min(1.0 - eps, max(eps, float(p)))
+
+
+def logit(p: float) -> float:
+    p = clip(p)
+    return math.log(p / (1.0 - p))
+
+
+def sigmoid(z: float) -> float:
+    if z >= 0:
+        return 1.0 / (1.0 + math.exp(-z))
+    e = math.exp(z)
+    return e / (1.0 + e)
+
+
+def brier(probs: Sequence[float], ys: Sequence[int]) -> float:
+    return sum((p - y) ** 2 for p, y in zip(probs, ys)) / max(len(ys), 1)
+
+
+def log_loss(probs: Sequence[float], ys: Sequence[int]) -> float:
+    return -sum(y * math.log(clip(p)) + (1 - y) * math.log(1 - clip(p)) for p, y in zip(probs, ys)) / max(len(ys), 1)
+
+
+# ------------------------------------------------------------------ parámetros
+def load_params(path: Optional[str] = None) -> dict:
+    """Lee calibration.json. Si no existe o es inválido => calibración INACTIVA (A=1, B=0)."""
+    path = path or DEFAULT_PATH
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            d = json.load(f)
+        A, B = float(d["A"]), float(d["B"])
+        if not (math.isfinite(A) and math.isfinite(B)) or A <= 0:
+            raise ValueError("A debe ser > 0 y finito")
+        out = dict(DEFAULT_PARAMS)
+        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason")})
+        out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
+        return out
+    except (OSError, ValueError, KeyError, TypeError):
+        return dict(DEFAULT_PARAMS)
+
+
+def save_params(params: dict, path: Optional[str] = None) -> None:
+    path = path or DEFAULT_PATH
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(params, f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def apply_platt(p_raw: float, params: Optional[dict] = None) -> tuple:
+    """Devuelve (p_cal, calibrated). Si la calibración no está activa, p_cal = p_raw y calibrated=False."""
+    params = params if params is not None else load_params()
+    if not params.get("active"):
+        return clip(p_raw), False
+    return sigmoid(params["A"] * logit(p_raw) + params["B"]), True
+
+
+def fit_platt(probs: Sequence[float], ys: Sequence[int], iters: int = 100, l2: float = 1e-6) -> tuple:
+    """Ajuste de Platt por Newton-Raphson (2 parámetros) sobre logit(p_raw). Alternativa sin sklearn (tests y respaldo)."""
+    xs = [logit(p) for p in probs]
+    n1 = sum(ys)
+    n0 = len(ys) - n1
+    if n1 == 0 or n0 == 0 or len(ys) < 10:
+        raise ValueError("Se necesitan ≥10 resultados con ambas clases para ajustar Platt")
+    t1, t0 = (n1 + 1.0) / (n1 + 2.0), 1.0 / (n0 + 2.0)          # objetivos suavizados de Platt
+    ts = [t1 if y else t0 for y in ys]
+    A, B = 1.0, 0.0
+    for _ in range(iters):
+        g0 = g1 = h00 = h01 = h11 = 0.0
+        for x, t in zip(xs, ts):
+            p = sigmoid(A * x + B)
+            d, w = p - t, max(p * (1 - p), 1e-9)
+            g0 += d * x; g1 += d
+            h00 += w * x * x; h01 += w * x; h11 += w
+        g0 += l2 * (A - 1.0); h00 += l2; h11 += l2
+        det = h00 * h11 - h01 * h01
+        if abs(det) < 1e-12:
+            break
+        dA, dB = (h11 * g0 - h01 * g1) / det, (h00 * g1 - h01 * g0) / det
+        A, B = A - dA, B - dB
+        if abs(dA) < 1e-9 and abs(dB) < 1e-9:
+            break
+    return A, B
+
+
+# ------------------------------------------------------------------ probabilidad implícita y edge
+def no_vig_probs(prices: Iterable[float]) -> list:
+    """Probabilidades implícitas sin margen (método de suma de probabilidades): (1/cuota) / Σ(1/cuota)."""
+    raw = [1.0 / p for p in prices]
+    tot = sum(raw)
+    return [x / tot for x in raw]
+
+
+def edge_pct(p_cal: Optional[float], p_implied_novig: Optional[float]) -> Optional[float]:
+    if p_cal is None or p_implied_novig is None:
+        return None
+    return (p_cal - p_implied_novig) * 100.0
+
+
+# ------------------------------------------------------------------ guardrails
+def units_for_edge(edge: Optional[float], max_units: float = MAX_UNITS) -> float:
+    """<5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–12 → 2 · ≥12 → 0 (outlier). Techo `max_units` (≤3)."""
+    if edge is None or edge < MIN_EDGE or edge >= OUTLIER_EDGE:
+        return 0.0
+    cap = min(float(max_units), MAX_UNITS)
+    for lo, u in EDGE_TABLE:
+        if edge >= lo:
+            return min(u, cap)
+    return 0.0
+
+
+def stake_decision(edge: Optional[float], *, is_cup: bool = False, max_units: Optional[float] = None, rotation_risk: bool = False,
+                   data_complete: bool = True, calibrated: bool = True, require_calibrated: bool = True,
+                   odds: Optional[float] = None, p_cal: Optional[float] = None, bankroll: float = 0.0) -> dict:
+    """Decisión final de stake. Devuelve dict con units, bet, flags (lista de motivos) y outlier."""
+    flags: list = []
+    cap = MAX_UNITS if max_units is None else min(float(max_units), MAX_UNITS)
+    if is_cup:
+        cap = min(cap, CUP_MAX_UNITS)
+    outlier = edge is not None and edge >= OUTLIER_EDGE
+    units = units_for_edge(edge, cap)
+    if edge is None:
+        flags.append("no_disponible: sin edge calculable")
+    if outlier:
+        flags.append("outlier: edge ≥ 12 % (posible error de datos); no se apuesta, queda para revisión")
+    if not data_complete:
+        units = 0.0; flags.append("datos_incompletos: dato crítico ausente")
+    if require_calibrated and not calibrated:
+        units = 0.0; flags.append("sin_calibracion: Platt inactivo, el edge no es fiable")
+    if units and rotation_risk:                                   # riesgo de rotación: bajar unidades, nunca subir
+        units = max(0.0, units - 0.5)
+        flags.append("rotation_risk: -0.5u")
+    if edge is not None and 0 < edge < MIN_EDGE:
+        flags.append("edge < 5.5 %: no apostar")
+    out = {"units": units, "bet": units > 0, "flags": flags, "outlier": bool(outlier), "max_units": cap,
+           "amount": round(units * 0.01 * max(bankroll, 0.0), 2)}
+    if odds and p_cal and odds > 1:                                # Kelly fraccional 15 %: solo recomendación, nunca > techo
+        k = (p_cal * odds - 1) / (odds - 1)
+        out["kelly_fraction_pct"] = round(max(0.0, min(k * KELLY_FRACTION * 100, cap)), 2)
+    return out
+
+
+def should_activate(brier_before: float, brier_after: float, ll_before: float, ll_after: float, min_gain: float = 0.0) -> bool:
+    """La calibración solo se activa si mejora AMBAS métricas out-of-sample."""
+    return (brier_before - brier_after) > min_gain and (ll_before - ll_after) > min_gain

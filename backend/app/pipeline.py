@@ -11,14 +11,16 @@ from . import cache
 from .config import settings
 from .engine import GameContext, Injury, TeamState, WaltersEngine, Weather
 from .engine import poisson
+from .engine import calibration as cal
 from .engine.walters import SPORT_CFG
+from .config import competitions as comps
 from .ingest import ApiFootball, ApiSports, OddsApi, OpenMeteo, SourceError
 from .providers import registry
 from .ingest.names import best_match, us_meta, us_short
 from .ingest.news import NewsApi, sentiment_points
 from .ingest.scraper import scrape_headlines
 from .logs import logj
-from .models import (InjuryRec, Match, NewsItem, OddsSnap, Prediction, RatingRec, Team, TeamStat, WeatherSnap, now)
+from .models import (InjuryRec, Match, ModelPrediction, NewsItem, OddsSnap, Prediction, RatingRec, Team, TeamStat, WeatherSnap, now)
 
 LEAGUE_SPORT = {"nfl": "NFL", "nba": "NBA", "mlb": "MLB", "epl": "SOC", "la_liga": "SOC", "serie_a": "SOC",
                 "bundesliga": "SOC", "ligue_1": "SOC", "champions_league": "SOC"}
@@ -279,8 +281,9 @@ def recompute_ratings(db: Session) -> None:
     for sport in SPORT_CFG:
         rows = db.execute(select(Match).where(Match.sport == sport, Match.status == "final", Match.kickoff >= since,
                                               Match.home_score.is_not(None))).scalars().all()
-        games = [(m.home_id, m.away_id, m.home_score - m.away_score, m.neutral) for m in rows]
-        ratings, hfa = ENGINE.power_ratings(games, sport)
+        t_now = now()
+        games = [(m.home_id, m.away_id, m.home_score - m.away_score, m.neutral, _utc(m.kickoff)) for m in rows]
+        ratings, hfa = ENGINE.power_ratings(games, sport, as_of=t_now)      # solo partidos anteriores a "ahora": sin fuga de datos
         index = ENGINE.rating_index(ratings)
         for tid, r in ratings.items():
             rec = db.get(RatingRec, tid) or RatingRec(team_id=tid, sport=sport, rating=r, index=index[tid])
@@ -345,30 +348,37 @@ def predict(db: Session, m: Match) -> None:
         sport=m.sport, home=team_state(db, home, m, True), away=team_state(db, away, m, False),
         line_home_margin=margin_house, stadium_closed=(home.roof == "D"), neutral=m.neutral,
         weather=Weather(w.temp_f, w.wind_mph, w.precip_mm) if w else None,
-        away_tz_shift_east=((home.tz - away.tz) if (home.tz is not None and away.tz is not None) else 0.0))
+        away_tz_shift_east=((home.tz - away.tz) if (home.tz is not None and away.tz is not None) else 0.0),
+        competition=(m.league if comps.is_cup(m.league) else None), line_is_estimated=estimated,
+        missing=_critical_missing(db, m, home, away, w))
     sp = odds.get("spread")
-    dec = ENGINE.evaluate(ctx, sp.price_home if sp else None, sp.price_away if sp else None)
+    h2 = odds.get("h2h")
+    pr_h, pr_a = (sp.price_home, sp.price_away) if sp else ((h2.price_home, h2.price_away) if h2 else (None, None))
+    dec = ENGINE.evaluate(ctx, pr_h, pr_a, params=cal.load_params(), require_calibrated=settings.calibration_required)
     detail = {
         "margin_pred": dec.margin_pred, "house_margin": round(margin_house, 2), "estimated_line": estimated,
         "ratings": {"home": ctx.home.rating, "away": ctx.away.rating},
         "adjustments": [{"team": a.team, "key": a.key, "points": round(a.points, 2), "note": a.note} for a in dec.adjustments],
         "weather": ({"temp_f": w.temp_f, "wind_mph": w.wind_mph, "precip_mm": w.precip_mm} if w else None),
+        "p_raw": dec.p_raw, "p_cal": dec.p_cal, "calibrated": dec.calibrated, "p_implied_novig": dec.p_implied_novig,
+        "flags": dec.flags, "data_complete": dec.data_complete, "outlier": dec.outlier, "home_advantage": dec.home_advantage,
+        "max_units": dec.max_units, "missing": ctx.missing,
+        "odds": ((sp.price_home if dec.side == "home" else sp.price_away) if sp else ((h2.price_home if dec.side == "home" else h2.price_away) if h2 else None)),
         "tz_shift_east": ctx.away_tz_shift_east, "rest_days": {"home": ctx.home.rest_days, "away": ctx.away.rest_days},
     }
     if dec.side == "none":
-        _save_pred(db, m.id, "spread" if sp else "h2h", "none", dec.delta_home, 0, None, dec.prob_model, dec.prob_market, "Sin apuesta", dec.reasoning, detail)
+        _save_pred(db, m.id, "spread" if sp else "h2h", "none", dec.delta_home, 0, None, dec.prob_model, dec.prob_market, "Sin apuesta", dec.reasoning, detail, m=m)
     elif sp:
         line = (sp.best_home if dec.side == "home" else -sp.best_away) if (sp.best_home is not None and sp.best_away is not None) else (sp.line if dec.side == "home" else -sp.line)
         team = home if dec.side == "home" else away
         _save_pred(db, m.id, "spread", dec.side, dec.delta_side, dec.units, dec.edge_pct, dec.prob_model, dec.prob_market,
-                   f"{team.short} {_tip_line(line)}", dec.reasoning, detail)
+                   f"{team.short} {_tip_line(line)}", dec.reasoning, detail, m=m, line=line)
     else:                                              # sin spread: se recomienda moneyline / 1X2 con la ventaja del modelo
         h = odds["h2h"]
         team = home if dec.side == "home" else away
-        ml = ENGINE.moneyline_edge(dec.margin_pred, m.sport, h.price_home, h.price_away) if not h.price_draw else None
-        edge = (ml["edge_home_pct"] if dec.side == "home" else ml["edge_away_pct"]) if ml else dec.edge_pct
+        edge = dec.edge_pct          # el edge ya sale de p_cal − p_implícita sin margen (evaluate); no se recalcula con la prob. sin calibrar
         _save_pred(db, m.id, "h2h", dec.side, dec.delta_side, dec.units, edge, dec.prob_model, dec.prob_market,
-                   f"Gana {team.short}", dec.reasoning, detail)
+                   f"Gana {team.short}", dec.reasoning, detail, m=m)
     if m.sport == "SOC":
         _predict_totals(db, m, odds)
 
@@ -388,21 +398,85 @@ def _predict_totals(db: Session, m: Match, odds: dict) -> None:
     nv = ENGINE.no_vig([t.price_home, t.price_away])
     e_over, e_under = (p_over - nv[0]) * 100, ((1 - p_over) - nv[1]) * 100
     side, edge = ("over", e_over) if e_over >= e_under else ("under", e_under)
-    units = 3 if edge >= 9 else 2 if edge >= 6 else 1 if edge >= 3 else 0
+    p_t_raw = p_over
+    p_t_cal, t_cal = cal.apply_platt(p_t_raw, cal.load_params())
+    # el edge se mide con la probabilidad CALIBRADA; sin Platt activo no se apuesta
+    e_over, e_under = (p_t_cal - nv[0]) * 100, ((1 - p_t_cal) - nv[1]) * 100
+    side, edge = ("over", e_over) if e_over >= e_under else ("under", e_under)
+    lh_xg_ok = True
+    units = cal.stake_decision(edge, data_complete=lh_xg_ok, calibrated=t_cal, require_calibrated=settings.calibration_required)["units"]
     label = "Más" if side == "over" else "Menos"
-    _save_pred(db, m.id, "totals", side if units else "none", edge / 3, units, edge, p_over if side == "over" else 1 - p_over,
+    _save_pred(db, m.id, "totals", side if units else "none", edge / 3, units, edge, p_t_cal if side == "over" else 1 - p_t_cal,
                nv[0] if side == "over" else nv[1], f"{label} de {t.line:g} goles" if units else "Sin apuesta",
                f"xG esperado {lh:.2f}-{la:.2f} (suma {lh + la:.2f}) frente a la línea {t.line:g}. Ventaja {edge:+.1f} %.",
-               {"lambda_home": round(lh, 2), "lambda_away": round(la, 2), "line": t.line})
+               {"lambda_home": round(lh, 2), "lambda_away": round(la, 2), "line": t.line,
+                "p_raw": round(p_t_raw if side == "over" else 1 - p_t_raw, 4), "p_cal": round(p_t_cal if side == "over" else 1 - p_t_cal, 4),
+                "calibrated": t_cal, "p_implied_novig": round(nv[0] if side == "over" else nv[1], 4), "flags": [], "outlier": edge >= cal.OUTLIER_EDGE,
+                "odds": (t.price_home if side == "over" else t.price_away)}, m=m, line=t.line)
 
 
-def _save_pred(db, match_id, market, side, delta, units, edge, p_mod, p_mkt, tip, reasoning, detail) -> None:
+def _save_pred(db, match_id, market, side, delta, units, edge, p_mod, p_mkt, tip, reasoning, detail, m=None, line=None) -> None:
     p = db.scalar(select(Prediction).where(Prediction.match_id == match_id, Prediction.market == market)) or Prediction(match_id=match_id, market=market)
     p.side, p.delta, p.units, p.edge_pct, p.prob_model, p.prob_market = side, round(delta, 2), units, edge, p_mod, p_mkt
     p.tip, p.reasoning, p.detail, p.updated_at = tip, reasoning[:600], detail, now()
     db.add(p)
+    if m is not None:
+        _log_model_pred(db, m, market, side, units, edge, detail, line)
     hist = cache.get_json(f"dh:{match_id}:{market}") or []
     cache.set_json(f"dh:{match_id}:{market}", (hist + [round(delta, 2)])[-3:], 4 * 86400)   # estabilidad del delta (Top 5)
+
+
+def _log_model_pred(db: Session, m: Match, market: str, side: str, units: float, edge, detail: dict, line) -> None:
+    """Registra la predicción (una fila por partido+mercado, actualizada hasta que empieza el partido)."""
+    if _utc(m.kickoff) <= dt.datetime.now(dt.timezone.utc):
+        return                                         # el registro se congela al inicio: no se reescribe con datos posteriores
+    r = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == m.id, ModelPrediction.market == market)) \
+        or ModelPrediction(match_id=m.id, market=market, match_date=_utc(m.kickoff))
+    r.side, r.line, r.odds = side, line, detail.get("odds")
+    r.p_raw, r.p_cal, r.calibrated, r.p_implied_novig = detail.get("p_raw"), detail.get("p_cal"), bool(detail.get("calibrated")), detail.get("p_implied_novig")
+    r.edge_pct, r.stake, r.outlier = edge, float(units or 0), bool(detail.get("outlier"))
+    r.competition = m.league if comps.is_cup(m.league) else None
+    r.flags, r.updated_at = detail.get("flags") or [], now()
+    db.add(r)
+
+
+def settle_predictions(db: Session) -> int:
+    """Rellena `result` (win/loss/push) de las predicciones cuyo partido ya terminó. Alimenta el script de calibración."""
+    n = 0
+    rows = db.scalars(select(ModelPrediction).where(ModelPrediction.result.is_(None), ModelPrediction.side != "none")).all()
+    for r in rows:
+        m = db.get(Match, r.match_id)
+        if not m or m.status != "final" or m.home_score is None or m.away_score is None:
+            continue
+        hs, as_ = m.home_score, m.away_score
+        if r.market == "totals" and r.line is not None:
+            tot = hs + as_
+            res = "push" if tot == r.line else ("win" if (tot > r.line) == (r.side == "over") else "loss")
+        elif r.market == "spread" and r.line is not None:
+            mg = (hs - as_) if r.side == "home" else (as_ - hs)
+            res = "push" if mg + r.line == 0 else ("win" if mg + r.line > 0 else "loss")
+        elif r.market == "h2h":
+            res = "win" if ((hs > as_) if r.side == "home" else (as_ > hs)) else "loss"
+        else:
+            continue
+        r.result = res
+        n += 1
+    db.commit()
+    return n
+
+
+def _critical_missing(db: Session, m: Match, home: Team, away: Team, w) -> list:
+    """Datos críticos ausentes (clima al aire libre, xG en fútbol). Si falta uno: data_completeness=False => fuera de Top5/Combo."""
+    miss = []
+    if SPORT_CFG[m.sport]["outdoor"] and home.roof != "D" and not w:
+        miss.append("clima")
+    if m.sport == "SOC":
+        for t in (home, away):
+            n = len(db.scalars(select(TeamStat.id).where(TeamStat.team_id == t.id, TeamStat.xg_for.is_not(None)).limit(5)).all())
+            if n < 5:
+                miss.append("xG")
+                break
+    return miss
 
 
 def upcoming_matches(db: Session, hours: int | None = None) -> list:

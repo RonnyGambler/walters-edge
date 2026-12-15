@@ -1,0 +1,197 @@
+"""Calibración, guardrails, copas y anti-fuga de datos (sin red, sin BD)."""
+import datetime as dt
+import json
+import os
+import random
+import tempfile
+import unittest
+
+import tests._shims  # noqa: F401
+
+from app.config import competitions as C                                                      # noqa: E402
+from app.engine import calibration as cal                                                     # noqa: E402
+from app.engine.competition_resolver import pick_league, resolve                              # noqa: E402
+from app.engine.top5 import Candidate, Top5Selector                                           # noqa: E402
+from app.engine.walters import GameContext, TeamState, WaltersEngine                          # noqa: E402
+
+NOW = dt.datetime(2026, 12, 12, 12, 0, tzinfo=dt.timezone.utc)
+ACTIVE = {"A": 1.0, "B": 0.0, "active": True}
+
+
+def ctx(**kw):
+    return GameContext(sport=kw.pop("sport", "NBA"), home=TeamState("L", rating=kw.pop("rl", 6.0)), away=TeamState("V", rating=kw.pop("rv", 0.0)),
+                       line_home_margin=kw.pop("line", 0.0), **kw)
+
+
+class NoLeak(unittest.TestCase):
+    def test_rating_never_uses_match_on_or_after_date(self):
+        d = dt.date(2026, 3, 10)
+        games = [("A", "B", 3.0, False, d - dt.timedelta(days=5)), ("B", "C", 1.0, False, d - dt.timedelta(days=2)),
+                 ("A", "C", 40.0, False, d),                                   # el partido que se predice: NO debe usarse
+                 ("A", "B", -50.0, False, d + dt.timedelta(days=3))]           # futuro: NO debe usarse
+        used = WaltersEngine.games_before(games, d)
+        self.assertEqual(len(used), 2)
+        self.assertTrue(all(g[2] in (3.0, 1.0) for g in used))
+        r_with, _ = WaltersEngine.power_ratings(games, "NBA", as_of=d)
+        r_clean, _ = WaltersEngine.power_ratings(games[:2], "NBA", as_of=d)
+        self.assertEqual(r_with, r_clean)                                      # los resultados >= fecha no cambian nada
+
+    def test_as_of_requires_dates(self):
+        with self.assertRaises(ValueError):
+            WaltersEngine.power_ratings([("A", "B", 3.0, False)], "NBA", as_of=dt.date(2026, 1, 1))
+
+
+class Platt(unittest.TestCase):
+    def test_apply_matches_formula(self):
+        p = {"A": 0.5, "B": 0.1, "active": True}
+        got, ok = cal.apply_platt(0.8, p)
+        self.assertTrue(ok)
+        self.assertAlmostEqual(got, cal.sigmoid(0.5 * cal.logit(0.8) + 0.1))
+
+    def test_inactive_returns_raw_and_flag(self):
+        got, ok = cal.apply_platt(0.8, {"A": .5, "B": 0, "active": False})
+        self.assertFalse(ok); self.assertAlmostEqual(got, 0.8)
+
+    def test_fit_shrinks_overconfident_model(self):
+        rnd = random.Random(3)
+        ps, ys = [], []
+        for _ in range(4000):
+            t = rnd.uniform(.5, .58)
+            ps.append(min(.95, t + rnd.uniform(.05, .3))); ys.append(int(rnd.random() < t))
+        A, B = cal.fit_platt(ps, ys)
+        self.assertLess(A, 0.5)
+        pc = [cal.sigmoid(A * cal.logit(p) + B) for p in ps]
+        self.assertLess(cal.brier(pc, ys), cal.brier(ps, ys))
+        self.assertLess(cal.log_loss(pc, ys), cal.log_loss(ps, ys))
+
+    def test_missing_file_is_inactive(self):
+        self.assertFalse(cal.load_params("/no/existe.json")["active"])
+
+    def test_roundtrip_and_invalid_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "c.json")
+            cal.save_params({"A": 0.7, "B": 0.1, "active": True, "n": 10}, f)
+            self.assertTrue(cal.load_params(f)["active"])
+            open(f, "w").write(json.dumps({"A": -1, "B": 0, "active": True}))
+            self.assertFalse(cal.load_params(f)["active"])                     # A <= 0 => inválido => inactivo
+
+    def test_should_activate_needs_both_metrics(self):
+        self.assertTrue(cal.should_activate(.3, .25, .8, .7))
+        self.assertFalse(cal.should_activate(.3, .25, .7, .8))
+        self.assertFalse(cal.should_activate(.25, .25, .7, .7))
+
+    def test_no_vig_sum_method(self):
+        a, b = cal.no_vig_probs([1.91, 1.91])
+        self.assertAlmostEqual(a, .5); self.assertAlmostEqual(a + b, 1)
+        self.assertAlmostEqual(cal.edge_pct(.58, .5), 8.0)
+
+
+class Guardrails(unittest.TestCase):
+    def test_scale(self):
+        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 11.99: 2, 12.0: 0, 30: 0}
+        for e, u in cases.items():
+            self.assertEqual(cal.units_for_edge(e), u, e)
+
+    def test_edge_12_is_outlier_zero_stake(self):
+        d = cal.stake_decision(12.0)
+        self.assertEqual(d["units"], 0); self.assertTrue(d["outlier"]); self.assertFalse(d["bet"])
+        self.assertTrue(any("outlier" in f for f in d["flags"]))
+
+    def test_engine_outlier(self):
+        d = WaltersEngine().evaluate(ctx(line=0.0), 1.91, 1.91, params=ACTIVE)    # delta enorme => p_raw ~ 1 => edge >= 12
+        self.assertTrue(d.outlier); self.assertEqual(d.units, 0)
+
+    def test_cup_max_one_unit(self):
+        self.assertLessEqual(cal.stake_decision(11.5, is_cup=True)["units"], 1.0)
+        d = WaltersEngine().evaluate(ctx(sport="SOC", rl=0.55, rv=0.0, line=0.0, competition="fa_cup", round_name="Quarter-finals"), 1.91, 1.91, params=ACTIVE)
+        self.assertLessEqual(d.units, 1.0); self.assertEqual(d.max_units, 1.0); self.assertTrue(d.is_cup)
+
+    def test_rotation_never_increases(self):
+        a = cal.stake_decision(8.0)["units"]
+        b = cal.stake_decision(8.0, rotation_risk=True)["units"]
+        self.assertLess(b, a)
+
+    def test_uncalibrated_no_bet(self):
+        d = WaltersEngine().evaluate(ctx(line=3.0, rl=4.0), 1.91, 1.91, params={"A": 1, "B": 0, "active": False})
+        self.assertEqual(d.units, 0); self.assertFalse(d.calibrated)
+        self.assertGreater(WaltersEngine().evaluate(ctx(line=3.0, rl=4.0), 1.91, 1.91, params={"A": .3, "B": 0, "active": True}).p_cal, 0)
+
+    def test_kelly_never_above_cap(self):
+        self.assertLessEqual(cal.stake_decision(11.5, odds=5.0, p_cal=.95)["kelly_fraction_pct"], 3.0)
+        self.assertLessEqual(cal.stake_decision(11.5, is_cup=True, odds=5.0, p_cal=.95)["kelly_fraction_pct"], 1.0)
+
+
+class Neutral(unittest.TestCase):
+    def test_neutral_venue_zero_home_advantage(self):
+        d = WaltersEngine().evaluate(ctx(sport="SOC", rl=1.0, rv=0.0, line=0.5, competition="supercopa_espana"), 1.91, 1.91, params=ACTIVE)
+        self.assertEqual(d.home_advantage, 0.0)
+        self.assertFalse(any(a.key == "localia" for a in d.adjustments))
+        d2 = WaltersEngine().evaluate(ctx(sport="SOC", rl=1.0, rv=0.0, line=0.5), 1.91, 1.91, params=ACTIVE)
+        self.assertGreater(d2.home_advantage, 0)
+
+    def test_catalog_rules(self):
+        for k in ("community_shield", "supercopa_espana", "uefa_super_cup"):
+            self.assertTrue(C.neutral_venue(k))
+        self.assertTrue(C.neutral_venue("copa_del_rey", "Final"))
+        self.assertFalse(C.neutral_venue("copa_del_rey", "Round of 16"))
+        self.assertTrue(all(c["max_units"] <= 1 for c in C.COMPETITIONS.values()))
+        self.assertTrue(C.rotation_risk("fa_cup", "3rd Round")); self.assertFalse(C.rotation_risk("fa_cup", "Final"))
+        self.assertEqual(C.NO_OWN_CUP["laliga2"], "copa_del_rey")
+        self.assertNotIn("id", " ".join(map(str, C.COMPETITIONS.values())).lower().replace("idade", ""))   # sin ids hardcodeados
+
+
+class Resolver(unittest.TestCase):
+    ENTRIES = [{"league": {"id": 45, "name": "FA Cup", "type": "Cup"}, "country": {"name": "England"}},
+               {"league": {"id": 999, "name": "FA Cup", "type": "Cup"}, "country": {"name": "Wales"}},
+               {"league": {"id": 46, "name": "FA Cup Women", "type": "League"}, "country": {"name": "England"}}]
+
+    def test_filters_country_and_type(self):
+        self.assertEqual(pick_league(self.ENTRIES, C.COMPETITIONS["fa_cup"])["id"], 45)
+
+    def test_unresolved_is_inactive_and_cached(self):
+        store, calls = {}, []
+        fetch = lambda p, q: (calls.append(q) or [])                                                    # noqa: E731
+        self.assertIsNone(resolve("fa_cup", fetch, store.get, lambda k, v, t: store.__setitem__(k, v)))
+        n = len(calls)
+        self.assertIsNone(resolve("fa_cup", fetch, store.get, lambda k, v, t: store.__setitem__(k, v)))
+        self.assertEqual(len(calls), n)                                                                 # fallo cacheado: sin reintento inmediato
+
+    def test_network_error_is_inactive(self):
+        def boom(p, q): raise RuntimeError("sin red")
+        self.assertIsNone(resolve("fa_cup", boom))
+
+    def test_resolved_is_cached(self):
+        store = {}
+        r = resolve("fa_cup", lambda p, q: self.ENTRIES, store.get, lambda k, v, t: store.__setitem__(k, v))
+        self.assertEqual(r["id"], 45); self.assertEqual(store["comp_id:fa_cup"]["id"], 45)
+
+
+class Top5Rules(unittest.TestCase):
+    def cand(self, **k):
+        base = dict(match_id=1, sport="nba", league="nba", home="A", away="B", kickoff=NOW + dt.timedelta(hours=5), market="spread", market_label="x",
+                    odds=1.91, model_prob=.6, implied_prob=.5, edge_pct=8.0, delta=3.0, reasoning="", n_books=8, missing=[], required=1,
+                    delta_history=[1, 1, 1], consistency=1.0, age_minutes=10)
+        base.update(k)
+        return Candidate(**base)
+
+    def test_missing_critical_data_not_in_top5(self):
+        d = WaltersEngine().evaluate(ctx(line=3.0, rl=4.0, missing=["xG"]), 1.91, 1.91, params=ACTIVE)
+        self.assertFalse(d.data_complete); self.assertEqual(d.units, 0)
+        r = Top5Selector().select([self.cand(data_complete=False), self.cand(match_id=2, missing=["clima"])], now=NOW)
+        self.assertEqual(r.picks, [])
+
+    def test_estimated_line_is_incomplete(self):
+        d = WaltersEngine().evaluate(ctx(line=3.0, rl=4.0, line_is_estimated=True), 1.91, 1.91, params=ACTIVE)
+        self.assertFalse(d.data_complete); self.assertEqual(d.units, 0)
+
+    def test_outlier_and_uncalibrated_excluded(self):
+        r = Top5Selector().select([self.cand(edge_pct=15.0), self.cand(match_id=2, calibrated=False)], now=NOW)
+        self.assertEqual(r.picks, []); self.assertEqual(r.excluded["outlier_edge>=12%"], 1); self.assertEqual(r.excluded["sin_calibracion"], 1)
+
+    def test_cup_candidate_max_one_unit(self):
+        r = Top5Selector().select([self.cand(edge_pct=11.5, max_units=1.0)], now=NOW)
+        self.assertEqual(r.picks[0]["units"], 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

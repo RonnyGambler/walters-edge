@@ -10,3 +10,7 @@ passlib[bcrypt]==1.7.4
 bcrypt==4.0.1               # passlib 1.7 no funciona con bcrypt >= 4.1
 PyJWT==2.9.*                # en lugar de python-jose (ver auth/jwt_handler.py)
 slowapi==0.1.9
+
+# Solo para scripts/walkforward_calibrate.py (offline); NO se importan en producción
+scikit-learn
+joblib

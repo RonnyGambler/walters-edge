@@ -27,6 +27,7 @@ from .providers import registry
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from .api.admin_calibration import router as admin_calibration_router
 from .api.combo import router as combo_router
 from .api.cron import router as cron_router
 from .api.health import router as health_router
@@ -55,6 +56,7 @@ app.include_router(health_router)     # /health (público)
 app.include_router(auth_router)       # /api/auth/*  /api/admin/*
 app.include_router(top5_router)       # /api/top5 (requiere login)
 app.include_router(cron_router)       # /api/cron/* (CRON_SECRET)
+app.include_router(admin_calibration_router)   # /api/admin/calibration* (admin)
 app.include_router(combo_router)      # /api/combo (requiere login)
 
 SPORT_ALIAS = {"nfl": "NFL", "nba": "NBA", "mlb": "MLB", "futbol": "SOC", "fútbol": "SOC", "soc": "SOC", "football": "SOC"}

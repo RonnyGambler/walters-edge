@@ -41,33 +41,29 @@ FACTORES = {
 STATUS_QB = {"out": 1.0, "doubtful": 0.8, "questionable": 0.4, "probable": 0.1}
 STATUS_OTHER = {"out": 1.0, "doubtful": 0.5, "questionable": 0.2, "probable": 0.0}
 
+from . import calibration as cal
+from ..config import competitions as comps
+
 MAX_UNITS = 3
-
-# Escala de unidades por Edge (puntos porcentuales de probabilidad: modelo − mercado). v6.1
-EDGE_SCALE = [(15.0, 3.0), (13.0, 2.5), (11.0, 2.0), (9.0, 1.5), (7.0, 1.0), (5.5, 0.5)]
 MAX_STAKE_PCT = 3.0     # techo absoluto: 3 % del bankroll (3u), también para Kelly fraccional
-KELLY_FRACTION = 0.15
+KELLY_FRACTION = cal.KELLY_FRACTION
 
 
-def units_for_edge(edge_pct: Optional[float]) -> float:
-    """Unidades según el Edge. <5.5 % → 0 (no apostar). Techo 3u."""
-    if edge_pct is None:
-        return 0.0
-    for lo, u in EDGE_SCALE:
-        if edge_pct >= lo:
-            return min(u, float(MAX_UNITS))
-    return 0.0
+def units_for_edge(edge_pct: Optional[float], max_units: float = MAX_UNITS) -> float:
+    """Guardrails: <5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–12 → 2 · ≥12 → 0 (outlier). Techo 3u."""
+    return cal.units_for_edge(edge_pct, max_units)
 
 
-def calcular_stake(edge_pct: Optional[float], bankroll: float, odds: Optional[float] = None, model_prob: Optional[float] = None) -> dict:
-    """Stake recomendado. 1u = 1 % del bankroll; techo absoluto 3u. Si se pasan cuota y probabilidad, añade el Kelly fraccional (15 %) como referencia."""
-    u = units_for_edge(edge_pct)
-    amount = round(min(u, MAX_UNITS) * 0.01 * max(bankroll, 0.0), 2)
-    out = {"units": u, "amount": amount, "pct_bankroll": round(min(u, MAX_UNITS), 2)}
-    if odds and model_prob and odds > 1:
-        k = (model_prob * odds - 1) / (odds - 1)
-        out["kelly_fraction_pct"] = round(max(0.0, min(k * KELLY_FRACTION * 100, MAX_STAKE_PCT)), 2)   # nunca supera el techo
+def calcular_stake(edge_pct: Optional[float], bankroll: float, odds: Optional[float] = None, model_prob: Optional[float] = None,
+                   max_units: float = MAX_UNITS) -> dict:
+    """Stake recomendado (1u = 1 % del bankroll). Kelly fraccional (15 %) solo como referencia y nunca por encima del techo."""
+    d = cal.stake_decision(edge_pct, max_units=max_units, odds=odds, p_cal=model_prob, bankroll=bankroll)
+    out = {"units": d["units"], "amount": d["amount"], "pct_bankroll": d["units"], "outlier": d["outlier"]}
+    if "kelly_fraction_pct" in d:
+        out["kelly_fraction_pct"] = d["kelly_fraction_pct"]
     return out
+
+
 MIN_DELTA = 1.0         # delta mínimo (en puntos NFL) para apostar; por debajo, no hay apuesta
 
 
@@ -114,6 +110,10 @@ class GameContext:
     stadium_closed: bool = False
     away_tz_shift_east: float = 0.0       # horas hacia el este que viaja el visitante
     neutral: bool = False
+    competition: Optional[str] = None     # clave de config/competitions.py (copa/supercopa) o None (liga)
+    round_name: Optional[str] = None
+    line_is_estimated: bool = False       # la línea salió de un moneyline, no de un hándicap real
+    missing: list = field(default_factory=list)   # datos críticos ausentes (xG, clima, lesiones...)
 
 
 @dataclass
@@ -129,13 +129,24 @@ class Decision:
     side: str                            # "home" | "away" | "none"
     delta_home: float                    # (rating_ajust_local - rating_ajust_visit) - línea de la casa
     delta_side: float                    # ventaja del lado elegido, siempre >= 0 si hay apuesta
-    units: int
+    units: float
     margin_pred: float
     prob_model: Optional[float]
     prob_market: Optional[float]
     edge_pct: Optional[float]
     adjustments: list
     reasoning: str
+    p_raw: Optional[float] = None         # Φ(Delta/sd): señal sin calibrar
+    p_cal: Optional[float] = None         # Platt(p_raw): la que se compara con la casa
+    calibrated: bool = False
+    p_implied_novig: Optional[float] = None
+    stake: dict = field(default_factory=dict)
+    flags: list = field(default_factory=list)
+    data_complete: bool = True
+    outlier: bool = False
+    home_advantage: float = 0.0
+    max_units: float = 3.0
+    is_cup: bool = False
 
 
 class WaltersEngine:
@@ -151,13 +162,15 @@ class WaltersEngine:
         return rating_local - rating_visitante
 
     @staticmethod
-    def power_ratings(games: Iterable, sport: str, iters: int = 400, lam: float = 2.0, k_hfa: float = 20.0):
+    def power_ratings(games: Iterable, sport: str, iters: int = 400, lam: float = 2.0, k_hfa: float = 20.0, as_of=None):
         """Ratings por mínimos cuadrados regularizados (Massey con ridge) y ventaja de local estimada.
 
-        games: iterable de (local, visitante, margen_local, neutral).
+        games: iterable de (local, visitante, margen_local, neutral[, fecha]).
+        as_of: si se indica, SOLO se usan partidos con fecha ESTRICTAMENTE anterior (sin fuga de datos). Exige la fecha en cada partido.
         Devuelve (ratings en puntos, hfa).  `rating_index` los lleva a la escala -10..+10 para mostrarlos.
         """
         cfg = SPORT_CFG[sport]
+        games = WaltersEngine.games_before(games, as_of) if as_of is not None else [g[:4] for g in games]
         gs = [(h, a, max(-cfg["cap"], min(cfg["cap"], m)), bool(n)) for h, a, m, n in games]
         if not gs:
             return {}, cfg["hfa"]
@@ -180,6 +193,17 @@ class WaltersEngine:
         return {t: round(v, 3) for t, v in r.items()}, round(hfa, 3)
 
     @staticmethod
+    def games_before(games: Iterable, as_of) -> list:
+        """Filtro anti-fuga: solo partidos con fecha < as_of (nunca >=). Un partido sin fecha es un error, no se asume."""
+        out = []
+        for g in games:
+            if len(g) < 5 or g[4] is None:
+                raise ValueError("as_of exige la fecha en cada partido: (local, visitante, margen, neutral, fecha)")
+            if g[4] < as_of:
+                out.append(tuple(g[:4]))
+        return out
+
+    @staticmethod
     def rating_index(ratings: dict) -> dict:
         """Escala -10..+10 (mejor equipo +10, peor -10) solo para presentación."""
         if not ratings:
@@ -194,7 +218,7 @@ class WaltersEngine:
         sc = scale(ctx.sport)
         cfg = SPORT_CFG[ctx.sport]
         adjs: list = []
-        if not ctx.neutral:
+        if not (ctx.neutral or comps.neutral_venue(ctx.competition or "", ctx.round_name)):
             hfa = self.f["localia_moderna"] if ctx.sport == "NFL" else cfg["hfa"]
             adjs.append(Adj("home", "localia", hfa, "ventaja de local"))
 
@@ -259,29 +283,52 @@ class WaltersEngine:
         """delta = (rating_aj_local - rating_aj_visit) - linea_casa  (linea_casa = margen esperado del local)."""
         return (rating_l + sum(ajustes_l)) - (rating_v + sum(ajustes_v)) - linea_casa
 
-    def evaluate(self, ctx: GameContext, price_home: Optional[float] = None, price_away: Optional[float] = None) -> Decision:
-        """price_*: cuotas decimales del spread (si faltan se asume 1.91 a cada lado)."""
+    def evaluate(self, ctx: GameContext, price_home: Optional[float] = None, price_away: Optional[float] = None,
+                 params: Optional[dict] = None, require_calibrated: bool = True) -> Decision:
+        """price_*: cuotas decimales del spread (si faltan se asume 1.91 a cada lado: NO es una línea real => dato incompleto).
+
+        Delta = señal direccional. p_raw = Φ(Delta/sd). p_cal = Platt(p_raw). edge = p_cal − p_implied_novig. Stake según guardrails.
+        """
         cfg = SPORT_CFG[ctx.sport]
-        sc = scale(ctx.sport)
         adjs = self.adjustments(ctx)
+        is_cup = comps.is_cup(ctx.competition)
+        cup = comps.get(ctx.competition) if is_cup else None
+        neutral = ctx.neutral or (is_cup and comps.neutral_venue(ctx.competition, ctx.round_name))
+        hfa_used = 0.0 if neutral else (self.f["localia_moderna"] if ctx.sport == "NFL" else cfg["hfa"])
+        cap_u = min(float(MAX_UNITS), cup["max_units"]) if cup else float(MAX_UNITS)
+        missing = list(ctx.missing)
+        if ctx.line_is_estimated:
+            missing.append("linea_real")
+        if price_home is None or price_away is None:
+            missing.append("cuotas_reales")
+        base = dict(home_advantage=hfa_used, max_units=cap_u, is_cup=is_cup)
         if ctx.home.rating is None or ctx.away.rating is None:
-            return Decision("none", 0.0, 0.0, 0, 0.0, None, None, None, adjs, "Sin power ratings de ambos equipos: no hay apuesta.")
+            return Decision("none", 0.0, 0.0, 0, 0.0, None, None, None, adjs, "Sin power ratings de ambos equipos: no hay apuesta.",
+                            data_complete=False, flags=["datos_incompletos: ratings"], **base)
         adj_h = [a.points for a in adjs if a.team == "home"]
         adj_a = [a.points for a in adjs if a.team == "away"]
         margin = (ctx.home.rating + sum(adj_h)) - (ctx.away.rating + sum(adj_a))
         delta_home = margin - ctx.line_home_margin
         side = "home" if delta_home >= 0 else "away"
         d_side = abs(delta_home)
-        units = self.stake_units(d_side, ctx.sport)
         ph, pa = price_home or 1.91, price_away or 1.91
-        p_mkt = self.no_vig([ph, pa])[0 if side == "home" else 1]
-        p_mod = NormalDist().cdf(d_side / cfg["sd"])
-        edge = (p_mod - p_mkt) * 100
-        if units == 0:
-            side = "none"
+        p_imp = self.no_vig([ph, pa])[0 if side == "home" else 1]
+        p_raw = NormalDist().cdf(d_side / cfg["sd"])
+        p_cal, calibrated = cal.apply_platt(p_raw, params)
+        edge = cal.edge_pct(p_cal, p_imp)
+        sdec = cal.stake_decision(edge, is_cup=is_cup, max_units=cap_u, rotation_risk=bool(cup and comps.rotation_risk(ctx.competition, ctx.round_name)),
+                                  data_complete=not missing, calibrated=calibrated, require_calibrated=require_calibrated,
+                                  odds=(ph if side == "home" else pa), p_cal=p_cal)
+        flags = list(sdec["flags"]) + [f"dato_critico_ausente: {m}" for m in missing]
+        units = sdec["units"]
+        if self.stake_units(d_side, ctx.sport) == 0:     # Delta mínimo: sin ventaja direccional no hay apuesta
+            units, side = 0.0, "none"
+            flags.append("delta < mínimo")
         reasoning = self.explain(ctx, adjs, side, delta_home, units)
         return Decision(side, round(delta_home, 2), round(d_side, 2), units, round(margin, 2),
-                        round(p_mod, 4), round(p_mkt, 4), round(edge, 2), adjs, reasoning)
+                        round(p_cal, 4), round(p_imp, 4), round(edge, 2), adjs, reasoning,
+                        p_raw=round(p_raw, 4), p_cal=round(p_cal, 4), calibrated=calibrated, p_implied_novig=round(p_imp, 4),
+                        stake=sdec, flags=flags, data_complete=not missing, outlier=sdec["outlier"], **base)
 
     # ---------- D) Bankroll ----------
     def stake_units(self, delta_side: float, sport: str) -> int:

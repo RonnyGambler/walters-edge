@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Calibración Platt OFFLINE con validación walk-forward. Escribe backend/app/engine/calibration.json.
+
+Walk-forward: para cada bloque de N días se calculan los power ratings SOLO con partidos anteriores al bloque
+(WaltersEngine.power_ratings(as_of=...)), se predice el bloque, y se avanza. Las predicciones son out-of-sample por construcción.
+Luego, de forma cronológica: primer 60 % ajusta Platt (A, B); último 40 % (hold-out) mide Brier y log-loss ANTES y DESPUÉS.
+Solo se activa si mejoran AMBAS métricas en el hold-out. Si no, calibration.json queda con active=false y se dice claramente.
+
+Entradas (elige una):
+  --csv partidos.csv   columnas: date(YYYY-MM-DD),sport(NFL|NBA|MLB|SOC|NHL),home,away,home_score,away_score,neutral(0/1),house_margin
+                       house_margin = margen esperado del LOCAL según la casa (spread −3.5 => 3.5). Sin línea real no hay fila válida.
+  --from-db            usa model_predictions liquidadas (p_raw vs resultado) de la BD en producción
+  --synthetic          datos sintéticos sobreconfiados para probar el script
+sklearn solo se usa aquí (LogisticRegression sobre logit(p_raw), equivalente a Platt); si no está instalado se usa el ajuste puro.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import math
+import os
+import random
+import sys
+from collections import defaultdict
+from statistics import NormalDist
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
+sys.path.insert(0, ROOT)
+sys.path.insert(0, ROOT); import tests._shims  # noqa: E402,F401
+from app.engine import calibration as cal                       # noqa: E402
+from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
+
+OUT = os.path.join(ROOT, "app", "engine", "calibration.json")
+
+
+def read_csv(path):
+    rows = []
+    with open(path, newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            try:
+                rows.append({"date": dt.date.fromisoformat(r["date"]), "sport": r["sport"], "home": r["home"], "away": r["away"],
+                             "hs": float(r["home_score"]), "as": float(r["away_score"]), "neutral": r.get("neutral", "0") in ("1", "true", "True"),
+                             "line": float(r["house_margin"])})
+            except (KeyError, ValueError):
+                continue                                          # fila sin línea real o dato inválido: se descarta, no se inventa
+    return sorted(rows, key=lambda x: x["date"])
+
+
+def walk_forward(rows, block_days=14, min_train=150):
+    """Devuelve [(fecha, p_raw, y)] out-of-sample."""
+    out = []
+    by_sport = defaultdict(list)
+    for r in rows:
+        by_sport[r["sport"]].append(r)
+    for sport, gs in by_sport.items():
+        if sport not in SPORT_CFG:
+            continue
+        sd, cfg = SPORT_CFG[sport]["sd"], SPORT_CFG[sport]
+        start = gs[0]["date"]
+        cur = start + dt.timedelta(days=block_days * 3)
+        end = gs[-1]["date"]
+        while cur <= end:
+            nxt = cur + dt.timedelta(days=block_days)
+            train = [(g["home"], g["away"], g["hs"] - g["as"], g["neutral"], g["date"]) for g in gs]
+            hist = WaltersEngine.games_before(train, cur)                     # estrictamente anteriores al bloque
+            block = [g for g in gs if cur <= g["date"] < nxt]
+            if len(hist) >= min_train and block:
+                ratings, hfa = WaltersEngine.power_ratings(train, sport, as_of=cur)
+                for g in block:
+                    if g["home"] not in ratings or g["away"] not in ratings:
+                        continue
+                    margin = ratings[g["home"]] - ratings[g["away"]] + (0.0 if g["neutral"] else hfa)
+                    delta = margin - g["line"]
+                    if delta == 0:
+                        continue
+                    side_home = delta > 0
+                    actual = (g["hs"] - g["as"]) - g["line"]            # >0: el local cubre
+                    if actual == 0:
+                        continue                                         # push
+                    y = int((actual > 0) == side_home)
+                    out.append((g["date"], NormalDist().cdf(abs(delta) / sd), y))
+            cur = nxt
+    return sorted(out)
+
+
+def synthetic(n=3000, seed=7):
+    rnd = random.Random(seed)
+    out = []
+    d0 = dt.date(2024, 1, 1)
+    for i in range(n):
+        p_true = rnd.uniform(0.50, 0.58)
+        p_raw = min(0.95, p_true + rnd.uniform(0.05, 0.30))            # modelo sobreconfiado, como el real (edges 15–30 %)
+        out.append((d0 + dt.timedelta(days=i // 6), p_raw, int(rnd.random() < p_true)))
+    return out
+
+
+def from_db():
+    from app.db import SessionLocal
+    from app.models import ModelPrediction
+    from sqlalchemy import select
+    with SessionLocal() as db:
+        rows = db.scalars(select(ModelPrediction).where(ModelPrediction.result.in_(("win", "loss")), ModelPrediction.p_raw.is_not(None))
+                          .order_by(ModelPrediction.match_date)).all()
+        return [(r.match_date.date(), r.p_raw, int(r.result == "win")) for r in rows]
+
+
+def fit(probs, ys):
+    try:
+        import numpy as np
+        from sklearn.linear_model import LogisticRegression
+        X = np.array([[cal.logit(p)] for p in probs])
+        lr = LogisticRegression(C=1e6, solver="lbfgs", max_iter=1000).fit(X, ys)
+        return float(lr.coef_[0][0]), float(lr.intercept_[0]), "sklearn.LogisticRegression"
+    except ImportError:
+        A, B = cal.fit_platt(probs, ys)
+        return A, B, "fit_platt (puro)"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--csv"); g.add_argument("--from-db", action="store_true"); g.add_argument("--synthetic", action="store_true")
+    ap.add_argument("--block-days", type=int, default=14)
+    ap.add_argument("--min-oos", type=int, default=300, help="mínimo de predicciones out-of-sample para entrenar")
+    ap.add_argument("--out", default=OUT)
+    a = ap.parse_args()
+
+    preds = synthetic() if a.synthetic else from_db() if a.from_db else walk_forward(read_csv(a.csv), a.block_days)
+    n = len(preds)
+    print(f"Predicciones out-of-sample: {n}")
+    if n < a.min_oos:
+        cal.save_params({"A": 1.0, "B": 0.0, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": {},
+                         "reason": f"datos insuficientes ({n} < {a.min_oos})"}, a.out)
+        print(f"INACTIVA: datos insuficientes ({n} < {a.min_oos}). No se calibra."); return 2
+    cut = int(n * 0.6)
+    tr, te = preds[:cut], preds[cut:]
+    A, B, how = fit([p for _, p, _ in tr], [y for _, _, y in tr])
+    pt, yt = [p for _, p, _ in te], [y for _, _, y in te]
+    pc = [cal.sigmoid(A * cal.logit(p) + B) for p in pt]
+    m = {"brier_before": cal.brier(pt, yt), "brier_after": cal.brier(pc, yt), "logloss_before": cal.log_loss(pt, yt), "logloss_after": cal.log_loss(pc, yt),
+         "n_train": len(tr), "n_holdout": len(te), "method": how, "hit_rate_holdout": sum(yt) / len(yt)}
+    print(f"Hold-out ({len(te)}): Brier {m['brier_before']:.4f} → {m['brier_after']:.4f} | log-loss {m['logloss_before']:.4f} → {m['logloss_after']:.4f}")
+    ok = cal.should_activate(m["brier_before"], m["brier_after"], m["logloss_before"], m["logloss_after"])
+    A2, B2, _ = fit([p for _, p, _ in preds], [y for _, _, y in preds])           # parámetros finales con todo el out-of-sample
+    params = {"A": A2, "B": B2, "active": bool(ok), "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": m,
+              "reason": "mejora Brier y log-loss en hold-out" if ok else "NO mejora Brier/log-loss en hold-out: calibración inactiva"}
+    cal.save_params(params, a.out)
+    print(f"A={A2:.4f} B={B2:.4f}  ({how})")
+    print("CALIBRACIÓN ACTIVA" if ok else "CALIBRACIÓN INACTIVA: no mejora las métricas out-of-sample. El backend no recomendará apuestas.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

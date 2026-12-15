@@ -49,12 +49,15 @@ class Candidate:
     age_minutes: float = 0.0                           # antigüedad del dato más viejo usado
     sources: list = field(default_factory=list)
     evidence: dict = field(default_factory=dict)
+    max_units: float = 3.0                             # 1.0 en copas/supercopas
+    data_complete: bool = True                         # False => no entra en Top5 ni en Combo
+    calibrated: bool = True                            # False => el edge no es fiable (sin Platt activo)
 
 
-def units_for(edge_pct: float) -> float:
-    """v6.1: unidades por Edge (ya no por Delta). Ver walters.units_for_edge."""
-    from .walters import units_for_edge
-    return units_for_edge(edge_pct)
+def units_for(edge_pct: float, max_units: float = 3.0) -> float:
+    """Unidades por Edge con guardrails (≥12 % = outlier = 0; copas máx. 1u). Ver calibration.units_for_edge."""
+    from .calibration import units_for_edge
+    return units_for_edge(edge_pct, max_units)
 
 
 def confidence(c: Candidate) -> dict:
@@ -85,7 +88,7 @@ class Top5Selector:
 
     def select(self, cands: list, now: Optional[dt.datetime] = None, min_units: float = 0.5, min_edge: float = MIN_EDGE) -> TopResult:
         now = now or dt.datetime.now(dt.timezone.utc)
-        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, "edge<5.5%": 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0}
+        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, "edge<5.5%": 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0, "outlier_edge>=12%": 0, "sin_calibracion": 0}
         incomplete_by_sport: dict = {}
         pool = []
         for c in cands:                                                      # PASO 1
@@ -95,6 +98,12 @@ class Top5Selector:
                 ex["fuera_de_ventana"] += 1; continue
             if c.edge_pct is None or c.odds is None:                         # PASO 2
                 ex["sin_cuota"] += 1; continue
+            if c.edge_pct >= 12.0:                                           # outlier: posible error de datos, no se apuesta
+                ex["outlier_edge>=12%"] += 1; continue
+            if not c.calibrated:
+                ex["sin_calibracion"] += 1; continue
+            if not c.data_complete:
+                ex["datos_incompletos"] += 1; continue
             if c.edge_pct < min_edge:
                 ex["edge<5.5%"] += 1; continue
             if c.missing:
@@ -135,7 +144,7 @@ class Top5Selector:
         chosen.sort(key=lambda t: (t[0].delta * t[1]["score"] / 100, t[0].edge_pct), reverse=True)   # PASO 5
         picks = []
         for c, conf, flag in chosen:
-            u = units_for(c.edge_pct)                                         # PASO 6 (escala por Edge)
+            u = units_for(c.edge_pct, c.max_units)                                         # PASO 6 (escala por Edge)
             if u <= 0 or u < min_units:
                 continue
             picks.append({"rank": len(picks) + 1, "match_id": c.match_id, "sport": c.sport, "league": c.league,
