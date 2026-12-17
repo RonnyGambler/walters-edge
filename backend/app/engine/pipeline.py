@@ -1,0 +1,211 @@
+import asyncio
+import datetime as dt
+import re
+import unicodedata
+
+from ..config import competitions as C
+from ..logs import logj
+from . import walters_core as W
+from .calibration import load_params
+from .walters import SPORT_CFG
+
+ODDS_KEYS = {"NFL": "americanfootball_nfl", "NBA": "basketball_nba", "NHL": "icehockey_nhl", "MLB": "baseball_mlb", "epl": "soccer_epl",
+             "la_liga": "soccer_spain_la_liga", "serie_a": "soccer_italy_serie_a", "bundesliga": "soccer_germany_bundesliga", "ligue_1": "soccer_france_ligue_one",
+             "champions_league": "soccer_uefa_champs_league", "mls": "soccer_usa_mls", "laliga2": "soccer_spain_segunda_division"}
+STMAP = (("out", "Out"), ("injured reserve", "Out"), ("ir", "Out"), ("doubtful", "Doubtful"), ("questionable", "Questionable"), ("day", "Questionable"), ("probable", "Probable"))
+
+
+def keys_ok(sport):
+    from ..providers.http_clients import env
+    return bool(env("ODDS_API_KEY")) and (sport != "SOC" or bool(env("APIFOOTBALL_KEY", "API_FOOTBALL_KEY")))
+
+
+def nm(s):
+    s = "".join(c for c in unicodedata.normalize("NFD", s or "") if unicodedata.category(c) != "Mn").lower()
+    return " ".join(t for t in re.sub(r"[^a-z0-9 ]", " ", s).split() if t not in ("fc", "cf", "afc", "sc", "club"))
+
+
+def same(a, b):
+    a, b = nm(a), nm(b)
+    return bool(a and b and (a == b or a in b or b in a))
+
+
+def run(c):
+    return asyncio.run(c)
+
+
+def process(fx, d, params):
+    sp = fx["sport"]
+    od = d.odds(fx)
+    out = sp != "SOC" and SPORT_CFG[sp]["outdoor"] or sp == "SOC"
+    outdoor = bool(out and fx.get("roof") != "D")
+    wx = d.weather(fx) if outdoor else None
+    m = dict(id=fx["id"], date=fx["kickoff"], sport=sp, lg=fx["lg"], comp=fx.get("comp"), rd=fx.get("rd"), neutral=fx.get("neutral", False), po=fx.get("po", False),
+             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp), outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
+             temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
+    odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
+    return W.evaluate(m, "spread", odds, d.rating(fx["hid"]), d.rating(fx["aid"]), d.players(fx), params), od
+
+
+def run_pipeline(match_date, sport, db=None, data=None, params=None):
+    if data is None:
+        if db is None or not keys_ok(sport):
+            return []
+        data = Data(db)
+    params = params if params is not None else load_params()
+    res = []
+    for fx in data.fixtures(match_date, sport):
+        try:
+            o, od = process(fx, data, params)
+            o["fx"] = fx
+            data.store(fx, o, od)
+            res.append(o)
+        except Exception as e:  # noqa: BLE001
+            logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
+    return res
+
+
+def run_all(db, days=(0, 1)):
+    n = 0
+    for k in days:
+        day = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=k)).strftime("%Y-%m-%d")
+        for sp in W.ORDER:
+            n += len(run_pipeline(day, sp, db=db))
+            db.commit()
+    return n
+
+
+class Data:
+    def __init__(self, db, clients=None):
+        from ..providers import http_clients as H
+        self.db, self._ev = db, {}
+        self.af, self.od, self.om = (clients or {}).get("af") or H.ApiFootballClient(), (clients or {}).get("od") or H.TheOddsApiClient(), (clients or {}).get("om") or H.OpenMeteoClient()
+
+    def fixtures(self, day, sport):
+        from sqlalchemy import select
+        from ..models import Match, Team
+        if sport == "SOC":
+            self._soc_sync(day)
+        d0 = dt.datetime.fromisoformat(day).replace(tzinfo=dt.timezone.utc)
+        d1 = d0 + dt.timedelta(days=1)
+        out = []
+        for m in self.db.scalars(select(Match).where(Match.sport == sport, Match.status != "final", Match.kickoff >= d0, Match.kickoff < d1).order_by(Match.kickoff)):
+            h, a = self.db.get(Team, m.home_id), self.db.get(Team, m.away_id)
+            k = m.kickoff if m.kickoff.tzinfo else m.kickoff.replace(tzinfo=dt.timezone.utc)
+            out.append(dict(id=m.id, sport=sport, lg=m.league, comp=m.league if C.is_cup(m.league) else None, rd=getattr(m, "round", None), neutral=m.neutral, kickoff=k,
+                            home=h.name, away=a.name, hid=h.id, aid=a.id, lat=h.lat, lon=h.lon, city=h.city, roof=h.roof, tz_h=h.tz, tz_a=a.tz))
+        return out
+
+    def _soc_sync(self, day):
+        from sqlalchemy import select
+        from ..engine.competition_resolver import resolve_all
+        from ..ingest.api_football import LEAGUE_IDS, season_for
+        from ..models import Match, Team
+        from .. import cache
+        ids = {v: k for k, v in LEAGUE_IDS.items()}
+        for k, r in resolve_all(lambda p, q: ((run(self.af.leagues(q["search"], q.get("type", "cup"))) or {}).get("data") or []), cache.get_json, cache.set_json).items():
+            if r:
+                ids[r["id"]] = k
+        r = run(self.af.fixtures(day))
+        for f in (r or {}).get("data") or []:
+            key = ids.get(f["league"]["id"])
+            if not key or f["fixture"]["status"]["short"] not in ("NS", "TBD"):
+                continue
+            h = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["home"]["id"]))
+            a = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["away"]["id"]))
+            if not (h and a) or self.db.scalar(select(Match.id).where(Match.league == key, Match.ext_id == str(f["fixture"]["id"]))):
+                continue
+            self.db.add(Match(sport="SOC", league=key, ext_id=str(f["fixture"]["id"]), home_id=h.id, away_id=a.id, kickoff=dt.datetime.fromisoformat(f["fixture"]["date"]),
+                              fixture_id=f["fixture"]["id"]))
+            cache.set_json(f"round:{key}:{f['fixture']['id']}", f["league"].get("round"), 7 * 86400)
+        self.db.flush()
+
+    def _events(self, fx):
+        key = ODDS_KEYS.get(fx["lg"]) or ODDS_KEYS.get(fx["sport"])
+        if not key and fx.get("comp"):
+            c = C.get(fx["comp"])
+            for s in ((run(self.od.sports()) or {}).get("data") or []):
+                if nm(c["name"]) in nm(s.get("title", "")):
+                    key = s["key"]
+                    break
+        if not key:
+            return []
+        if key not in self._ev:
+            self._ev[key] = (run(self.od.spreads(key, "eu" if fx["sport"] == "SOC" else "us")) or {}).get("data") or []
+        return self._ev[key]
+
+    def odds(self, fx):
+        for e in self._events(fx):
+            if same(e["home"], fx["home"]) and same(e["away"], fx["away"]):
+                return e
+        return None
+
+    def rating(self, tid):
+        from ..models import RatingRec
+        r = self.db.get(RatingRec, tid)
+        return r.rating if r else None
+
+    def weather(self, fx):
+        lat, lon = fx.get("lat"), fx.get("lon")
+        if lat is None and fx.get("city"):
+            g = run(self.om.geocode(fx["city"]))
+            lat, lon = (g["data"]["lat"], g["data"]["lon"]) if g else (None, None)
+        if lat is None:
+            return None
+        w = run(self.om.at(lat, lon, fx["kickoff"]))
+        return w["data"] if w else None
+
+    def rest(self, fx):
+        from ..pipeline import previous_match
+        o = {"tz_shift": (fx["tz_h"] - fx["tz_a"]) if fx.get("tz_h") is not None and fx.get("tz_a") is not None else 0}
+        for k, tid in (("h", fx["hid"]), ("a", fx["aid"])):
+            p = previous_match(self.db, tid, fx["kickoff"])
+            if p and p.home_score is not None:
+                pk = p.kickoff if p.kickoff.tzinfo else p.kickoff.replace(tzinfo=dt.timezone.utc)
+                mg = (p.home_score - p.away_score) * (1 if p.home_id == tid else -1)
+                o["rest_" + k], o["loss_" + k] = (fx["kickoff"] - pk).days, max(0, -mg)
+        return o
+
+    def qb_ok(self, sport):
+        if sport not in ("NFL", "NHL"):
+            return True
+        from sqlalchemy import select
+        from ..models import InjuryRec, Team
+        t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
+        return self.db.scalar(select(InjuryRec.id).join(Team, Team.id == InjuryRec.team_id).where(Team.sport == sport, InjuryRec.fetched_at > t).limit(1)) is not None
+
+    def players(self, fx):
+        from sqlalchemy import select
+        from ..models import InjuryRec
+        out = []
+        for t, tid in (("h", fx["hid"]), ("a", fx["aid"])):
+            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid)):
+                st = next((v for k, v in STMAP if k in (i.status or "").lower()), None)
+                if st:
+                    out.append({"t": t, "v": i.value, "bk": i.backup_value if i.backup_value is not None else 0.0, "st": st, "key": bool(i.is_qb)})
+        return out
+
+    def store(self, fx, o, od):
+        from sqlalchemy import select
+        from .. import pipeline as P
+        from ..models import ModelPrediction, OddsSnap
+        r, db, now = o["p14"], self.db, dt.datetime.now(dt.timezone.utc)
+        if fx["kickoff"] <= now:
+            return
+        mp = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == fx["id"], ModelPrediction.market == "spread")) or ModelPrediction(match_id=fx["id"], market="spread")
+        mp.match_date, mp.sport, mp.league, mp.side, mp.line = fx["kickoff"], r["sport"], r["league"], r["side"], od["line"] if od else None
+        mp.odds, mp.p_raw, mp.p_cal, mp.p_implied_novig, mp.edge_pct, mp.stake = r["odds"], r["p_raw"], r["p_cal"], r["p_implied_novig"], r["edge_pct"], float(r["stake"] or 0)
+        mp.calibrated, mp.outlier, mp.competition, mp.flags, mp.updated_at = bool(o.get("p9", {}).get("calibrated")), bool(r["flags"]["outlier"]), fx.get("comp"), r["flags"], now
+        db.add(mp)
+        if od:
+            s = db.scalar(select(OddsSnap).where(OddsSnap.match_id == fx["id"], OddsSnap.market == "spread")) or OddsSnap(match_id=fx["id"], market="spread")
+            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], now
+            db.add(s)
+        side, ln = o["side"], (od or {}).get("line")
+        tip = "Sin apuesta" if side == "none" or ln is None else f"{fx['home'] if side == 'home' else fx['away']} {(-ln if side == 'home' else ln):+g}"
+        miss = o["p1"]["missing"]
+        detail = {"p_raw": r["p_raw"], "p_cal": r["p_cal"], "calibrated": bool(o.get("p9", {}).get("calibrated")), "p_implied_novig": r["p_implied_novig"], "odds": r["odds"],
+                  "flags": o["p12"].get("flags", []), "data_complete": not miss, "missing": miss, "outlier": bool(r["flags"]["outlier"]), "home_advantage": o["home_advantage"],
+                  "max_units": o["p12"].get("max_units", 3.0), "rotation_risk": r["flags"]["rotation_risk"], "neutral_venue": r["flags"]["neutral_venue"]}
+        P._save_pred(db, fx["id"], "spread", side, o.get("p7") or 0.0, o["units"], r["edge_pct"] or 0.0, r["p_cal"] or 0.5, r["p_implied_novig"] or 0.5, tip,
+                     f"Delta {o.get('p7') or 0:+.2f}; margen {o.get('p6') or 0:+.2f}", detail)

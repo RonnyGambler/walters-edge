@@ -36,7 +36,15 @@ def _guard(name):
 
 
 def _decide(db):
-    pipeline.predict_all(db)
+    from .engine.pipeline import run_all
+    run_all(db)
+
+
+def run_pipeline_job():
+    from .engine.pipeline import run_all
+    with session_scope() as db:
+        n = run_all(db)
+    logj("info", "run_pipeline_done", predictions=n)
 
 
 @_guard("live_odds")
@@ -103,7 +111,8 @@ def recalculate_ratings_and_top5():
         pipeline.ingest_results(db)
         pipeline.settle_predictions(db)
         pipeline.recompute_ratings(db)
-        pipeline.predict_all(db)
+        from .engine.pipeline import run_all
+        run_all(db)
         r = top5.generate_and_store(db)
     logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r])
 

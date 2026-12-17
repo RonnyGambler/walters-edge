@@ -25,6 +25,7 @@ JOBS = {   # ruta → (función, candado en segundos, frecuencia recomendada)
     "refresh-news": (tasks.refresh_news, 1800, "cada 3 h (opcional)"),
     "regenerate-top5": (lambda: (tasks.regenerate_top5(), tasks.regenerate_combo()), 900, "cada 2 h (opcional; el job diario ya lo hace)"),
     "recalculate-ratings": (tasks.recalculate_ratings_and_top5, 1800, "diario 00:00 UTC"),
+    "run-pipeline": (tasks.run_pipeline_job, 1500, "cada 30 min (motor Walters + datos reales)"),
     "bootstrap": (tasks.bootstrap, 3000, "UNA vez tras el despliegue"),
 }
 
