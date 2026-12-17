@@ -107,17 +107,6 @@ class ApiFootballClient(Base):
         return await self._r("/odds", {"fixture": fixture}, "fixtures")
 
 
-class FootballChartsClient(Base):
-    name, budget = "football_charts", (50, "day")
-
-    async def xg(self, league):
-        u = env("FOOTBALLCHARTS_XG_URL")
-        if not u:
-            return None
-        j = await self.get("xg", {"league": league}, "xg", url=u.format(league=league))
-        return self.out(j) if j else None
-
-
 class TheOddsApiClient(Base):
     name, base, budget = "the_odds_api", "https://api.the-odds-api.com/v4", (480, "month")
 
@@ -176,13 +165,11 @@ class OpenMeteoClient(Base):
             return None
 
 
-class FotMobClient(Base):
-    name = "fotmob"
+# sd del margen final (pts/goles/carreras) por deporte: NBA ~11.5 (spread vs resultado), NFL ~13.5 (clásico), MLB ~4.0 y NHL ~3.0 (carreras/goles), soccer 2.8 (valor fijado por el operador)
+SD_BY_SPORT = {"soccer": 2.8, "nba": 11.5, "nfl": 13.5, "mlb": 4.0, "nhl": 3.0}
+_ALIAS = {"soc": "soccer", "football": "soccer"}
 
-    async def form(self, player_id):
-        u = env("FOTMOB_PLAYER_URL")
-        if not u:
-            return None
-        j = await self.get("player", {"id": player_id}, "players", url=u.format(id=player_id))
-        f = (j or {}).get("form") if isinstance(j, dict) else None
-        return self.out(f) if f else None
+
+def get_sd(sport):
+    k = str(sport or "").lower()
+    return SD_BY_SPORT.get(_ALIAS.get(k, k), 3.0)
