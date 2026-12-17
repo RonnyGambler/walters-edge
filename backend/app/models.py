@@ -149,6 +149,8 @@ class ModelPrediction(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
     match_date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    sport: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
+    league: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     market: Mapped[str] = mapped_column(String(12))
     side: Mapped[str] = mapped_column(String(8))
     line: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                 # línea del lado elegido (spread/totals)

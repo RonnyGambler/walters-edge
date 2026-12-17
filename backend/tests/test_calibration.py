@@ -88,12 +88,12 @@ class Platt(unittest.TestCase):
 
 class Guardrails(unittest.TestCase):
     def test_scale(self):
-        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 11.99: 2, 12.0: 0, 30: 0}
+        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 12.99: 2, 13.0: 0, 30: 0}
         for e, u in cases.items():
             self.assertEqual(cal.units_for_edge(e), u, e)
 
     def test_edge_12_is_outlier_zero_stake(self):
-        d = cal.stake_decision(12.0)
+        d = cal.stake_decision(13.0)
         self.assertEqual(d["units"], 0); self.assertTrue(d["outlier"]); self.assertFalse(d["bet"])
         self.assertTrue(any("outlier" in f for f in d["flags"]))
 
@@ -186,7 +186,7 @@ class Top5Rules(unittest.TestCase):
 
     def test_outlier_and_uncalibrated_excluded(self):
         r = Top5Selector().select([self.cand(edge_pct=15.0), self.cand(match_id=2, calibrated=False)], now=NOW)
-        self.assertEqual(r.picks, []); self.assertEqual(r.excluded["outlier_edge>=12%"], 1); self.assertEqual(r.excluded["sin_calibracion"], 1)
+        self.assertEqual(r.picks, []); self.assertEqual(r.excluded["outlier_edge>=13%"], 1); self.assertEqual(r.excluded["sin_calibracion"], 1)
 
     def test_cup_candidate_max_one_unit(self):
         r = Top5Selector().select([self.cand(edge_pct=11.5, max_units=1.0)], now=NOW)

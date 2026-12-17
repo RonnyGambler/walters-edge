@@ -1,84 +1,54 @@
-"""Catálogo de copas y supercopas. SIN ids hardcodeados: el id se resuelve en tiempo de ejecución vía
-`engine/competition_resolver.py` (GET /leagues?search=<name>&type=cup, filtrando por país) y se cachea.
-
-Reglas del catálogo:
-  * max_units = 1 en toda copa/supercopa (más bajo que el techo general de 3u).
-  * neutral_venue=True en partidos únicos en sede neutral => home_advantage = 0.
-  * rotation_risk se decide por ronda (rondas tempranas => riesgo de rotación => penaliza confianza y unidades).
-  * Mercado: eliminatorias => "to_qualify" (clasifica) o "1x2_90" (90 min); "draw" solo como 1X2 a 90 min.
-    Nunca se mezcla 1X2 con hándicap en el mismo pick.
-  * Si el proveedor de cuotas no cubre la copa, el pick es "no disponible"; no se inventa ninguna línea.
-"""
-from __future__ import annotations
-
 import re
-from typing import Optional
 
+_B = dict(type="cup", neutral_venue=False, neutral_rounds=("final",), max_units=1.0, knockout=True, is_playoff=False)
 COMPETITIONS = {
-    "fa_cup":            {"name": "FA Cup",             "country": "England", "type": "cup", "neutral_venue": False, "neutral_rounds": ("final", "semi"), "max_units": 1.0, "knockout": True},
-    "efl_cup":           {"name": "EFL Cup",            "country": "England", "type": "cup", "neutral_venue": False, "neutral_rounds": ("final",), "max_units": 1.0, "knockout": True, "aliases": ("Carabao Cup", "League Cup")},
-    "community_shield":  {"name": "Community Shield",   "country": "England", "type": "cup", "neutral_venue": True,  "max_units": 1.0, "knockout": True, "aliases": ("FA Community Shield",), "super": True},
-    "copa_del_rey":      {"name": "Copa del Rey",       "country": "Spain",   "type": "cup", "neutral_venue": False, "neutral_rounds": ("final",), "max_units": 1.0, "knockout": True, "also_for": ("laliga2",)},
-    "supercopa_espana":  {"name": "Supercopa de España", "country": "Spain",  "type": "cup", "neutral_venue": True,  "max_units": 1.0, "knockout": True, "aliases": ("Super Cup",), "super": True},
-    "uefa_super_cup":    {"name": "UEFA Super Cup",     "country": "World",   "type": "cup", "neutral_venue": True,  "max_units": 1.0, "knockout": True, "super": True},
-    "us_open_cup":       {"name": "US Open Cup",        "country": "USA",     "type": "cup", "neutral_venue": False, "neutral_rounds": (), "max_units": 1.0, "knockout": True},
-    "leagues_cup":       {"name": "Leagues Cup",        "country": "World",   "type": "cup", "neutral_venue": False, "neutral_rounds": (), "max_units": 1.0, "knockout": True},
-    # Playoffs de la MLS: se tratan como eliminatoria. La API puede clasificarlos dentro de la liga (type=league):
-    # api_type=None acepta ambos; si no aparece en /leagues la competición queda inactiva.
-    "mls_cup_playoffs":  {"name": "MLS Cup Playoffs",   "country": "USA",     "type": "playoff", "api_type": None, "neutral_venue": False, "max_units": 1.0, "knockout": True},
+    "fa_cup": dict(_B, name="FA Cup", country="England", neutral_rounds=("final", "semi")),
+    "efl_cup": dict(_B, name="EFL Cup", country="England", aliases=("Carabao Cup", "League Cup")),
+    "community_shield": dict(_B, name="Community Shield", country="England", neutral_venue=True, super=True, aliases=("FA Community Shield",)),
+    "copa_del_rey": dict(_B, name="Copa del Rey", country="Spain"),
+    "supercopa_espana": dict(_B, name="Supercopa de España", country="Spain", neutral_venue=True, super=True, aliases=("Super Cup",)),
+    "uefa_super_cup": dict(_B, name="UEFA Super Cup", country="World", neutral_venue=True, super=True),
+    "us_open_cup": dict(_B, name="US Open Cup", country="USA", neutral_rounds=()),
+    "leagues_cup": dict(_B, name="Leagues Cup", country="World", neutral_rounds=()),
+    "mls_cup_playoffs": dict(_B, name="MLS Cup Playoffs", country="USA", type="playoff", api_type=None, neutral_rounds=(), is_playoff=True),
 }
-
-# LaLiga Hypermotion no tiene copa propia: usa la Copa del Rey.
 NO_OWN_CUP = {"laliga2": "copa_del_rey"}
-
-_EARLY = re.compile(r"(preliminar|qualif|group|1st|2nd|3rd|4th|5th|first|second|third|fourth|round of (64|32|16)|1/(64|32|16)|round [1-4]\b|primera|segunda|tercera|dieciseisavos|treintaidosavos)", re.I)
-_LATE = re.compile(r"(quarter|semi|final|cuartos|octavos)", re.I)
-_NEUTRAL_ROUND = re.compile(r"final", re.I)
-_SEMI = re.compile(r"semi", re.I)
+_LATE, _EARLY = re.compile(r"(quarter|semi|final|cuartos|octavos)", re.I), re.compile(r"(preliminar|qualif|group|1st|2nd|3rd|4th|5th|first|second|third|fourth|round of (64|32|16)|1/(64|32|16)|round [1-4]\b|primera|segunda|tercera)", re.I)
 
 
-def get(key: str) -> Optional[dict]:
-    c = COMPETITIONS.get(key)
-    return dict(c, key=key) if c else None
+def get(k):
+    return dict(COMPETITIONS[k], key=k) if k in COMPETITIONS else None
 
 
-def is_cup(key: Optional[str]) -> bool:
-    return bool(key) and key in COMPETITIONS
+def is_cup(k):
+    return bool(k) and k in COMPETITIONS
 
 
-def max_units(key: Optional[str]) -> Optional[float]:
-    c = COMPETITIONS.get(key or "")
-    return c["max_units"] if c else None
+def max_units(k):
+    return COMPETITIONS[k]["max_units"] if k in COMPETITIONS else None
 
 
-def rotation_risk(key: str, round_name: Optional[str]) -> bool:
-    """True en rondas tempranas (y si la ronda no se conoce, se asume riesgo: nunca se asume lo contrario)."""
-    c = COMPETITIONS.get(key)
+def rotation_risk(k, rd=None):
+    c = COMPETITIONS.get(k)
     if not c or c.get("super"):
         return False
-    if not round_name:
-        return True
-    return not (_LATE.search(round_name) and not _EARLY.search(round_name))
+    return True if not rd else not (_LATE.search(rd) and not _EARLY.search(rd))
 
 
-def neutral_venue(key: str, round_name: Optional[str] = None) -> bool:
-    """Supercopas y finales a partido único en sede neutral => True (home_advantage = 0)."""
-    c = COMPETITIONS.get(key)
+def neutral_venue(k, rd=None):
+    c = COMPETITIONS.get(k)
     if not c:
         return False
-    if c.get("neutral_venue"):
+    if c["neutral_venue"]:
         return True
-    rounds = c.get("neutral_rounds") or ()
-    if round_name and "final" in rounds and _NEUTRAL_ROUND.search(round_name) and not _SEMI.search(round_name):
-        return True
-    if round_name and "semi" in rounds and _SEMI.search(round_name):
-        return True
-    return False
+    r = rd or ""
+    return bool(r and "final" in c["neutral_rounds"] and re.search("final", r, re.I) and not re.search("semi|quarter|cuartos", r, re.I)) or bool(r and "semi" in c["neutral_rounds"] and re.search("semi", r, re.I))
 
 
-def allowed_market(key: str, market: str, knockout_tie: bool = True) -> bool:
-    """Mercados válidos en copa: 'to_qualify' (clasifica), '1x2_90' (90 min), 'draw'/'totals'. 'spread' solo si el proveedor
-    ofrece hándicap ASIÁTICO explícito; aquí se rechaza para no mezclarlo con 1X2."""
-    if key not in COMPETITIONS:
-        return True
-    return market in ("to_qualify", "1x2_90", "draw", "totals", "btts")
+def allowed_market(k, mk, knockout_tie=True):
+    return k not in COMPETITIONS or mk in ("to_qualify", "1x2_90", "draw", "totals", "btts")
+
+
+def resolve_ids(client, cache_get=None, cache_set=None):
+    from ..engine.competition_resolver import resolve_all
+    return resolve_all(lambda p, q: client._get(p, q), cache_get, cache_set)

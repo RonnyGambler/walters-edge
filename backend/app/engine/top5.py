@@ -88,7 +88,7 @@ class Top5Selector:
 
     def select(self, cands: list, now: Optional[dt.datetime] = None, min_units: float = 0.5, min_edge: float = MIN_EDGE) -> TopResult:
         now = now or dt.datetime.now(dt.timezone.utc)
-        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, "edge<5.5%": 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0, "outlier_edge>=12%": 0, "sin_calibracion": 0}
+        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, "edge<5.5%": 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0, "outlier_edge>=13%": 0, "sin_calibracion": 0}
         incomplete_by_sport: dict = {}
         pool = []
         for c in cands:                                                      # PASO 1
@@ -98,8 +98,8 @@ class Top5Selector:
                 ex["fuera_de_ventana"] += 1; continue
             if c.edge_pct is None or c.odds is None:                         # PASO 2
                 ex["sin_cuota"] += 1; continue
-            if c.edge_pct >= 12.0:                                           # outlier: posible error de datos, no se apuesta
-                ex["outlier_edge>=12%"] += 1; continue
+            if c.edge_pct >= 13.0:                                           # outlier: posible error de datos, no se apuesta
+                ex["outlier_edge>=13%"] += 1; continue
             if not c.calibrated:
                 ex["sin_calibracion"] += 1; continue
             if not c.data_complete:

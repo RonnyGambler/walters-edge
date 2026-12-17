@@ -19,7 +19,7 @@ KW = dict(secret=S, issuer="wolfedge", audience="wolfedge-web")
 
 class Units(unittest.TestCase):
     def test_scale(self):
-        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 11.99: 2, 12.0: 0, 12.9: 0, 13.0: 0, 15.0: 0, 99: 0}   # >=12 % = outlier = 0u
+        cases = {None: 0, 0: 0, 5.49: 0, 5.5: .5, 6.9: .5, 7.0: 1, 8.9: 1, 9.0: 1.5, 10.9: 1.5, 11.0: 2, 12.99: 2, 13.0: 0, 15.0: 0, 99: 0}   # >=12 % = outlier = 0u
         for e, u in cases.items():
             self.assertEqual(units_for_edge(e), u, e)
 

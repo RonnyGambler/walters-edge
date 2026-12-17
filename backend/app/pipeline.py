@@ -432,6 +432,7 @@ def _log_model_pred(db: Session, m: Match, market: str, side: str, units: float,
         return                                         # el registro se congela al inicio: no se reescribe con datos posteriores
     r = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == m.id, ModelPrediction.market == market)) \
         or ModelPrediction(match_id=m.id, market=market, match_date=_utc(m.kickoff))
+    r.sport, r.league = m.sport, m.league
     r.side, r.line, r.odds = side, line, detail.get("odds")
     r.p_raw, r.p_cal, r.calibrated, r.p_implied_novig = detail.get("p_raw"), detail.get("p_cal"), bool(detail.get("calibrated")), detail.get("p_implied_novig")
     r.edge_pct, r.stake, r.outlier = edge, float(units or 0), bool(detail.get("outlier"))

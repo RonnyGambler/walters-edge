@@ -20,7 +20,7 @@ DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirnam
 
 # --- guardrails (puntos porcentuales de probabilidad) ---
 MIN_EDGE = 5.5
-OUTLIER_EDGE = 12.0                    # edge >= 12 % => "outlier / posible error de datos": NO se apuesta, se registra
+OUTLIER_EDGE = 13.0                    # edge >= 13 % => "outlier / posible error de datos": NO se apuesta, se registra
 EDGE_TABLE = [(11.0, 2.0), (9.0, 1.5), (7.0, 1.0), (5.5, 0.5)]
 MAX_UNITS = 3.0                        # techo absoluto: 3 % del bankroll
 CUP_MAX_UNITS = 1.0
@@ -155,7 +155,7 @@ def stake_decision(edge: Optional[float], *, is_cup: bool = False, max_units: Op
     if edge is None:
         flags.append("no_disponible: sin edge calculable")
     if outlier:
-        flags.append("outlier: edge ≥ 12 % (posible error de datos); no se apuesta, queda para revisión")
+        flags.append("outlier: edge ≥ 13 % (posible error de datos); no se apuesta, queda para revisión")
     if not data_complete:
         units = 0.0; flags.append("datos_incompletos: dato crítico ausente")
     if require_calibrated and not calibrated:
