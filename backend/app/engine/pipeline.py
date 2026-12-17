@@ -41,7 +41,8 @@ def process(fx, d, params):
     outdoor = bool(out and fx.get("roof") != "D")
     wx = d.weather(fx) if outdoor else None
     m = dict(id=fx["id"], date=fx["kickoff"], sport=sp, lg=fx["lg"], comp=fx.get("comp"), rd=fx.get("rd"), neutral=fx.get("neutral", False), po=fx.get("po", False),
-             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp), xg_ok=False if sp == "SOC" else True, outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
+             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp), xg_ok=False if sp == "SOC" else True, xg_critical=sp == "SOC",  # xG crítico en fútbol hasta verificar fuente real
+             outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
              temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
     odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
     return W.evaluate(m, "spread", odds, d.rating(fx["hid"]), d.rating(fx["aid"]), d.players(fx), params), od

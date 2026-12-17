@@ -7,7 +7,8 @@ from ..config import competitions as C
 from ..providers.http_clients import get_sd
 from .calibration import apply_platt, load_params, logit, no_vig_probs, sigmoid, stake_decision, edge_pct, clip  # noqa: F401
 
-SD = {"NFL": 13.5, "NBA": 12.0, "MLB": 4.4, "SOC": 1.6, "NHL": 2.3}
+# dos sd distintas: RATING_SD para escalar ratings, SD_BY_SPORT para convertir Delta a probabilidad
+RATING_SD = {"NFL": 13.5, "NBA": 12.0, "MLB": 4.4, "SOC": 1.6, "NHL": 2.3}
 ORDER = ["SOC", "NBA", "NHL", "MLB", "NFL"]
 SRC = {"SOC": ["api_football", "football_data", "football_charts"], "players_SOC": ["fotmob", "sofascore"], "NBA": ["stats_nba", "mysportsfeeds"],
        "NHL": ["api_web_nhle", "chickenstats", "api_nhle_stats"], "MLB": ["statsapi_mlb", "mysportsfeeds"], "NFL": ["mysportsfeeds", "sportsdataio"],
@@ -46,7 +47,7 @@ F = FactorConfig()
 
 
 def sc(sport):
-    return SD[sport] / 13.5
+    return RATING_SD[sport] / 13.5
 
 
 def cl(x, a):
@@ -180,7 +181,7 @@ def evaluate(m, market, odds, rl=None, rv=None, players=None, params=None, cfg=F
     delta = mf - m["line"]
     side = "home" if delta >= 0 else "away"
     ds = abs(delta)
-    pr = sigmoid(1.702 * ds / get_sd(sp))  # sd: NBA 11.5 / NFL 13.5 / MLB 4.0 / NHL 3.0 / soccer 2.8 (http_clients.SD_BY_SPORT)
+    pr = sigmoid(1.702 * ds / get_sd(sp))  # sd: NBA 11.5 / NFL 13.5 / MLB 4.0 / NHL 3.0 / soccer 1.6 (http_clients.SD_BY_SPORT)
     pc, ok = apply_platt(pr, params if params is not None else load_params())
     keys = ("home", "away")
     pi = no_vig_probs([odds[keys[0]], odds[keys[1]]])[0 if side == "home" else 1]

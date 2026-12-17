@@ -57,3 +57,24 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SocT(unittest.TestCase):
+    def test_soccer_without_xg_incomplete(self):
+        fx = dict(FX, sport="SOC", lg="epl")
+
+        class D(Fake):
+            def fixtures(self, d, s): return [fx]
+            def rest(self, f): return {"tz_shift": 0, "rest_h": 3, "rest_a": 3}
+
+        d = D()
+        d.rating = lambda t: {1: 0.8, 2: 0.2}[t]
+        orig = PL.Data
+        r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
+        self.assertFalse(r["p13"]["data_completeness"])
+        self.assertEqual(r["units"], 0.0)
+        self.assertIn("xg", r["p1"]["missing"])
+        self.assertEqual(r["p13"]["confidence"], "low")
+        from app.providers.http_clients import get_sd
+        self.assertEqual(get_sd("soccer"), 1.6)
+        self.assertIs(PL.Data, orig)

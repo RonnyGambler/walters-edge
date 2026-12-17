@@ -165,8 +165,9 @@ class OpenMeteoClient(Base):
             return None
 
 
-# sd del margen final (pts/goles/carreras) por deporte: NBA ~11.5 (spread vs resultado), NFL ~13.5 (clásico), MLB ~4.0 y NHL ~3.0 (carreras/goles), soccer 2.8 (valor fijado por el operador)
-SD_BY_SPORT = {"soccer": 2.8, "nba": 11.5, "nfl": 13.5, "mlb": 4.0, "nhl": 3.0}
+# sd del margen final (pts/goles/carreras) por deporte: NBA ~11.5 (spread vs resultado), NFL ~13.5 (clásico), MLB ~4.0 y NHL ~3.0 (carreras/goles), soccer 1.6
+# sd fútbol: dispersión real del margen en hándicap asiático ~1.5-1.8
+SD_BY_SPORT = {"soccer": 1.6, "nba": 11.5, "nfl": 13.5, "mlb": 4.0, "nhl": 3.0}
 _ALIAS = {"soc": "soccer", "football": "soccer"}
 
 
