@@ -22,6 +22,15 @@ async def main():
     if not env("APIFOOTBALL_KEY", "API_FOOTBALL_KEY"):
         print("SKIP: APIFOOTBALL_KEY ausente")
     else:
+        import json
+        import urllib.request
+        k = env("APIFOOTBALL_KEY", "API_FOOTBALL_KEY")
+        for u in ("status", "fixtures?date=%s" % day, "fixtures?date=%s&league=39&season=%d" % (day, int(day[:4]) - (1 if int(day[5:7]) < 8 else 0))):   # diagnóstico (sin imprimir la clave)
+            try:
+                j = json.load(urllib.request.urlopen(urllib.request.Request("https://v3.football.api-sports.io/" + u, headers={"x-apisports-key": k}), timeout=25))
+                print("  diag", u.split("?")[0], "errores:", j.get("errors"), "resultados:", j.get("results"), (j.get("response") or {}).get("subscription") if isinstance(j.get("response"), dict) else "")
+            except Exception as ex:
+                print("  diag", u.split("?")[0], "excepción:", str(ex)[:100])
         r = await ApiFootballClient().fixtures(day, league=39)
         d = (r or {}).get("data") or []
         if d:
