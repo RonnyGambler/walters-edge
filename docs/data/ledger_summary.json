@@ -1,0 +1,231 @@
+{
+ "generated": "2026-12-19T17:30:12Z",
+ "version": 1,
+ "breakeven": 0.5238,
+ "odds_assumed": 1.909,
+ "reglas": [
+  "Un pronóstico se bloquea al registrarse (hash + historial de git); solo se actualiza la línea de cierre para medir CLV.",
+  "Cuota supuesta -110 (1.909): las fuentes gratuitas no dan el precio del hándicap. Unidades = 1u plano por pronóstico, NO dinero real.",
+  "Tier 'oficial' = datos completos. Tier 'referencia' = pronóstico calculado con datos incompletos o línea estimada (fútbol sin xG, NHL/MLB sin línea real).",
+  "Solo registro: stake 0 hasta que la calibración demuestre ventaja con datos reales.",
+  "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
+ ],
+ "total": {
+  "registrados": 68,
+  "pendientes": 68,
+  "liquidados": 0,
+  "ganadas": 0,
+  "perdidas": 0,
+  "nulas": 0,
+  "acierto": null,
+  "ic95": [
+   null,
+   null
+  ],
+  "unidades": 0,
+  "roi_pct": null,
+  "clv_medio_pts": null,
+  "disputados": 0
+ },
+ "por_tier": {
+  "oficial": {
+   "registrados": 24,
+   "pendientes": 24,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  },
+  "referencia": {
+   "registrados": 44,
+   "pendientes": 44,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  }
+ },
+ "por_deporte": {
+  "NBA": {
+   "registrados": 5,
+   "pendientes": 5,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  },
+  "NFL": {
+   "registrados": 19,
+   "pendientes": 19,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  },
+  "NHL": {
+   "registrados": 17,
+   "pendientes": 17,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  },
+  "SOC": {
+   "registrados": 27,
+   "pendientes": 27,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0
+  }
+ },
+ "por_dia": [
+  {
+   "registrados": 17,
+   "pendientes": 17,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-19"
+  },
+  {
+   "registrados": 43,
+   "pendientes": 43,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-20"
+  },
+  {
+   "registrados": 3,
+   "pendientes": 3,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-21"
+  },
+  {
+   "registrados": 1,
+   "pendientes": 1,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-24"
+  },
+  {
+   "registrados": 4,
+   "pendientes": 4,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-25"
+  }
+ ],
+ "meses": [
+  "2026-12"
+ ]
+}
