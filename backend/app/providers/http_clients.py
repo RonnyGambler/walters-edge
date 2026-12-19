@@ -13,9 +13,15 @@ def env(*names):
     return ""
 
 
+_MEM = {}
+
+
 def _cache():
-    from .. import cache
-    return cache.get_json, cache.set_json
+    try:
+        from .. import cache
+        return cache.get_json, cache.set_json
+    except Exception:       # sin BD/Redis (p. ej. GitHub Actions): caché en memoria, el cliente sigue funcionando
+        return (lambda k: _MEM.get(k)), (lambda k, v, ttl=0: _MEM.__setitem__(k, v))
 
 
 class Base:
