@@ -5,7 +5,15 @@ import datetime as dt
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
+import importlib
+import types
+
+_B = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "app")
+for _n, _s in (("app", ""), ("app.providers", "providers")):      # carga aislada: no exige pydantic/SQLAlchemy
+    _m = types.ModuleType(_n)
+    _m.__path__ = [os.path.join(_B, _s) if _s else _B]
+    sys.modules[_n] = _m
+sys.path.insert(0, os.path.join(_B, ".."))
 from app.providers.http_clients import ApiFootballClient, OpenMeteoClient, TheOddsApiClient, env  # noqa: E402
 
 
