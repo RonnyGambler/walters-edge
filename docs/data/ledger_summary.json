@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T02:37:57Z",
+ "generated": "2026-12-20T03:37:55Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,26 +11,62 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 74,
-  "pendientes": 65,
-  "liquidados": 9,
-  "ganadas": 3,
-  "perdidas": 6,
+  "registrados": 76,
+  "pendientes": 62,
+  "liquidados": 14,
+  "ganadas": 6,
+  "perdidas": 8,
   "nulas": 0,
-  "acierto": 0.3333,
+  "acierto": 0.4286,
   "ic95": [
-   0.1206,
-   0.6458
+   0.2138,
+   0.6741
   ],
-  "unidades": -3.27,
-  "roi_pct": -36.37,
-  "clv_medio_pts": -0.056,
+  "unidades": -2.55,
+  "roi_pct": -18.19,
+  "clv_medio_pts": 0.036,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
-   "registrados": 30,
-   "pendientes": 27,
+   "registrados": 32,
+   "pendientes": 28,
+   "liquidados": 4,
+   "ganadas": 0,
+   "perdidas": 4,
+   "nulas": 0,
+   "acierto": 0.0,
+   "ic95": [
+    0.0,
+    0.4899
+   ],
+   "unidades": -4.0,
+   "roi_pct": -100.0,
+   "clv_medio_pts": 0.125,
+   "disputados": 0
+  },
+  "referencia": {
+   "registrados": 44,
+   "pendientes": 34,
+   "liquidados": 10,
+   "ganadas": 6,
+   "perdidas": 4,
+   "nulas": 0,
+   "acierto": 0.6,
+   "ic95": [
+    0.3127,
+    0.8318
+   ],
+   "unidades": 1.45,
+   "roi_pct": 14.54,
+   "clv_medio_pts": 0.0,
+   "disputados": 0
+  }
+ },
+ "por_deporte": {
+  "NBA": {
+   "registrados": 13,
+   "pendientes": 10,
    "liquidados": 3,
    "ganadas": 0,
    "perdidas": 3,
@@ -42,43 +78,7 @@
    ],
    "unidades": -3.0,
    "roi_pct": -100.0,
-   "clv_medio_pts": -0.167,
-   "disputados": 0
-  },
-  "referencia": {
-   "registrados": 44,
-   "pendientes": 38,
-   "liquidados": 6,
-   "ganadas": 3,
-   "perdidas": 3,
-   "nulas": 0,
-   "acierto": 0.5,
-   "ic95": [
-    0.1876,
-    0.8124
-   ],
-   "unidades": -0.27,
-   "roi_pct": -4.55,
-   "clv_medio_pts": 0.0,
-   "disputados": 0
-  }
- },
- "por_deporte": {
-  "NBA": {
-   "registrados": 11,
-   "pendientes": 9,
-   "liquidados": 2,
-   "ganadas": 0,
-   "perdidas": 2,
-   "nulas": 0,
-   "acierto": 0.0,
-   "ic95": [
-    0.0,
-    0.6576
-   ],
-   "unidades": -2.0,
-   "roi_pct": -100.0,
-   "clv_medio_pts": -0.25,
+   "clv_medio_pts": 0.167,
    "disputados": 0
   },
   "NFL": {
@@ -100,18 +100,18 @@
   },
   "NHL": {
    "registrados": 17,
-   "pendientes": 14,
-   "liquidados": 3,
-   "ganadas": 2,
-   "perdidas": 1,
+   "pendientes": 10,
+   "liquidados": 7,
+   "ganadas": 5,
+   "perdidas": 2,
    "nulas": 0,
-   "acierto": 0.6667,
+   "acierto": 0.7143,
    "ic95": [
-    0.2077,
-    0.9385
+    0.3589,
+    0.9178
    ],
-   "unidades": 0.82,
-   "roi_pct": 27.27,
+   "unidades": 2.54,
+   "roi_pct": 36.36,
    "clv_medio_pts": 0.0,
    "disputados": 0
   },
@@ -136,25 +136,25 @@
  "por_dia": [
   {
    "registrados": 17,
-   "pendientes": 8,
-   "liquidados": 9,
-   "ganadas": 3,
-   "perdidas": 6,
+   "pendientes": 3,
+   "liquidados": 14,
+   "ganadas": 6,
+   "perdidas": 8,
    "nulas": 0,
-   "acierto": 0.3333,
+   "acierto": 0.4286,
    "ic95": [
-    0.1206,
-    0.6458
+    0.2138,
+    0.6741
    ],
-   "unidades": -3.27,
-   "roi_pct": -36.37,
-   "clv_medio_pts": -0.056,
+   "unidades": -2.55,
+   "roi_pct": -18.19,
+   "clv_medio_pts": 0.036,
    "disputados": 0,
    "fecha": "2026-12-19"
   },
   {
-   "registrados": 49,
-   "pendientes": 49,
+   "registrados": 51,
+   "pendientes": 51,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
