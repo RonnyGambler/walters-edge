@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-20T17:48:32Z",
+ "generated": "2026-12-20T18:43:33Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -12,19 +12,19 @@
  ],
  "total": {
   "registrados": 92,
-  "pendientes": 64,
-  "liquidados": 28,
-  "ganadas": 15,
-  "perdidas": 10.0,
+  "pendientes": 62,
+  "liquidados": 30,
+  "ganadas": 16,
+  "perdidas": 10.5,
   "nulas": 2,
-  "acierto": 0.6,
+  "acierto": 0.6038,
   "ic95": [
-   0.4074,
-   0.766
+   0.4161,
+   0.7652
   ],
-  "unidades": 3.64,
-  "roi_pct": 12.98,
-  "clv_medio_pts": -0.045,
+  "unidades": 4.04,
+  "roi_pct": 13.48,
+  "clv_medio_pts": -0.042,
   "disputados": 0
  },
  "por_tier": {
@@ -47,19 +47,19 @@
   },
   "referencia": {
    "registrados": 56,
-   "pendientes": 34,
-   "liquidados": 22,
-   "ganadas": 13,
-   "perdidas": 6.0,
+   "pendientes": 32,
+   "liquidados": 24,
+   "ganadas": 14,
+   "perdidas": 6.5,
    "nulas": 2,
-   "acierto": 0.6842,
+   "acierto": 0.6829,
    "ic95": [
-    0.4601,
-    0.8464
+    0.467,
+    0.8412
    ],
-   "unidades": 5.82,
-   "roi_pct": 26.44,
-   "clv_medio_pts": -0.011,
+   "unidades": 6.23,
+   "roi_pct": 25.94,
+   "clv_medio_pts": -0.01,
    "disputados": 0
   }
  },
@@ -117,19 +117,19 @@
   },
   "SOC": {
    "registrados": 34,
-   "pendientes": 20,
-   "liquidados": 14,
-   "ganadas": 7,
-   "perdidas": 4.0,
+   "pendientes": 18,
+   "liquidados": 16,
+   "ganadas": 8,
+   "perdidas": 4.5,
    "nulas": 2,
-   "acierto": 0.6364,
+   "acierto": 0.64,
    "ic95": [
-    0.3538,
-    0.8483
+    0.372,
+    0.8421
    ],
-   "unidades": 2.36,
-   "roi_pct": 16.88,
-   "clv_medio_pts": -0.018,
+   "unidades": 2.77,
+   "roi_pct": 17.33,
+   "clv_medio_pts": -0.016,
    "disputados": 0
   }
  },
@@ -154,19 +154,19 @@
   },
   {
    "registrados": 53,
-   "pendientes": 42,
-   "liquidados": 11,
-   "ganadas": 6,
-   "perdidas": 2.0,
+   "pendientes": 40,
+   "liquidados": 13,
+   "ganadas": 7,
+   "perdidas": 2.5,
    "nulas": 2,
-   "acierto": 0.75,
+   "acierto": 0.7368,
    "ic95": [
-    0.4093,
-    0.9285
+    0.4227,
+    0.9146
    ],
-   "unidades": 3.45,
-   "roi_pct": 31.4,
-   "clv_medio_pts": -0.023,
+   "unidades": 3.86,
+   "roi_pct": 29.72,
+   "clv_medio_pts": -0.019,
    "disputados": 0,
    "fecha": "2026-12-20"
   },
