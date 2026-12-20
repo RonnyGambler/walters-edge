@@ -2,6 +2,7 @@
 Si el almacenamiento falla, todo degrada a 'sin caché' en vez de romper."""
 import datetime as dt
 import json
+import threading
 import time
 from typing import Any, Optional
 
@@ -17,9 +18,54 @@ if settings.redis_url:
         logj("warn", "redis_unavailable", error=str(e))
 BACKEND = "redis" if _r is not None else "postgres"
 
+_memory_cache = {}
+_memory_lock = threading.RLock()
+
 
 def _now():
     return dt.datetime.now(dt.timezone.utc)
+
+
+def _memory_get(key):
+    with _memory_lock:
+        entry = _memory_cache.get(key)
+        if entry is None:
+            return None
+        value, expires_at = entry
+        if expires_at is not None and expires_at <= time.monotonic():
+            del _memory_cache[key]
+            return None
+        return value
+
+
+def _memory_set(key, value, ttl=None):
+    with _memory_lock:
+        if value is None:
+            _memory_cache.pop(key, None)
+            return
+        expires_at = time.monotonic() + ttl if ttl else None
+        _memory_cache[key] = (value, expires_at)
+
+
+def _memory_items(prefix):
+    with _memory_lock:
+        now = time.monotonic()
+        expired = [key for key, (_, expires_at) in _memory_cache.items()
+                   if expires_at is not None and expires_at <= now]
+        for key in expired:
+            del _memory_cache[key]
+        return {key: value for key, (value, _) in _memory_cache.items() if key.startswith(prefix)}
+
+
+def _memory_try_lock(key, ttl):
+    with _memory_lock:
+        entry = _memory_cache.get(key)
+        if entry is not None:
+            _, expires_at = entry
+            if expires_at is None or expires_at > time.monotonic():
+                return False
+        _memory_cache[key] = ({"at": _now().isoformat()}, time.monotonic() + ttl)
+        return True
 
 
 # ---------------------------------------------------------------- Postgres (kv_cache)
@@ -30,7 +76,10 @@ def _db_get(key):
     with SessionLocal() as db:
         row = db.scalar(select(KvCache).where(KvCache.key == key))
         if row is None or (row.expires_at and row.expires_at <= _now()):
+            _memory_set(key, None)
             return None
+        ttl = (row.expires_at - _now()).total_seconds() if row.expires_at else None
+        _memory_set(key, row.value, ttl)
         return row.value
 
 
@@ -52,34 +101,52 @@ def get_json(key: str) -> Optional[Any]:
         if _r is None:
             return _db_get(key)
         v = _r.get(key)
-        return json.loads(v) if v else None
+        if not v:
+            _memory_set(key, None)
+            return None
+        value = json.loads(v)
+        _memory_set(key, value)
+        return value
     except Exception as e:  # noqa: BLE001
         logj("warn", "cache_get_failed", key=key, error=str(e))
-        return None
+        return _memory_get(key)
 
 
 def set_json(key: str, value: Any, ttl: int = 3600) -> None:
     try:
+        value = json.loads(json.dumps(value, default=str))
+    except Exception as e:  # noqa: BLE001
+        logj("warn", "cache_set_failed", key=key, error=str(e))
+        return
+    try:
         if _r is None:
-            _db_set(key, json.loads(json.dumps(value, default=str)), ttl)
+            _db_set(key, value, ttl)
         else:
             _r.set(key, json.dumps(value, default=str), ex=ttl)
     except Exception as e:  # noqa: BLE001
         logj("warn", "cache_set_failed", key=key, error=str(e))
+    finally:
+        _memory_set(key, value, ttl)
 
 
 def try_lock(name: str, ttl: int = 300) -> bool:
     """Evita que dos ejecuciones de la misma tarea se solapen (cron-job.org reintenta). Devuelve True si se obtuvo el candado."""
     try:
         if _r is not None:
-            return bool(_r.set(f"lock:{name}", "1", nx=True, ex=ttl))
+            acquired = bool(_r.set(f"lock:{name}", "1", nx=True, ex=ttl))
+            if acquired:
+                _memory_set(f"lock:{name}", "1", ttl)
+            return acquired
         cur = _db_get(f"lock:{name}")
         if cur:
             return False
-        _db_set(f"lock:{name}", {"at": _now().isoformat()}, ttl)
+        value = {"at": _now().isoformat()}
+        _db_set(f"lock:{name}", value, ttl)
+        _memory_set(f"lock:{name}", value, ttl)
         return True
-    except Exception:  # noqa: BLE001
-        return True      # si no se puede bloquear, mejor ejecutar que no ejecutar nunca
+    except Exception as e:  # noqa: BLE001
+        logj("warn", "cache_lock_failed", name=name, error=str(e))
+        return _memory_try_lock(f"lock:{name}", ttl)
 
 
 def unlock(name: str) -> None:
@@ -89,7 +156,9 @@ def unlock(name: str) -> None:
         else:
             _db_set(f"lock:{name}", None, 1)
     except Exception:  # noqa: BLE001
-        pass
+        _memory_set(f"lock:{name}", None)
+    else:
+        _memory_set(f"lock:{name}", None)
 
 
 def mark_source(name: str, ok: bool, detail: str = "") -> None:
@@ -107,11 +176,14 @@ def sources_status() -> dict:
             with SessionLocal() as db:
                 for row in db.scalars(select(KvCache).where(KvCache.key.like("source:%"))):
                     out[row.key.split(":", 1)[1]] = row.value
+                    ttl = (row.expires_at - _now()).total_seconds() if row.expires_at else None
+                    _memory_set(row.key, row.value, ttl)
         else:
             for k in _r.scan_iter("source:*"):
                 out[k.split(":", 1)[1]] = get_json(k)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001
+        logj("warn", "cache_sources_failed", error=str(e))
+        return {key.split(":", 1)[1]: value for key, value in _memory_items("source:").items()}
     return out
 
 
