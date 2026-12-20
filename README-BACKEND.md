@@ -16,7 +16,7 @@ Los **Términos de Servicio de Render (sección 1.8, control de exportaciones)**
 | Planificador | **cron-job.org** | Llama a `/api/cron/*` (en lugar de Celery) |
 | Anti-sleep + vigilancia | **UptimeRobot** | Ping a `/api/ping` y chequeo de `/health` |
 
-Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.)
+Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. Si Redis o PostgreSQL no responden, las lecturas y escrituras de caché usan un respaldo en memoria del proceso; es temporal, no se comparte entre instancias y se pierde al reiniciar. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.)
 
 ---
 ## Paso 1 — Subir el código a GitHub
