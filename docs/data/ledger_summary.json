@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-22T22:37:40Z",
+ "generated": "2026-12-22T23:32:18Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 137,
-  "pendientes": 50,
+  "registrados": 140,
+  "pendientes": 53,
   "liquidados": 87,
   "ganadas": 39,
   "perdidas": 42.5,
@@ -29,8 +29,8 @@
  },
  "por_tier": {
   "oficial": {
-   "registrados": 67,
-   "pendientes": 28,
+   "registrados": 70,
+   "pendientes": 31,
    "liquidados": 39,
    "ganadas": 15,
    "perdidas": 24,
@@ -65,8 +65,8 @@
  },
  "por_deporte": {
   "NBA": {
-   "registrados": 36,
-   "pendientes": 12,
+   "registrados": 39,
+   "pendientes": 15,
    "liquidados": 24,
    "ganadas": 9,
    "perdidas": 15,
@@ -207,8 +207,8 @@
    "fecha": "2026-12-22"
   },
   {
-   "registrados": 4,
-   "pendientes": 4,
+   "registrados": 7,
+   "pendientes": 7,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
