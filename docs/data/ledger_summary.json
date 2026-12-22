@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-22T04:48:26Z",
+ "generated": "2026-12-22T05:45:47Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,79 +11,79 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 128,
+  "registrados": 130,
   "pendientes": 44,
-  "liquidados": 84,
-  "ganadas": 38,
-  "perdidas": 40.5,
+  "liquidados": 86,
+  "ganadas": 39,
+  "perdidas": 41.5,
   "nulas": 3,
-  "acierto": 0.4841,
+  "acierto": 0.4845,
   "ic95": [
-   0.3769,
-   0.5928
+   0.3785,
+   0.5918
   ],
-  "unidades": -5.96,
-  "roi_pct": -7.09,
-  "clv_medio_pts": -0.104,
+  "unidades": -6.05,
+  "roi_pct": -7.03,
+  "clv_medio_pts": -0.096,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
-   "registrados": 58,
-   "pendientes": 21,
-   "liquidados": 37,
-   "ganadas": 14,
+   "registrados": 60,
+   "pendientes": 22,
+   "liquidados": 38,
+   "ganadas": 15,
    "perdidas": 23,
    "nulas": 0,
-   "acierto": 0.3784,
+   "acierto": 0.3947,
    "ic95": [
-    0.2406,
-    0.539
+    0.256,
+    0.5528
    ],
-   "unidades": -10.27,
-   "roi_pct": -27.77,
-   "clv_medio_pts": -0.203,
+   "unidades": -9.37,
+   "roi_pct": -24.64,
+   "clv_medio_pts": -0.184,
    "disputados": 0
   },
   "referencia": {
    "registrados": 70,
-   "pendientes": 23,
-   "liquidados": 47,
+   "pendientes": 22,
+   "liquidados": 48,
    "ganadas": 24,
-   "perdidas": 17.5,
+   "perdidas": 18.5,
    "nulas": 3,
-   "acierto": 0.5783,
+   "acierto": 0.5647,
    "ic95": [
-    0.4278,
-    0.7156
+    0.4165,
+    0.7022
    ],
-   "unidades": 4.32,
-   "roi_pct": 9.18,
-   "clv_medio_pts": -0.027,
+   "unidades": 3.32,
+   "roi_pct": 6.91,
+   "clv_medio_pts": -0.026,
    "disputados": 0
   }
  },
  "por_deporte": {
   "NBA": {
-   "registrados": 28,
+   "registrados": 29,
    "pendientes": 6,
-   "liquidados": 22,
-   "ganadas": 8,
+   "liquidados": 23,
+   "ganadas": 9,
    "perdidas": 14,
    "nulas": 0,
-   "acierto": 0.3636,
+   "acierto": 0.3913,
    "ic95": [
-    0.1973,
-    0.5705
+    0.2216,
+    0.5921
    ],
-   "unidades": -6.73,
-   "roi_pct": -30.58,
-   "clv_medio_pts": -0.386,
+   "unidades": -5.82,
+   "roi_pct": -25.3,
+   "clv_medio_pts": -0.348,
    "disputados": 0
   },
   "NFL": {
-   "registrados": 30,
-   "pendientes": 15,
+   "registrados": 31,
+   "pendientes": 16,
    "liquidados": 15,
    "ganadas": 6,
    "perdidas": 9,
@@ -100,19 +100,19 @@
   },
   "NHL": {
    "registrados": 33,
-   "pendientes": 13,
-   "liquidados": 20,
+   "pendientes": 12,
+   "liquidados": 21,
    "ganadas": 12,
-   "perdidas": 8,
+   "perdidas": 9,
    "nulas": 0,
-   "acierto": 0.6,
+   "acierto": 0.5714,
    "ic95": [
-    0.3866,
-    0.7812
+    0.3655,
+    0.7553
    ],
-   "unidades": 2.91,
-   "roi_pct": 14.54,
-   "clv_medio_pts": -0.05,
+   "unidades": 1.91,
+   "roi_pct": 9.09,
+   "clv_medio_pts": -0.048,
    "disputados": 0
   },
   "SOC": {
@@ -172,25 +172,25 @@
   },
   {
    "registrados": 18,
-   "pendientes": 3,
-   "liquidados": 15,
-   "ganadas": 7,
-   "perdidas": 8,
+   "pendientes": 1,
+   "liquidados": 17,
+   "ganadas": 8,
+   "perdidas": 9,
    "nulas": 0,
-   "acierto": 0.4667,
+   "acierto": 0.4706,
    "ic95": [
-    0.2481,
-    0.6988
+    0.2616,
+    0.6904
    ],
-   "unidades": -1.64,
-   "roi_pct": -10.91,
-   "clv_medio_pts": -0.383,
+   "unidades": -1.73,
+   "roi_pct": -10.16,
+   "clv_medio_pts": -0.309,
    "disputados": 0,
    "fecha": "2026-12-21"
   },
   {
-   "registrados": 13,
-   "pendientes": 13,
+   "registrados": 14,
+   "pendientes": 14,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -295,6 +295,24 @@
    "clv_medio_pts": null,
    "disputados": 0,
    "fecha": "2026-12-27"
+  },
+  {
+   "registrados": 1,
+   "pendientes": 1,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-28"
   }
  ],
  "meses": [
