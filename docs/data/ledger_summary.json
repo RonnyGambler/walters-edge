@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-23T16:45:08Z",
+ "generated": "2026-12-23T17:42:46Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 151,
-  "pendientes": 50,
+  "registrados": 162,
+  "pendientes": 61,
   "liquidados": 101,
   "ganadas": 46,
   "perdidas": 49.5,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 73,
-   "pendientes": 14,
+   "registrados": 84,
+   "pendientes": 25,
    "liquidados": 59,
    "ganadas": 29,
    "perdidas": 24.5,
@@ -99,8 +99,8 @@
    "disputados": 0
   },
   "NHL": {
-   "registrados": 33,
-   "pendientes": 1,
+   "registrados": 44,
+   "pendientes": 12,
    "liquidados": 32,
    "ganadas": 17,
    "perdidas": 15,
@@ -261,8 +261,8 @@
    "fecha": "2026-12-25"
   },
   {
-   "registrados": 9,
-   "pendientes": 9,
+   "registrados": 20,
+   "pendientes": 20,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
