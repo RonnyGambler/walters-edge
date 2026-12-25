@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-25T04:52:13Z",
+ "generated": "2026-12-25T05:51:15Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 169,
-  "pendientes": 51,
+  "registrados": 170,
+  "pendientes": 52,
   "liquidados": 117,
   "ganadas": 56,
   "perdidas": 55.5,
@@ -29,8 +29,8 @@
  },
  "por_tier": {
   "oficial": {
-   "registrados": 78,
-   "pendientes": 20,
+   "registrados": 79,
+   "pendientes": 21,
    "liquidados": 58,
    "ganadas": 27,
    "perdidas": 31,
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 31,
-   "pendientes": 15,
+   "registrados": 32,
+   "pendientes": 16,
    "liquidados": 16,
    "ganadas": 6,
    "perdidas": 10,
@@ -349,6 +349,24 @@
    "clv_medio_pts": null,
    "disputados": 0,
    "fecha": "2026-12-30"
+  },
+  {
+   "registrados": 1,
+   "pendientes": 1,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2026-12-31"
   }
  ],
  "meses": [
