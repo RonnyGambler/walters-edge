@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-26T05:38:19Z",
+ "generated": "2026-12-26T06:48:10Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -12,37 +12,37 @@
  ],
  "total": {
   "registrados": 178,
-  "pendientes": 53,
-  "liquidados": 124,
+  "pendientes": 52,
+  "liquidados": 125,
   "ganadas": 60,
-  "perdidas": 58.5,
+  "perdidas": 59.5,
   "nulas": 3,
-  "acierto": 0.5063,
+  "acierto": 0.5021,
   "ic95": [
-   0.4175,
-   0.5947
+   0.4138,
+   0.5903
   ],
-  "unidades": -3.96,
-  "roi_pct": -3.19,
-  "clv_medio_pts": 0.089,
+  "unidades": -4.96,
+  "roi_pct": -3.97,
+  "clv_medio_pts": 0.072,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
    "registrados": 87,
-   "pendientes": 22,
-   "liquidados": 65,
+   "pendientes": 21,
+   "liquidados": 66,
    "ganadas": 31,
-   "perdidas": 34,
+   "perdidas": 35,
    "nulas": 0,
-   "acierto": 0.4769,
+   "acierto": 0.4697,
    "ic95": [
-    0.3602,
-    0.5962
+    0.3543,
+    0.5884
    ],
-   "unidades": -5.82,
-   "roi_pct": -8.96,
-   "clv_medio_pts": 0.192,
+   "unidades": -6.82,
+   "roi_pct": -10.33,
+   "clv_medio_pts": 0.159,
    "disputados": 0
   },
   "referencia": {
@@ -66,19 +66,19 @@
  "por_deporte": {
   "NBA": {
    "registrados": 55,
-   "pendientes": 9,
-   "liquidados": 46,
+   "pendientes": 8,
+   "liquidados": 47,
    "ganadas": 24,
-   "perdidas": 22,
+   "perdidas": 23,
    "nulas": 0,
-   "acierto": 0.5217,
+   "acierto": 0.5106,
    "ic95": [
-    0.3814,
-    0.6588
+    0.3724,
+    0.6472
    ],
-   "unidades": -0.18,
-   "roi_pct": -0.4,
-   "clv_medio_pts": 0.293,
+   "unidades": -1.18,
+   "roi_pct": -2.52,
+   "clv_medio_pts": 0.245,
    "disputados": 0
   },
   "NFL": {
@@ -244,19 +244,19 @@
   },
   {
    "registrados": 8,
-   "pendientes": 1,
-   "liquidados": 7,
+   "pendientes": 0,
+   "liquidados": 8,
    "ganadas": 4,
-   "perdidas": 3,
+   "perdidas": 4,
    "nulas": 0,
-   "acierto": 0.5714,
+   "acierto": 0.5,
    "ic95": [
-    0.2505,
-    0.8418
+    0.2152,
+    0.7848
    ],
-   "unidades": 0.64,
-   "roi_pct": 9.09,
-   "clv_medio_pts": 1.286,
+   "unidades": -0.36,
+   "roi_pct": -4.55,
+   "clv_medio_pts": 0.875,
    "disputados": 0,
    "fecha": "2026-12-25"
   },
