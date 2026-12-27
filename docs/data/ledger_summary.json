@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-27T04:46:07Z",
+ "generated": "2026-12-27T05:40:31Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,26 +11,26 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 197,
-  "pendientes": 47,
-  "liquidados": 149,
-  "ganadas": 71.5,
+  "registrados": 217,
+  "pendientes": 66,
+  "liquidados": 150,
+  "ganadas": 72.0,
   "perdidas": 71.5,
   "nulas": 3,
-  "acierto": 0.5,
+  "acierto": 0.5017,
   "ic95": [
-   0.4191,
-   0.5809
+   0.421,
+   0.5824
   ],
-  "unidades": -6.51,
-  "roi_pct": -4.37,
-  "clv_medio_pts": 0.064,
+  "unidades": -6.05,
+  "roi_pct": -4.03,
+  "clv_medio_pts": 0.063,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
-   "registrados": 99,
-   "pendientes": 24,
+   "registrados": 101,
+   "pendientes": 26,
    "liquidados": 75,
    "ganadas": 35,
    "perdidas": 40,
@@ -46,19 +46,19 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 98,
-   "pendientes": 23,
-   "liquidados": 74,
-   "ganadas": 36.5,
+   "registrados": 116,
+   "pendientes": 40,
+   "liquidados": 75,
+   "ganadas": 37.0,
    "perdidas": 31.5,
    "nulas": 3,
-   "acierto": 0.5368,
+   "acierto": 0.5401,
    "ic95": [
-    0.4195,
-    0.6501
+    0.4231,
+    0.6529
    ],
-   "unidades": 1.68,
-   "roi_pct": 2.27,
+   "unidades": 2.13,
+   "roi_pct": 2.85,
    "clv_medio_pts": -0.007,
    "disputados": 0
   }
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 32,
-   "pendientes": 11,
+   "registrados": 34,
+   "pendientes": 13,
    "liquidados": 21,
    "ganadas": 8,
    "perdidas": 13,
@@ -100,24 +100,24 @@
   },
   "NHL": {
    "registrados": 51,
-   "pendientes": 10,
-   "liquidados": 40,
-   "ganadas": 22.5,
+   "pendientes": 9,
+   "liquidados": 41,
+   "ganadas": 23.0,
    "perdidas": 17,
    "nulas": 0,
-   "acierto": 0.5696,
+   "acierto": 0.575,
    "ic95": [
-    0.4159,
-    0.711
+    0.4219,
+    0.7149
    ],
-   "unidades": 3.45,
-   "roi_pct": 8.63,
-   "clv_medio_pts": -0.025,
+   "unidades": 3.91,
+   "roi_pct": 9.53,
+   "clv_medio_pts": -0.024,
    "disputados": 0
   },
   "SOC": {
-   "registrados": 47,
-   "pendientes": 13,
+   "registrados": 65,
+   "pendientes": 31,
    "liquidados": 34,
    "ganadas": 14,
    "perdidas": 14.5,
@@ -262,19 +262,19 @@
   },
   {
    "registrados": 28,
-   "pendientes": 4,
-   "liquidados": 24,
-   "ganadas": 11.5,
+   "pendientes": 3,
+   "liquidados": 25,
+   "ganadas": 12.0,
    "perdidas": 12,
    "nulas": 0,
-   "acierto": 0.4894,
+   "acierto": 0.5,
    "ic95": [
-    0.3035,
-    0.6782
+    0.3143,
+    0.6857
    ],
-   "unidades": -1.55,
-   "roi_pct": -6.44,
-   "clv_medio_pts": 0.021,
+   "unidades": -1.09,
+   "roi_pct": -4.36,
+   "clv_medio_pts": 0.02,
    "disputados": 0,
    "fecha": "2026-12-26"
   },
@@ -367,9 +367,28 @@
    "clv_medio_pts": null,
    "disputados": 0,
    "fecha": "2026-12-31"
+  },
+  {
+   "registrados": 20,
+   "pendientes": 20,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2027-01-02"
   }
  ],
  "meses": [
-  "2026-12"
+  "2026-12",
+  "2027-01"
  ]
 }

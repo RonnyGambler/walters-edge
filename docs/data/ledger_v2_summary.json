@@ -1,0 +1,154 @@
+{
+ "generated": "2026-12-27T05:40:30Z",
+ "engine": "2.0.0",
+ "reglas": [
+  "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
+  "Cuota supuesta 1.91 en hándicap (las fuentes gratuitas no dan el precio). Las unidades son del Top 5 (¼ Kelly, 0.5u a 2u), NO dinero real.",
+  "\"apostaria\" = EV dentro del rango del deporte (mínimo 2.5-3 % y máximo 8 %). \"no_apostaria\" = grupo de control.",
+  "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
+  "Solo hándicap: totales y moneyline aún no se registran."
+ ],
+ "sellados": 43,
+ "nuevos_en_esta_ejecucion": 43,
+ "pendientes_apostaria": 9,
+ "apostaria": {
+  "liquidados": 0,
+  "ganadas": 0,
+  "perdidas": 0,
+  "acierto": null,
+  "ic95": [
+   null,
+   null
+  ],
+  "unidades_apostadas": 0,
+  "pnl_unidades": 0,
+  "roi_pct": null,
+  "clv_medio_pts": null,
+  "clv_n": 0,
+  "clv_fresco_pts": null,
+  "clv_fresco_n": 0
+ },
+ "no_apostaria": {
+  "liquidados": 0,
+  "ganadas": 0,
+  "perdidas": 0,
+  "acierto": null,
+  "ic95": [
+   null,
+   null
+  ],
+  "unidades_apostadas": 0,
+  "pnl_unidades": 0,
+  "roi_pct": null,
+  "clv_medio_pts": null,
+  "clv_n": 0,
+  "clv_fresco_pts": null,
+  "clv_fresco_n": 0
+ },
+ "por_deporte": {
+  "NBA": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  },
+  "NFL": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  },
+  "NHL": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  },
+  "SOC": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  }
+ },
+ "por_tier": {
+  "oficial": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  },
+  "referencia": {
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades_apostadas": 0,
+   "pnl_unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "clv_n": 0,
+   "clv_fresco_pts": null,
+   "clv_fresco_n": 0
+  }
+ }
+}
