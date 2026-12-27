@@ -1,0 +1,22 @@
+{"month":"2027-01","stamps":{
+"la_liga|2027-01-02|Espanyol|Barcelona|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0697,"odds":1.228,"p":0.7573,"mm":-1.827,"ms":-1.879,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"la_liga|2027-01-02|Levante|Valencia|10:15":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0452,"odds":2.79,"p":0.3746,"mm":0,"ms":-0.032,"units":0.5,"bet":true,"min_ev":0.03,"ev_cap":0.08},
+"la_liga|2027-01-02|Rayo Vallecano|Atlético Madrid|08:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0093,"odds":1.737,"p":0.5705,"mm":-0.787,"ms":-0.856,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"la_liga|2027-01-02|Real Sociedad|Osasuna|12:30":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.195,"odds":4.761,"p":0.251,"mm":0.785,"ms":0.718,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"laliga2|2027-01-02|Eibar|Real Sociedad II|08:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0131,"odds":1.703,"p":0.595,"mm":0.796,"ms":0.942,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"laliga2|2027-01-02|Girona|CD Sabadell|10:15":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0246,"odds":1.937,"p":0.5289,"mm":0.565,"ms":0.669,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"laliga2|2027-01-02|Granada|Almería|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0096,"odds":2.579,"p":0.384,"mm":0,"ms":0.06,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"laliga2|2027-01-02|Real Valladolid|Burgos|12:30":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0596,"odds":3.859,"p":0.2746,"mm":0.536,"ms":0.513,"units":0.5,"bet":true,"min_ev":0.03,"ev_cap":0.08},
+"ligue_1|2027-01-02|AS Monaco|Nice|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0072,"odds":3.709,"p":0.2677,"mm":0.542,"ms":0.484,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"ligue_1|2027-01-02|Brest|Marseille|11:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.03,"odds":2.538,"p":0.3821,"mm":0,"ms":-0.001,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"ligue_1|2027-01-02|Lorient|AJ Auxerre|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0621,"odds":1.756,"p":0.6049,"mm":0.812,"ms":0.951,"units":2,"bet":true,"min_ev":0.03,"ev_cap":0.08},
+"ligue_1|2027-01-02|Toulouse|Angers|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0178,"odds":1.526,"p":0.6435,"mm":1.063,"ms":1.167,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"ligue_1|2027-01-02|Troyes|Stade Rennais|15:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0671,"odds":3.544,"p":0.3011,"mm":-0.525,"ms":-0.516,"units":0.5,"bet":true,"min_ev":0.03,"ev_cap":0.08},
+"nfl|2027-01-02|Chargers|Chiefs|20:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0063,"odds":1.91,"p":0.5202,"mm":-7.871,"ms":-8.578,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
+"nfl|2027-01-02|Jaguars|Commanders|16:30":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.124,"odds":1.91,"p":0.5885,"mm":7.871,"ms":10.982,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
+"serie_a|2027-01-02|AS Roma|Frosinone|12:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.1104,"odds":1.47,"p":0.6052,"mm":1.04,"ms":1.088,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-02|Cagliari|Genoa|06:30":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.0113,"odds":2.766,"p":0.3656,"mm":0,"ms":0.122,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-02|Fiorentina|Lazio|09:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.086,"odds":2.054,"p":0.5289,"mm":-0.269,"ms":-0.668,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-02|Monza|AC Milan|14:45":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0192,"odds":1.769,"p":0.5545,"mm":-0.786,"ms":-0.785,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-02|Torino|Venezia|09:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.1282,"odds":2.306,"p":0.4893,"mm":0.284,"ms":0.511,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08}
+}}
