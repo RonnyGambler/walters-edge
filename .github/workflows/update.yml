@@ -22,6 +22,9 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}   # opcional
           TZ_OFFSET: '-5'                              # tu huso horario (La Habana en invierno)
         run: python scripts/fetch.py
+      - name: Registro v2
+        continue-on-error: true
+        run: node scripts/ledger_v2.js
       - name: Registro transparente (pronósticos + liquidación)
         continue-on-error: true      # si falla, los datos ya descargados se guardan igual
         env:
