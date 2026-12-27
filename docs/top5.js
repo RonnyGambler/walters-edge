@@ -404,7 +404,7 @@ T5.methodFull = function () {
 <b>EV y tamaño</b>: EV = probabilidad × cuota − 1. Las cuotas de hándicap y totales se estiman en ${R.FLAT_ODDS}; en moneyline se usa la del feed más un margen típico de ${R.ML_MARGIN * 100} %. Se apuesta con EV ≥ ${C.NFL.minEV * 100} % (NFL, NBA) o ${C.MLB.minEV * 100} % (MLB, NHL, fútbol); si pasa de ${R.EV_CAP * 100} % se descarta por sospechoso. Tamaño = ¼ de Kelly en pasos de 0.5u, de 0.5u a ${R.CAP_U}u (1u = ${R.UNIT * 100} % del bankroll). Sin rating propio no entra al Top 5.<br>
 <b>Top 5 del Día</b>: partidos de las próximas ${T5.HOURS} h con datos completos y confianza ≥ ${T5.MIN_CONF}: datos completos ${T5.W.completeness} %, liquidez ${T5.W.liquidity} %, coherencia con forma/H2H ${T5.W.consistency} %, frescura ${T5.W.freshness} % y sensatez del edge ${T5.W.sanity} %. Diversificación: máx. 2 por deporte, 1 por liga, 2 por mercado. Orden por EV × confianza. Si hoy hay menos de ${T5.SIZE} picks válidos, se muestran menos.<br>
 <b>Combinada del Día</b>: ${K.MIN_LEGS} a ${K.MAX_LEGS} patas sin correlación, cada una con EV ≥ ${K.LEG_EV} %; la combinada necesita EV ≥ ${K.MIN_EV * 100} % y se juega a 1u como máximo.<br>
-<b>Límites conocidos</b>: sin portero (NHL), lanzador (MLB), alineaciones ni xG (fútbol) en el feed gratuito; las cuotas de cierre no se guardan todavía, así que el CLV aún no se mide.`;
+<b>Límites conocidos</b>: sin portero (NHL), lanzador (MLB), alineaciones ni xG (fútbol) en el feed gratuito; la línea de cierre se guarda cada 30 minutos (es aproximada), así que el CLV es orientativo; el registro v2 solo cubre hándicap.`;
 };
 
 T5.aboutHTML = function () {
