@@ -41,5 +41,12 @@
 "nhl|2026-12-27|Canadiens|Stars|19:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":-0.0002,"odds":1.957,"p":0.5109,"mm":0,"ms":0.065,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "nhl|2026-12-27|Devils|Bruins|19:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":-0.0496,"odds":1.484,"p":0.6406,"mm":0.766,"ms":0.971,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "nhl|2026-12-27|Ducks|Avalanche|20:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":0.1018,"odds":2.447,"p":0.4502,"mm":-0.512,"ms":-0.346,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
-"nhl|2026-12-27|Islanders|Senators|19:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":0.1123,"odds":2.636,"p":0.4219,"mm":-0.517,"ms":-0.476,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08}
+"nhl|2026-12-27|Islanders|Senators|19:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":0.1123,"odds":2.636,"p":0.4219,"mm":-0.517,"ms":-0.476,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Canucks|Kings|21:30":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.0447,"odds":1.43,"p":0.6679,"mm":-1.027,"ms":-1.123,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Capitals|Oilers|19:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.0066,"odds":2.295,"p":0.4329,"mm":0.514,"ms":0.445,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Hurricanes|Lightning|19:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":0.012,"odds":1.538,"p":0.6578,"mm":0.769,"ms":1.028,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Jets|Sharks|20:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.0362,"odds":1.7,"p":0.567,"mm":0.26,"ms":0.44,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Panthers|Predators|19:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.0482,"odds":2.447,"p":0.3889,"mm":0.769,"ms":0.719,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Sabres|Red Wings|19:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.0144,"odds":1.673,"p":0.5891,"mm":0.516,"ms":0.564,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nhl|2026-12-28|Wild|Golden Knights|14:00":{"ver":"2.0.0","at":"2026-12-27T18:44:53Z","ok":true,"ev":-0.06,"odds":1.7,"p":0.5531,"mm":0.26,"ms":0.34,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08}
 }}
