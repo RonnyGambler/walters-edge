@@ -62,7 +62,7 @@ function draw(){
 const card2=(t,s)=>`<div class="c"><small>${t}</small><b class="${s.pnl_unidades>0?'ok':s.pnl_unidades<0?'bad':''}">${s.acierto==null?'—':pc(s.acierto)}</b><small>${s.ganadas}✅ / ${s.perdidas}❌ · ${s.liquidados} liquidados<br>IC95%: ${s.ic95[0]==null?'—':pc(s.ic95[0])+' – '+pc(s.ic95[1])}<br>Unidades: ${s.pnl_unidades>0?'+':''}${s.pnl_unidades??0} de ${s.unidades_apostadas??0} apostadas · ROI ${s.roi_pct==null?'—':s.roi_pct+'%'}<br>CLV medio: ${s.clv_medio_pts==null?'—':s.clv_medio_pts+' pts'} (${s.clv_n}) · fresco: ${s.clv_fresco_pts==null?'—':s.clv_fresco_pts+' pts'} (${s.clv_fresco_n})</small></div>`;
 (async()=>{
   let V;try{V=await j('data/ledger_v2_summary.json')}catch(e){return}
-  $('v2rules').innerHTML='<b>Cómo leer esto</b><br>'+V.reglas.map(esc).join('<br>')+`<br><b>${V.sellados} pronósticos sellados · ${V.pendientes_apostaria} "apostaría" pendientes.</b> Actualizado: ${esc(V.generated)}`;
-  $('v2cards').innerHTML=card2('v2 "apostaría" (lo que muestra el Top 5)',V.apostaria)+card2('v2 "no apostaría" (control)',V.no_apostaria);
+  $('v2rules').innerHTML='<b>Cómo leer esto</b><br>'+V.reglas.map(x=>esc(x.replace('0.5u a 2u','máximo 1u').replace('son del Top 5','siguen la regla del Top 5'))).join('<br>')+`<br><b>${V.sellados} pronósticos sellados · ${V.pendientes_apostaria} "apostaría" pendientes.</b> Actualizado: ${esc(V.generated)}`;
+  $('v2cards').innerHTML=card2('v2 "apostaría" (todos los partidos con valor, no solo el Top 5)',V.apostaria)+card2('v2 "no apostaría" (control)',V.no_apostaria);
 })();
 </script></body></html>

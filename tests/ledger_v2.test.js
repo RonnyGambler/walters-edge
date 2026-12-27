@@ -12,7 +12,7 @@ function fixture(){
     kickoff_utc:'2026-12-25T01:00:00Z',close:{line_home:-3.5,at:'2026-12-23T11:30:00Z'},result:{status:'pendiente'}},o||{});
   const mmN=T5.fairMargin('NFL',-3.5), mmB=T5.fairMargin('NBA',-4.5);
   const es=[
-    mk('nfl|2026-12-24|H|A|20:00',{margin:mmN+4}),
+    mk('nfl|2026-12-24|H|A|20:00',{margin:mmN+8}),
     mk('late',{margin:mmN+4,kickoff_utc:'2026-12-23T10:00:00Z',date:'2026-12-23',result:{status:'ganada'}}),
     mk('none',{side:'none',margin:null}),
     mk('mlb',{sport:'MLB',league:'mlb',line_home:-1.5,margin:2.5}),mk('soc',{sport:'SOC',league:'epl',home:'A',away:'B',line_home:-0.5,margin:1.2}),

@@ -1,30 +1,31 @@
-/* WolfEdge (by Ronny Aragón Ysalgue) — Top 5 del Día, Combinada, detalle de partido y confianza.  Motor v2.0
+/* WolfEdge (by Ronny Aragón Ysalgue) — Top 5 del Día, detalle de partido y calidad de datos.  Motor v2.1
    Se carga ANTES del script principal (solo declara funciones); usa S, SP, SLATE, analyze(), TEAMS... en tiempo de ejecución.
    Fórmula (por deporte, ver T5.CFG): M* = M_mercado + λ·(M_modelo − M_mercado) → p = distribución del deporte → EV = p·cuota − 1
-   → tamaño = ¼ Kelly (0.5u–2u). Si faltan datos clave no se genera pick: no se inventan valores.
+   → tamaño = ¼ Kelly (0.5u–1u). Si faltan datos clave no se genera pick: no se inventan valores.
    COMPLIANCE: esta página NO coloca apuestas; solo analiza y recomienda. Respeta los Términos de cada fuente de datos. */
 'use strict';
 const T5 = {
-  VERSION: '2.0.0',
-  IDX: {}, ALL: {}, TOT: {}, loaded: false,
+  VERSION: '2.1.0',
+  IDX: {}, ALL: {}, TOT: {}, LED: {}, loaded: false,
   F: { sport: '', market: '', units: 0, conf: '', value: true },
   ov: { h: '', a: '' }, h2hHome: false, modal: null, last: null,
+  CAP_Q: 85,
   W: { completeness: 35, liquidity: 25, consistency: 15, freshness: 15, sanity: 10 },
   MIN_CONF: 50, HOURS: 36, SIZE: 5
 };
 /* Parámetros de riesgo. Son puntos de partida: calibrar con el registro (CLV y Brier) antes de subirlos. */
-T5.RISK = { KELLY: 0.25, CAP_U: 2, UNIT: 0.01, EV_CAP: 0.08, FLAT_ODDS: 1.91, ML_MARGIN: 0.045, SIGMA_MODEL: 0.22, TOT_SD_INFLATE: 1.15, MIN_TOT_N: 8 };
+T5.RISK = { KELLY: 0.25, CAP_U: 1, UNIT: 0.01, EV_CAP: 0.08, FLAT_ODDS: 1.91, ML_MARGIN: 0.045, SIGMA_MODEL: 0.22, TOT_SD_INFLATE: 1.15, MIN_TOT_N: 8 };
 /* Configuración por deporte:
    dist  = distribución del margen (normal sobre enteros, o Skellam = diferencia de dos Poisson para deportes de goles/carreras)
    sd    = desviación típica del margen · lambda = cuánto se confía en el modelo frente al mercado (0 = solo mercado, 1 = solo modelo)
    keys  = multiplicadores de masa en márgenes clave (NFL: 3 y 7) · minEV = EV mínimo para apostar · tot = distribución de los totales
    tie   = qué pasa si el marcador queda empatado en moneyline ('loss' en fútbol a 90 min; 'coin' = prórroga/shootout 50-50) */
 T5.CFG = {
-  NFL: { dist: 'normal', sd: 13.5, lambda: 0.35, minEV: 0.025, keys: { 3: 1.35, 7: 1.10 }, tot: 'normal', tie: 'coin' },
-  NBA: { dist: 'normal', sd: 12, lambda: 0.30, minEV: 0.025, keys: null, tot: 'normal', tie: 'coin' },
-  MLB: { dist: 'skellam', sd: 4.4, lambda: 0.30, minEV: 0.03, keys: null, tot: 'normal', tie: 'coin' },
-  NHL: { dist: 'skellam', sd: 2.3, lambda: 0.25, minEV: 0.03, keys: null, tot: 'poisson', tie: 'coin' },
-  SOC: { dist: 'skellam', sd: 1.6, lambda: 0.28, minEV: 0.03, keys: null, tot: 'poisson', tie: 'loss' }
+  NFL: { dist: 'normal', sd: 13.5, lambda: 0.20, minEV: 0.025, keys: { 3: 1.35, 7: 1.10 }, tot: 'normal', tie: 'coin' },
+  NBA: { dist: 'normal', sd: 12, lambda: 0.20, minEV: 0.025, keys: null, tot: 'normal', tie: 'coin' },
+  MLB: { dist: 'skellam', sd: 4.4, lambda: 0.20, minEV: 0.03, keys: null, tot: 'normal', tie: 'coin' },
+  NHL: { dist: 'skellam', sd: 2.3, lambda: 0.15, minEV: 0.03, keys: null, tot: 'poisson', tie: 'coin' },
+  SOC: { dist: 'skellam', sd: 1.6, lambda: 0.15, minEV: 0.03, keys: null, tot: 'poisson', tie: 'loss' }
 };
 const t5esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const t5r1 = x => Math.round(x * 10) / 10;
@@ -218,7 +219,7 @@ T5.confidence = function (c) {
   const parts = { completeness: comp, liquidity: liq, consistency: cons, freshness: fresh, sanity };
   let score = 0; for (const k in parts) score += T5.W[k] * parts[k];
   if (c.rot) score -= 10;                           // riesgo de rotación: penaliza la confianza
-  score = Math.round(score * 10) / 10;
+  score = Math.round(Math.min(score, T5.CAP_Q) * 10) / 10;   // calidad de datos: nunca 'casi segura'
   return { score, parts, label: score >= 70 ? 'alta' : score >= T5.MIN_CONF ? 'media' : 'baja' };
 };
 
@@ -260,55 +261,49 @@ T5.cands = function (g) {
     return { missing: miss, required: 2 + (needW ? 1 : 0) + (sp !== 'SOC' ? 1 : 0), soft: sp === 'SOC' || sp === 'NHL' || sp === 'MLB', warns, liqUnv: g.lg === 'laliga2' && !g.nb };
   };
   const l10h = T5.last10(sp, g.home), l10a = T5.last10(sp, g.away), hh = T5.h2h(sp, g.home, g.away);
-  /* --- hándicap / moneyline */
-  const a = analyze(g);
-  if (!a.err) {
-    const c = Object.assign({}, base, common());
-    if (a.noR) c.missing.push('ratings');
-    const isML = !!g.est, sideTeam = a.team, m = T5.evalSpreadGame(g, a);
-    if (!m.ok) c.missing.push(m.miss);
-    else if (m.lgAvg) c.warns.push('total esperado = promedio de la liga (menos de ' + T5.RISK.MIN_TOT_N + ' partidos de algún equipo)');
+  /* --- solo hándicap, con el margen del servidor (totales y moneyline fuera: aún no se registran ni validan) */
+  const a0 = analyze(g);
+  if (!a0.err && !g.est) {
+    const c = Object.assign({}, base, common(), { market: 'spread', mlabel: 'Hándicap' }), a = T5.unify(g, a0);
+    const m = a ? T5.evalSpreadGame(g, a) : { ok: false, miss: 'margen del servidor' };
+    if (!m.ok) { c.missing.push(m.miss); out.push(Object.assign(c, { tip: '', delta: 0, edge_pct: null, ev: null, units_calc: 0, sources: [], key: 'x' })); return out; }
+    if (a.led.tier !== 'oficial') { c.soft = true; c.warns.push('el servidor tiene datos incompletos de este partido'); }
+    if (m.lgAvg) c.warns.push('total esperado = promedio de la liga');
     const marks = [], rows = a.side === 'home' ? l10h : l10a;
     if (rows.length >= 5) marks.push(rows.filter(r => T5.res(r) === 'W').length / rows.length >= 0.5 ? 1 : 0);
     if (hh.length >= 2) marks.push(hh.filter(x => x.w === (a.side === 'home' ? 'h' : 'a')).length >= hh.filter(x => x.w === (a.side === 'home' ? 'a' : 'h')).length ? 1 : 0);
     Object.assign(c, {
-      market: isML ? 'ml' : 'spread', mlabel: isML ? 'Moneyline' : 'Hándicap',
-      tip: isML ? 'Gana ' + sideTeam + ' (moneyline)' : sideTeam + ' ' + fmt(a.spread),
-      side: a.side, a, delta: m.ok ? m.delta : 0, edge_pct: m.ok ? m.ev * 100 : null,
-      ev: m.ok ? m.ev : null, odds: m.ok ? m.odds : null, odds_est: true,
-      units_calc: m.ok ? T5.stake(m.ev, m.vr, T5.RISK.CAP_U) : 0,
-      model_prob: m.ok ? m.pEq : null, implied_prob: m.ok ? 1 / m.odds : null,
+      tip: a.team + ' ' + fmt(a.spread), side: a.side, a, delta: m.delta, edge_pct: m.ev * 100, ev: m.ev, odds: m.odds, odds_est: true,
+      units_calc: T5.stake(m.ev, m.vr, T5.RISK.CAP_U), model_prob: m.pEq, implied_prob: 1 / m.odds,
       consistency: marks.length ? marks.reduce((x, y) => x + y, 0) / marks.length : null,
-      reasoning: T5.reason(g, a) + (a.lgNotes && a.lgNotes.length ? ' Ajustes de liga: ' + a.lgNotes.join('; ') + '.' : ''), line: g.line, key: [sp, g.date, g.home, g.away, isML ? 'ml' : 'spread'].join('|'),
-      sources: ['ESPN (calendario y cuotas)', 'Ratings propios (resultados de la temporada)']
-        .concat(a.parts.inj ? ['ESPN (lesiones)'] : []).concat(has(g.temp) ? ['Open-Meteo (clima)'] : []).concat(g.nb ? ['The Odds API (' + g.nb + ' casas)'] : [])
+      reasoning: 'El servidor espera que ' + (a.margin >= 0 ? g.home : g.away) + ' gane por ' + t5r1(Math.abs(a.margin)) + '; la línea de ' + g.home + ' es ' + fmt(n(g.line)) + '.',
+      line: g.line, key: [sp, g.date, g.home, g.away, 'spread'].join('|'),
+      sources: ['ESPN (calendario y cuotas)', 'Motor del servidor (ratings y ajustes)'].concat(g.nb ? ['The Odds API (' + g.nb + ' casas)'] : [])
     });
-    c.missing = c.missing.slice();
     out.push(c);
   }
-  /* --- totales (si el feed trae la línea y hay histórico suficiente de ambos equipos) */
-  if (has(g.ou)) {
-    const pt = T5.predTotal(sp, g.home, g.away);
-    const c = Object.assign({}, base, common());
-    c.required += 1;
-    if (!pt) c.missing.push('histórico de goles/puntos');
-    if (pt) {
-      const m = T5.evalTotalGame(g, pt);
-      const all = l10h.concat(l10a), over = all.length ? all.filter(r => (r.gf + r.ga) > n(g.ou)).length / all.length : null;
-      const unit = SP[sp].u;
-      Object.assign(c, {
-        market: 'totals', mlabel: 'Totales', tip: (m.side === 'over' ? 'Más de ' : 'Menos de ') + g.ou + ' ' + unit, side: m.side,
-        delta: m.delta, edge_pct: m.ev * 100, ev: m.ev, odds: m.odds, odds_est: true, units_calc: T5.stake(m.ev, m.vr, T5.RISK.CAP_U),
-        model_prob: m.pEq, implied_prob: 1 / m.odds,
-        consistency: over == null || all.length < 10 ? null : ((over >= 0.5) === (m.side === 'over') ? 1 : 0),
-        reasoning: 'Total esperado ' + t5r1(pt.pred) + ' ' + unit + ' (media ' + t5r1(T5.TOT[sp].mu) + ', ajustado hacia el mercado: ' + t5r1(m.mu) + '; el mercado implica ' + t5r1(m.muM) + ') frente a la línea ' + g.ou + '.',
-        key: [sp, g.date, g.home, g.away, 'totals'].join('|'), line: g.ou, pt,
-        sources: ['ESPN (calendario y línea de totales)', 'Modelo de totales propio (resultados de la temporada)'].concat(has(g.temp) ? ['Open-Meteo (clima)'] : [])
-      });
-      out.push(c);
-    } else { c.market = 'totals'; c.delta = 0; out.push(Object.assign(c, { mlabel: 'Totales', tip: '', edge_pct: null, ev: null, units_calc: 0, sources: [], key: 'x' })); }
-  }
   return out;
+};
+
+/* UN SOLO MOTOR: el margen es el que calcula el servidor y queda en el registro; analyze() solo aporta la línea y el mejor precio */
+T5.ledKey = (lg, d, h, a) => [lg, d, h, a].join('|');
+T5.unify = function (g, a) {
+  const e = T5.LED[T5.ledKey(g.lg, g.date, g.home, g.away)];
+  if (!e || e.margin == null || !has(g.line)) return null;
+  const mkt = n(g.line), side = e.margin + mkt >= 0 ? 'home' : 'away';
+  const bl = side === 'home' ? (has(g.bestH) ? n(g.bestH) : mkt) : (has(g.bestA) ? n(g.bestA) : mkt);
+  return Object.assign({}, a, { margin: e.margin, side, bl, team: side === 'home' ? g.home : g.away, spread: side === 'home' ? bl : -bl, led: e, noR: false });
+};
+T5.loadLedger = async function () {
+  const now = new Date(), map = {};
+  for (const k of [0, 1]) {
+    const d = new Date(now.getFullYear(), now.getMonth() + k, 1), mo = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    try {
+      const r = await fetch('data/ledger/' + mo + '.json?' + Date.now(), { cache: 'no-store' });
+      if (r.ok) (await r.json()).entries.forEach(e => { map[T5.ledKey(e.league, e.date, e.home, e.away)] = e; });
+    } catch (e) { }
+  }
+  T5.LED = map;
 };
 
 /* ------------------------------------------------------------------ selector */
@@ -336,8 +331,7 @@ T5.select = function (cands, now, hours, opt) {
   pool.sort((x, y) => sc(y) - sc(x) || y.c.ev - x.c.ev);
   const chosen = [], warn = [];
   const can = c => !chosen.some(p => p.c.key.split('|').slice(0, 4).join() === c.key.split('|').slice(0, 4).join()) &&
-    chosen.filter(p => p.c.sport === c.sport).length < 2 && chosen.filter(p => p.c.lg === c.lg).length < 1 &&
-    chosen.filter(p => p.c.market === c.market).length < 2;
+    chosen.filter(p => p.c.sport === c.sport).length < 2 && chosen.filter(p => p.c.lg === c.lg).length < 1;
   pool.forEach(x => { if (chosen.length < T5.SIZE && can(x.c)) chosen.push(Object.assign({ flag: null }, x)); });
   chosen.forEach((p, i) => { p.rank = i + 1; });
   if (chosen.length < T5.SIZE) {
@@ -349,100 +343,26 @@ T5.select = function (cands, now, hours, opt) {
   return { picks: chosen, warn, n: cands.length, ex, pool };
 };
 
-/* ------------------------------------------------------------------ COMBINADA DEL DÍA (parlay 2–3 patas) */
-T5.COMBO = { MIN_LEGS: 2, MAX_LEGS: 3, MIN_EV: 0.06, LEG_EV: 3, MIN_CONF: 50, POOL: 10, SAME_LG: 0.9, DECAY: [1, 0.93, 0.85],
-  WARN: 'Las combinadas multiplican la varianza y el margen de la casa. Una racha negativa es normal incluso con EV positivo.' };
-/* pata a partir de un candidato del pool: probabilidad del modelo (ya acercada al mercado) y cuota estimada (1.91 o la del feed con margen) */
-T5.leg = function (x) {
-  const c = x.c;
-  return { key: c.key, sport: c.sport, lg: c.lg, home: c.home, away: c.away, date: c.g ? c.g.date : '', market: c.market, mlabel: c.mlabel, tip: c.tip,
-    prob: c.model_prob, odds: c.odds, est: true, edge_pct: c.edge_pct, delta: c.delta, conf: x.cf.score, label: x.cf.label, warns: c.warns || [] };
-};
-/* función pura: legs = [{key,sport,lg,home,away,date,prob,odds,edge_pct,conf,...}] → mejor combinada o motivo */
-T5.combo = function (legs, opt) {
-  const K = Object.assign({}, T5.COMBO, opt || {});
-  const ok = (legs || []).filter(l => l && l.prob > 0 && l.odds > 1 && l.edge_pct >= K.LEG_EV && l.conf >= K.MIN_CONF);
-  if (ok.length < K.MIN_LEGS) return { combo: null, n: ok.length, reason: 'Hoy no hay combinada validada. Solo ' + ok.length + ' pick' + (ok.length === 1 ? ' pasó' : 's pasaron') + ' los filtros; se necesitan al menos ' + K.MIN_LEGS + '.' };
-  const pool = ok.slice().sort((a, b) => b.edge_pct * b.conf - a.edge_pct * a.conf).slice(0, K.POOL);
-  const matchKey = l => [l.sport, l.date, l.home, l.away].join('|');
-  const teams = l => [l.sport + '|' + l.home, l.sport + '|' + l.away];
-  const pairOk = (a, b) => matchKey(a) !== matchKey(b) && !teams(a).some(t => teams(b).includes(t));
-  let best = null, tested = 0;
-  const rec = (start, cur) => {
-    if (cur.length >= K.MIN_LEGS) {
-      tested++;
-      let p = 1, o = 1, pen = 1;
-      cur.forEach(l => { p *= l.prob; o *= l.odds; });
-      for (let i = 0; i < cur.length; i++) for (let j = i + 1; j < cur.length; j++) if (cur[i].sport === cur[j].sport && cur[i].lg === cur[j].lg) pen *= K.SAME_LG;
-      const ev = p * o - 1, score = ev * K.DECAY[cur.length - 2] * pen;
-      if (!best || score > best.score) best = { legs: cur.slice(), prob: p, odds: o, edge: ev, ev, vr: p * (o - 1) * (o - 1) + (1 - p) - ev * ev, score, pen };
-    }
-    if (cur.length >= K.MAX_LEGS) return;
-    for (let i = start; i < pool.length; i++) {
-      if (cur.every(l => pairOk(l, pool[i]))) { cur.push(pool[i]); rec(i + 1, cur); cur.pop(); }
-    }
-  };
-  rec(0, []);
-  if (!best) return { combo: null, n: ok.length, reason: 'Hoy no hay combinada validada. Hay ' + ok.length + ' picks, pero todos comparten partido o equipo (correlacionados).' };
-  if (best.ev < K.MIN_EV) return { combo: null, n: ok.length, best, reason: 'Hoy no hay combinada validada. La mejor combinación (' + best.legs.length + ' patas) tiene EV ' + (best.ev * 100).toFixed(1) + ' % (< ' + K.MIN_EV * 100 + ' %).' };
-  best.units = T5.stake(best.ev, best.vr, 1);          // ¼ Kelly con techo de 1u
-  if (!best.units) return { combo: null, n: ok.length, best, reason: 'Hoy no hay combinada validada. El tamaño por Kelly sale por debajo de 0.5u.' };
-  return { combo: best, n: ok.length, tested };
-};
-T5.comboFrom = pool => T5.combo((pool || []).map(T5.leg));
-
 /* ------------------------------------------------------------------ textos de metodología (generados desde la configuración: no pueden quedar obsoletos) */
 T5.methodShort = function () {
-  const C = T5.CFG, R = T5.RISK, W = T5.W, pc = x => Math.round(x * 100);
-  return `Cada estimación del modelo se acerca a la línea del mercado (confianza en el modelo: NFL ${pc(C.NFL.lambda)} %, NBA ${pc(C.NBA.lambda)} %, MLB ${pc(C.MLB.lambda)} %, NHL ${pc(C.NHL.lambda)} %, fútbol ${pc(C.SOC.lambda)} %). Con la distribución de cada deporte se calcula la probabilidad y el EV frente a la cuota (1.91 estimada en hándicap y totales). Se exige EV ≥ ${C.NFL.minEV * 100} % (NFL, NBA) o ${C.MLB.minEV * 100} % (MLB, NHL, fútbol); un EV mayor de ${R.EV_CAP * 100} % se descarta por sospechoso. Tamaño: ¼ de Kelly, de 0.5u a ${R.CAP_U}u (1u = ${R.UNIT * 100} % del bankroll). Confianza 0–100: datos completos ${W.completeness}, liquidez ${W.liquidity}, coherencia con forma/H2H ${W.consistency}, frescura ${W.freshness}, sensatez del edge ${W.sanity}. Diversificación: máx. 2 por deporte, 1 por liga, 2 por mercado. Orden: EV × confianza. No se rellena hasta 5.`;
+  const C = T5.CFG, pc = x => Math.round(x * 100);
+  return `Modo prueba (modelo sin calibrar). El margen lo calcula el servidor, el mismo que queda en el registro, y se acerca a la línea del mercado (se confía en el modelo un ${pc(C.NFL.lambda)} % en NFL, NBA y MLB y un ${pc(C.SOC.lambda)} % en NHL y fútbol). Solo hándicap, a cuota 1.91 estimada. Se exige EV ≥ ${C.NFL.minEV * 100} % (NFL, NBA) o ${C.MLB.minEV * 100} % (MLB, NHL, fútbol) y ≤ ${T5.RISK.EV_CAP * 100} %. Máximo ${T5.RISK.CAP_U}u. La «calidad de datos» (máx. ${T5.CAP_Q}) mide la información disponible, no la probabilidad de acertar. Es normal que haya días sin picks.`;
 };
 T5.methodFull = function () {
-  const C = T5.CFG, R = T5.RISK, K = T5.COMBO, pc = x => Math.round(x * 100), inj = (typeof SP !== 'undefined' && SP.NFL) ? SP.NFL.inj.join(' / ') : '';
-  return `<b>Margen previsto (local)</b> = rating local + ventaja de local − rating visitante + lesiones + viaje del visitante + descanso + otros; después el <b>clima</b> comprime el margen (viento, lluvia, nieve y frío acercan el juego al empate; no aplica a estadios cerrados).<br>
-<b>Lesiones</b>: cada jugador suma según su nivel y su estado (Out 100 %, Dudoso 80 %, Cuestionable 40 %, Probable 10 %)${inj ? '; en NFL los niveles valen ' + inj + ' puntos' : ''}.<br>
-<b>Del margen a la probabilidad</b>: el margen del modelo se acerca a la línea del mercado (M* = mercado + λ·(modelo − mercado); λ = NFL ${pc(C.NFL.lambda)} %, NBA ${pc(C.NBA.lambda)} %, MLB ${pc(C.MLB.lambda)} %, NHL ${pc(C.NHL.lambda)} %, fútbol ${pc(C.SOC.lambda)} %). Después se usa la distribución de cada deporte: normal sobre puntos en NFL (con más peso en los márgenes 3 y 7) y NBA; Skellam (dos Poisson) para goles y carreras en NHL, MLB y fútbol. Las líneas de cuarto se reparten mitad y mitad.<br>
-<b>EV y tamaño</b>: EV = probabilidad × cuota − 1. Las cuotas de hándicap y totales se estiman en ${R.FLAT_ODDS}; en moneyline se usa la del feed más un margen típico de ${R.ML_MARGIN * 100} %. Se apuesta con EV ≥ ${C.NFL.minEV * 100} % (NFL, NBA) o ${C.MLB.minEV * 100} % (MLB, NHL, fútbol); si pasa de ${R.EV_CAP * 100} % se descarta por sospechoso. Tamaño = ¼ de Kelly en pasos de 0.5u, de 0.5u a ${R.CAP_U}u (1u = ${R.UNIT * 100} % del bankroll). Sin rating propio no entra al Top 5.<br>
-<b>Top 5 del Día</b>: partidos de las próximas ${T5.HOURS} h con datos completos y confianza ≥ ${T5.MIN_CONF}: datos completos ${T5.W.completeness} %, liquidez ${T5.W.liquidity} %, coherencia con forma/H2H ${T5.W.consistency} %, frescura ${T5.W.freshness} % y sensatez del edge ${T5.W.sanity} %. Diversificación: máx. 2 por deporte, 1 por liga, 2 por mercado. Orden por EV × confianza. Si hoy hay menos de ${T5.SIZE} picks válidos, se muestran menos.<br>
-<b>Combinada del Día</b>: ${K.MIN_LEGS} a ${K.MAX_LEGS} patas sin correlación, cada una con EV ≥ ${K.LEG_EV} %; la combinada necesita EV ≥ ${K.MIN_EV * 100} % y se juega a 1u como máximo.<br>
-<b>Límites conocidos</b>: sin portero (NHL), lanzador (MLB), alineaciones ni xG (fútbol) en el feed gratuito; la línea de cierre se guarda cada 30 minutos (es aproximada), así que el CLV es orientativo; el registro v2 solo cubre hándicap.`;
+  return `<b>Modo prueba</b>: el modelo todavía no está calibrado con resultados suficientes. No lo uses para apostar dinero.<br>
+<b>Un solo motor</b>: el margen previsto (ratings, ventaja de local, lesiones, viaje, descanso y clima) lo calcula el servidor y es el mismo que se guarda en el <a href="registro.html">registro</a>.<br>
+<b>Cómo se decide</b>: ${T5.methodShort().replace('Modo prueba (modelo sin calibrar). ', '')}<br>
+<b>Top 5</b>: próximas ${T5.HOURS} h, máx. 2 por deporte y 1 por liga. No se rellena.<br>
+<b>Límites</b>: totales y moneyline están fuera hasta que se registren; faltan portero, lanzador, alineaciones y xG.`;
 };
 
 T5.aboutHTML = function () {
   return `<button class="sm sec" data-t5="close" style="float:right" aria-label="Cerrar">Cerrar</button>
   <div class="brand"><img src="img/logo-icon.svg" alt="" width="44" height="44"><div><h2 style="margin:0">Wolf<span style="color:var(--ac)">Edge</span></h2><div class="by">El Edge de la manada</div></div></div>
-  <p style="font-size:14px">WolfEdge analiza cada partido con power ratings, ajustes situacionales (lesiones, viaje, descanso, clima), probabilidad propia por deporte y tamaño de apuesta por Kelly fraccional (0.5 a 2 unidades). Incluye Top 5 del Día y Combinada del Día.</p>
+  <p style="font-size:14px">WolfEdge analiza cada partido con power ratings, ajustes situacionales (lesiones, viaje, descanso, clima), probabilidad por deporte y tamaño de apuesta por Kelly fraccional (máximo 1 unidad). Incluye el Top 5 del Día.</p>
   <p style="font-size:14px">Se inspira en el enfoque público de Billy Walters y el Computer Group (ratings propios y ventaja matemática). No tiene relación ni afiliación con ellos.</p>
   <p style="font-size:14px"><b>Creado y desarrollado por Ronny Aragón Ysalgue.</b></p>
   <div class="disc">© 2026 WolfEdge. Herramienta de análisis estadístico: no coloca apuestas ni garantiza ganancias. Apuesta solo lo que puedas permitirte perder.</div>`;
-};
-
-T5.comboHTML = function (r) {
-  const K = T5.COMBO, R = r.comboRes;
-  let h = '<h2 style="margin:16px 0 6px;font-size:17px">🎯 Combinada del Día</h2>';
-  if (!R || !R.combo) return h + `<div class="card mut" id="t5combo">${t5esc(R ? R.reason : 'Sin datos.')}<div class="mut" style="font-size:12px;margin-top:6px">${t5esc(K.WARN)}</div></div>`;
-  const c = R.combo, stake = c.units * T5.RISK.UNIT * n(S.bank), pc = c.prob * 100;
-  h += `<div class="card pick" id="t5combo"><div class="row"><b>${c.legs.length} patas · ${c.units}u · $${stake.toFixed(0)}</b><span class="tag g">EV ${t5r1(c.ev * 100)} %</span></div>
-  <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:8px 0" title="Probabilidad combinada del modelo"><div style="width:${Math.min(100, pc)}%;background:var(--ac)"></div></div>
-  <div class="mut" style="font-size:12px">Prob. combinada ${t5r1(pc)} % · cuota combinada ${c.odds.toFixed(2)} (estimada) · EV ${t5r1(c.ev * 100)} % por unidad</div>
-  <div style="margin-top:6px">${c.legs.map(l => `<div class="row" style="font-size:13px;padding:3px 0"><span>${t5esc(l.tip)} <span class="mut">· ${t5esc(l.mlabel)} · ${t5esc(l.away)} @ ${t5esc(l.home)}</span></span><span class="mut" style="white-space:nowrap">${l.odds.toFixed(2)} · ${(l.prob * 100).toFixed(0)} %</span></div>`).join('')}</div>
-  <div class="warn" style="font-size:12px;margin-top:6px">⚠ Cuotas estimadas (1.91 en hándicap/totales; en moneyline la del feed con margen típico): confirma la cuota real antes de apostar. ${t5esc(K.WARN)}${c.pen < 1 ? ' Patas de la misma liga: penalización ×' + c.pen.toFixed(2) + '.' : ''}</div>
-  ${[...new Set(c.legs.flatMap(l => l.warns))].length ? '<div class="warn" style="font-size:12px">⚠ ' + [...new Set(c.legs.flatMap(l => l.warns))].map(t5esc).join('<br>⚠ ') + '</div>' : ''}
-  <button class="sm sec" style="margin-top:8px" data-t5="why">¿Por qué esta combinada?</button></div>`;
-  return h;
-};
-T5.comboWhy = function () {
-  const R = T5.last && T5.last.comboRes, K = T5.COMBO;
-  if (!R || !R.combo) return '<button class="sm sec" data-t5="close" style="float:right">Cerrar</button><h2>Combinada del Día</h2><p>' + t5esc(R ? R.reason : '') + '</p>';
-  const c = R.combo;
-  return `<button class="sm sec" data-t5="close" style="float:right">Cerrar</button><h2 style="margin-top:0">¿Por qué esta combinada?</h2>
-  <ol style="font-size:13px;padding-left:18px;line-height:1.5">
-  <li>Candidatas: picks con EV ≥ ${K.LEG_EV} %, datos completos y confianza ≥ media (${K.MIN_CONF}). Hoy pasaron ${R.n}.</li>
-  <li>Correlación: nunca dos patas del mismo partido ni del mismo equipo; patas del mismo deporte y liga puntúan ×${K.SAME_LG}.</li>
-  <li>Se probaron ${R.tested} combinaciones de ${K.MIN_LEGS} a ${K.MAX_LEGS} patas. Prob. combinada = producto de las probabilidades del modelo (${t5r1(c.prob * 100)} %); cuota combinada = producto de cuotas (${c.odds.toFixed(2)}).</li>
-  <li>EV = prob. combinada × cuota combinada − 1 = ${t5r1(c.ev * 100)} %. Puntuación = EV × descuento por patas (${K.DECAY.join(' / ')}) × penalización de liga. Se exige EV combinado ≥ ${K.MIN_EV * 100} %.</li>
-  <li>Tamaño: ¼ de Kelly con techo de 1u (hoy ${c.units}u). Las cuotas son estimadas.</li></ol>
-  <div class="warn" style="font-size:12px">⚠ ${t5esc(K.WARN)} Ninguna combinada es segura. Al elegir la mejor entre varias combinaciones el EV mostrado tiende a ser optimista.</div>
-  <h3 style="font-size:14px">Patas</h3>${c.legs.map(l => `<div style="font-size:13px;padding:3px 0"><b>${t5esc(l.tip)}</b> — ${t5esc(l.away)} @ ${t5esc(l.home)} · prob ${(l.prob * 100).toFixed(0)} % · cuota ${l.odds.toFixed(2)} · EV ${t5r1(l.edge_pct)} % · confianza ${t5esc(l.label)} (${l.conf})</div>`).join('')}`;
 };
 
 /* ------------------------------------------------------------------ render del Top 5 */
@@ -450,10 +370,9 @@ T5.compute = function (list) {
   let all = [];
   list.forEach(g => { try { T5.cands(g).forEach(c => all.push(c)); } catch (e) { } });
   const F = T5.F, now = Date.now(), isToday = S.day === today(), hrs = isToday ? T5.HOURS : 0;
-  const full = all.slice();
-  all = all.filter(c => (!F.sport || c.sport === F.sport) && (!F.market || c.market === F.market));
+  all = all.filter(c => (!F.sport || c.sport === F.sport) && true);
   const r = T5.select(all, now, hrs);
-  try { r.comboRes = T5.comboFrom(T5.select(full, now, hrs, { minEV: T5.COMBO.LEG_EV / 100 }).pool); } catch (e) { r.comboRes = { combo: null, n: 0, reason: 'Hoy no hay combinada validada (error de cálculo).' }; }
+  r.comboRes = { combo: null, n: 0, reason: '' };               // combinada eliminada
   r.picks.forEach(p => { p.cf = T5.confidence(p.c); });
   r.picks = r.picks.filter(p => (!F.units || p.units === +F.units) && (!F.conf || p.cf.label === F.conf));
   return r;
@@ -469,8 +388,8 @@ T5.card = function (p) {
   <div class="big">${t5esc(c.tip)}</div><div class="mut">${t5esc(g.away)} @ ${t5esc(g.home)} · ${t5esc(c.mlabel)}</div></div>
   <div style="text-align:right;white-space:nowrap"><div class="big" style="color:var(--ac)">${t5f(c.delta)}</div><div class="mut" style="font-size:11px">Delta</div>
   <div style="font-weight:700">${p.units}u · $${stake.toFixed(0)}</div></div></div>
-  <div style="margin:6px 0 2px"><span class="tag g">EV ${t5r1(c.edge_pct)} %</span><span class="tag">Modelo ${(c.model_prob * 100).toFixed(0)} % · necesario ${(c.implied_prob * 100).toFixed(0)} %</span><span class="tag">Cuota ${c.odds.toFixed(2)} (est.)</span>${c.line != null && c.market === 'spread' ? '<span class="tag">Línea ' + fmt(n(c.line)) + '</span>' : ''}</div>
-  <div title="Confianza ${p.cf.score}/100" style="display:flex;align-items:center;gap:8px;margin:6px 0"><div style="height:6px;width:110px;background:var(--line);border-radius:4px;overflow:hidden"><div style="height:100%;width:${p.cf.score}%;background:${col}"></div></div><span class="mut" style="font-size:12px">confianza ${p.cf.label} (${p.cf.score})</span></div>
+  <div style="margin:6px 0 2px"><span class="tag g">EV ${t5r1(c.edge_pct)} %</span><span class="tag">Modelo ${(c.model_prob * 100).toFixed(0)} % · necesario ${(c.implied_prob * 100).toFixed(0)} %</span><span class="tag">Cuota ${c.odds.toFixed(2)} (est.)</span>${c.line != null && c.market === 'spread' ? '<span class="tag">Línea local ' + fmt(n(c.line)) + '</span>' : ''}</div>
+  <div title="Calidad de datos ${p.cf.score}/100" style="display:flex;align-items:center;gap:8px;margin:6px 0"><div style="height:6px;width:110px;background:var(--line);border-radius:4px;overflow:hidden"><div style="height:100%;width:${p.cf.score}%;background:${col}"></div></div><span class="mut" style="font-size:12px">calidad de datos ${p.cf.label} (${p.cf.score})</span></div>
   <div style="font-size:13px">${t5esc(rs)}</div>
   ${p.flag ? '<div class="warn" style="font-size:12px">⚠ ' + t5esc(p.flag) + '</div>' : ''}
   ${(c.warns || []).length ? '<div class="warn" style="font-size:12px">⚠ ' + c.warns.map(t5esc).join('<br>⚠ ') + '</div>' : ''}
@@ -488,17 +407,15 @@ T5.render = function () {
   const F = T5.F, sel = (id, opts, v) => `<select data-t5="f" data-tf="${id}">${opts.map(o => `<option value="${o[0]}"${String(o[0]) === String(v) ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
   let h = `<div class="card"><div class="row" style="flex-wrap:wrap"><div><span id="t5dot" class="dot"></span><span id="t5upd" class="mut" style="font-size:12px"></span></div>
     <span class="tip"><button class="sm sec" data-t5="meth">Ver metodología</button><span class="tipbox" id="t5meth" hidden>${t5esc(T5.methodShort())}</span></span></div>
-    <div class="grid" style="margin-top:8px;grid-template-columns:1fr 1fr 1fr 1fr">
+    <div class="grid" style="margin-top:8px;grid-template-columns:1fr 1fr 1fr">
     <div><label>Deporte</label>${sel('sport', [['', 'Todos'], ['NFL', 'NFL'], ['NBA', 'NBA'], ['MLB', 'MLB'], ['SOC', 'Fútbol'], ['NHL', 'Hockey']], F.sport)}</div>
-    <div><label>Mercado</label>${sel('market', [['', 'Todos'], ['spread', 'Hándicap'], ['ml', 'Moneyline'], ['totals', 'Totales']], F.market)}</div>
-    <div><label>Unidades</label>${sel('units', [[0, 'Todas'], [0.5, '0.5u'], [1, '1u'], [1.5, '1.5u'], [2, '2u']], F.units)}</div>
-    <div><label>Confianza</label>${sel('conf', [['', 'Todas'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], F.conf)}</div></div>
+    <div><label>Unidades</label>${sel('units', [[0, 'Todas'], [0.5, '0.5u'], [1, '1u']], F.units)}</div>
+    <div><label>Calidad de datos</label>${sel('conf', [['', 'Todas'], ['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], F.conf)}</div></div>
     <label style="margin-top:8px;display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto" data-t5="f" data-tf="value" ${F.value ? 'checked' : ''}> Solo value bets (EV ≥ ${T5.CFG.NFL.minEV * 100}–${T5.CFG.MLB.minEV * 100} % según deporte)</label></div>`;
   h += r.picks.length ? r.picks.map(T5.card).join('') : '<div class="card mut">Ningún pick cumple los filtros de calidad para este día. Pasar también es parte del sistema.</div>';
   if (r.warn.length) h += '<div class="card warn" style="font-size:12px">⚠ ' + r.warn.map(t5esc).join('<br>⚠ ') + '</div>';
   const exp = r.picks.reduce((s, p) => s + p.units * T5.RISK.UNIT * n(S.bank), 0);
   if (r.picks.length) h += `<div class="mut" style="font-size:13px">Exposición del Top 5: $${exp.toFixed(0)} (${(exp / Math.max(1, n(S.bank)) * 100).toFixed(1)} % del bankroll) · ${r.n} oportunidades analizadas</div>`;
-  h += T5.comboHTML(r);
   h += T5.histHTML(r);
   h += '<div class="disc" style="margin-top:10px">El Top 5 del Día se genera automáticamente con la fórmula WolfEdge (valor esperado por deporte). No garantiza ganancias. Las cuotas cambian; verifica antes de apostar. Apuesta solo lo que puedas permitirte perder. La app no coloca apuestas: solo analiza y recomienda.</div>';
   box.innerHTML = h;
@@ -535,7 +452,7 @@ T5.drawModal = function () {
   let m = document.getElementById('t5modal');
   if (!T5.modal) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 't5modal'; document.body.appendChild(m); }
-  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + (T5.modal.about ? T5.aboutHTML() : T5.modal.combo ? T5.comboWhy() : T5.detailHTML(T5.modal)) + '</div></div>';
+  m.innerHTML = '<div class="mback" data-t5="close"><div class="mbox" data-t5="stop">' + (T5.modal.about ? T5.aboutHTML() : T5.detailHTML(T5.modal)) + '</div></div>';
 };
 
 T5.table = function (sp, team, filt, who) {
@@ -602,7 +519,7 @@ T5.detailHTML = function (g) {
   cs.forEach(c => {
     const cf = T5.confidence(c);
     h += `<div class="card" style="margin-top:8px"><div class="row"><b>${t5esc(c.mlabel)}: ${t5esc(c.tip)}</b><span class="${c.ev > 0 ? 'tag g' : 'tag'}">EV ${t5f(c.edge_pct)} % · ${t5esc(T5.verdict(c))}</span></div>
-    <div class="mut" style="font-size:12px">Modelo ${(c.model_prob * 100).toFixed(0)} % · necesario ${(c.implied_prob * 100).toFixed(0)} % (cuota ${c.odds.toFixed(2)} est.) · confianza ${cf.label} (${cf.score}) ${c.missing.length ? '· faltan: ' + t5esc(c.missing.join(', ')) : ''}${(c.warns || []).length ? '<br>⚠ ' + c.warns.map(t5esc).join(' · ') : ''}</div>
+    <div class="mut" style="font-size:12px">Modelo ${(c.model_prob * 100).toFixed(0)} % · necesario ${(c.implied_prob * 100).toFixed(0)} % (cuota ${c.odds.toFixed(2)} est.) · calidad de datos ${cf.label} (${cf.score}) ${c.missing.length ? '· faltan: ' + t5esc(c.missing.join(', ')) : ''}${(c.warns || []).length ? '<br>⚠ ' + c.warns.map(t5esc).join(' · ') : ''}</div>
     <div style="font-size:13px;margin-top:4px">${c.ev > 0 ? t5esc(c.reasoning) : 'Sin ventaja: no apostar.'}</div></div>`;
   });
   h += '<h3 style="margin:14px 0 4px;font-size:15px">Team Overview — últimos 10</h3><div class="two">' + T5.table(g.sport, g.home, T5.ov.h, 'h') + T5.table(g.sport, g.away, T5.ov.a, 'a') + '</div>' +
@@ -622,10 +539,11 @@ T5.patchAnalyze = function () {
   window.analyze = function (g) {
     const a = orig.apply(this, arguments);
     try {
-      if (a && !a.err && !a.noR && g && T5.CFG[g.sport]) {
-        const m = T5.evalSpreadGame(g, a);
-        if (m.ok) { a.prob = m.pEq; a.ev = m.ev; a.units = m.ev >= T5.CFG[g.sport].minEV && m.ev <= T5.RISK.EV_CAP ? T5.stake(m.ev, m.vr, T5.RISK.CAP_U) : 0; }
-      } else if (a && a.noR) a.units = 0;
+      if (a && !a.err && g && T5.CFG[g.sport]) {
+        const u = g.est ? null : T5.unify(g, a), m = u ? T5.evalSpreadGame(g, u) : null;
+        if (m && m.ok) { a.margin = u.margin; a.side = u.side; a.team = u.team; a.spread = u.spread; a.prob = m.pEq; a.ev = m.ev; a.units = m.ev >= T5.CFG[g.sport].minEV && m.ev <= T5.RISK.EV_CAP ? T5.stake(m.ev, m.vr, T5.RISK.CAP_U) : 0; }
+        else a.units = 0;
+      }
     } catch (e) { }
     return a;
   };
@@ -641,9 +559,17 @@ T5.syncCopy = function () {
     document.querySelectorAll('.we-feat b').forEach(b => { if (b.textContent.trim() === 'Modelo IA') b.textContent = 'Modelo estadístico'; });
   } catch (e) { }
 };
-T5.boot = function () {
-  T5.patchAnalyze(); T5.syncCopy();
-  try { if (typeof renderAll === 'function') renderAll(); else T5.render(); } catch (e) { }
+/* La función de carga de index.html escribe en #upd; si no existe se interrumpe y no pinta los partidos del día */
+T5.ensureUpd = function () {
+  if (typeof document === 'undefined' || !document.body || document.getElementById('upd')) return;
+  const e = document.createElement('span'); e.id = 'upd'; e.hidden = true; document.body.appendChild(e);
+};
+T5.boot = async function () {
+  T5.ensureUpd(); T5.patchAnalyze(); T5.syncCopy();
+  const st = document.createElement('style'); st.textContent = '#we-combo{display:none!important}'; document.head.appendChild(st);
+  try { S.day = today(); save(); } catch (e) { }          // abrir siempre en el día de hoy
+  await T5.loadLedger();
+  try { if (typeof loadSlate === 'function') await loadSlate(); renderAll(); } catch (e) { }
 };
 
 /* ------------------------------------------------------------------ eventos y arranque */
@@ -652,17 +578,18 @@ T5.loadResults = async function () {
     const r = await fetch('data/results.json?' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return;
     T5.build(await r.json());
+    await T5.loadLedger();
     if (typeof renderPicks === 'function') renderPicks();
   } catch (e) { }
 };
 if (typeof document !== 'undefined' && document.addEventListener) {
+  T5.ensureUpd();
   document.addEventListener('click', ev => {
     const el = ev.target.closest('[data-t5],[data-act="detail"]'); if (!el) return;
     const a = el.dataset.t5 || 'detail';
     if (a === 'stop') return;
     if (a === 'close') { if (el.classList.contains('mback') && ev.target !== el) return; T5.modal = null; T5.drawModal(); return; }
     if (a === 'about') { T5.modal = { about: true }; T5.drawModal(); return; }
-    if (a === 'why') { T5.modal = { combo: true }; T5.drawModal(); return; }
     if (a === 'meth') { const b = document.getElementById('t5meth'); if (b) b.hidden = !b.hidden; return; }
     if (a === 'ov') { T5.ov[el.dataset.w] = el.dataset.v; T5.drawModal(); return; }
     if (a === 'open') {
