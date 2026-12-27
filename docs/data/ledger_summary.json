@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-27T17:05:34Z",
+ "generated": "2026-12-27T18:06:36Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 537,
-  "pendientes": 382,
+  "registrados": 572,
+  "pendientes": 417,
   "liquidados": 154,
   "ganadas": 74.0,
   "perdidas": 73.5,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 412,
-   "pendientes": 333,
+   "registrados": 447,
+   "pendientes": 368,
    "liquidados": 78,
    "ganadas": 39.0,
    "perdidas": 32.5,
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 58,
-   "pendientes": 37,
+   "registrados": 60,
+   "pendientes": 39,
    "liquidados": 21,
    "ganadas": 8,
    "perdidas": 13,
@@ -99,8 +99,8 @@
    "disputados": 0
   },
   "NHL": {
-   "registrados": 51,
-   "pendientes": 7,
+   "registrados": 58,
+   "pendientes": 14,
    "liquidados": 43,
    "ganadas": 24.0,
    "perdidas": 18,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 361,
-   "pendientes": 326,
+   "registrados": 387,
+   "pendientes": 352,
    "liquidados": 35,
    "ganadas": 15,
    "perdidas": 14.5,
@@ -297,8 +297,8 @@
    "fecha": "2026-12-27"
   },
   {
-   "registrados": 1,
-   "pendientes": 1,
+   "registrados": 8,
+   "pendientes": 8,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -369,8 +369,8 @@
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 10,
-   "pendientes": 10,
+   "registrados": 11,
+   "pendientes": 11,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -387,8 +387,8 @@
    "fecha": "2027-01-01"
   },
   {
-   "registrados": 330,
-   "pendientes": 330,
+   "registrados": 357,
+   "pendientes": 357,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
