@@ -102,6 +102,7 @@ function run(opt) {
     }
     byMonth[f.slice(0, 7)] = j.stamps;
     Object.assign(stamps, j.stamps);
+  });
   let nw = 0;
   entries.forEach(e => {
     if (stamps[e.id]) return;                                                   // un sello no se modifica
