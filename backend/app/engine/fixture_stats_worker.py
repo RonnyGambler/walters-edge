@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, aliased
 
 from ..ingest.api_football import ApiFootball
@@ -154,6 +154,7 @@ def sync_fixture_stats(
     api: ApiFootball | None = None,
     at: dt.datetime | None = None,
     before: dt.datetime | None = None,
+    team_ids: tuple[int, ...] | list[int] | None = None,
 ) -> dict:
     """Enrich up to max_fixtures eligible final fixtures, once per provider fixture ID.
 
@@ -165,6 +166,12 @@ def sync_fixture_stats(
         raise ValueError("max_fixtures must be between 1 and 100")
     stamp = _utc(at) if at is not None else now()
     season_text = str(season)
+    if team_ids is not None:
+        if (not isinstance(team_ids, (tuple, list)) or not team_ids
+                or any(not isinstance(team_id, int) or isinstance(team_id, bool) or team_id <= 0
+                       for team_id in team_ids)
+                or len(set(team_ids)) != len(team_ids)):
+            raise ValueError("team_ids must contain distinct positive integer team IDs")
     provider = api or ApiFootball()
     counts = {
         "checked": 0, "fetched": 0, "complete": 0, "provider_omitted": 0,
@@ -187,6 +194,8 @@ def sync_fixture_stats(
     )
     if before is not None:
         stmt = stmt.where(Match.kickoff < _utc(before))
+    if team_ids is not None:
+        stmt = stmt.where(or_(Match.home_id.in_(team_ids), Match.away_id.in_(team_ids)))
     candidates = db.execute(
         stmt.order_by(Match.kickoff.desc(), Match.fixture_id.desc())
     ).all()
