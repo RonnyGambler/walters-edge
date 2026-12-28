@@ -85,7 +85,7 @@ class TeamStat(Base):
 class FixtureStatsSync(Base):
     """Per-fixture retry and coverage state for API-Football detailed statistics."""
     __tablename__ = "fixture_stats_sync"
-    __table_args__ = (UniqueConstraint("provider", "fixture_id"),)
+    __table_args__ = (UniqueConstraint("provider", "fixture_id", name="uq_fixture_stats_provider_fixture"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     provider: Mapped[str] = mapped_column(String(40), default="api_football")
     fixture_id: Mapped[int] = mapped_column(Integer, index=True)
