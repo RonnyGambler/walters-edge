@@ -88,6 +88,7 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
         "source_snapshot": source_snapshot,
         "market_snapshot": market_snapshot,
         "feature_cutoff": _utc(feature_cutoff),
+        "predicted_at": _utc(predicted_at),
     }
 
     def existing_or_conflict():
@@ -100,6 +101,7 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
             "source_snapshot": existing.source_snapshot,
             "market_snapshot": existing.market_snapshot,
             "feature_cutoff": _utc(existing.feature_cutoff),
+            "predicted_at": _utc(existing.predicted_at),
         }
         if actual != expected:
             raise ShadowPredictionConflict(
