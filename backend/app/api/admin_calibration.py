@@ -79,6 +79,7 @@ def _sport_state(db: Session, sport: str) -> dict:
     metrics = p.get("metrics") or {}
     eligible = (
         bool(metrics)
+        and p.get("eligible_for_admin_activation") is True
         and cal.activation_provenance_ok_for_sport(p, sport)
         and cal.should_activate(
             metrics.get("brier_before", 9), metrics.get("brier_after", 9),
@@ -104,7 +105,7 @@ def activate_sport_calibration(sport: str, db: Session = Depends(get_db), _=Depe
     key = _sport_key(sport)
     path = cal.sport_calibration_path(key)
     p = cal.load_params(path)
-    if not cal.activation_provenance_ok_for_sport(p, key):
+    if p.get("eligible_for_admin_activation") is not True or not cal.activation_provenance_ok_for_sport(p, key):
         raise HTTPException(409, f"No se activa {key}: falta procedencia verificada y versionada para ese deporte.")
     metrics = p.get("metrics") or {}
     if not metrics or not cal.should_activate(
