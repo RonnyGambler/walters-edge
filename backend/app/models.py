@@ -227,7 +227,7 @@ class HistoricalSyncState(Base):
     __tablename__ = "historical_sync_state"
     __table_args__ = (
         UniqueConstraint(
-            "provider", "sport", "competition", "data_type", "season",
+            "provider", "sport", "competition", "data_type", "season", "window_key",
             name="uq_historical_sync_scope",
         ),
     )
@@ -237,6 +237,7 @@ class HistoricalSyncState(Base):
     competition: Mapped[str] = mapped_column(String(40))
     data_type: Mapped[str] = mapped_column(String(24))
     season: Mapped[str] = mapped_column(String(16), default="")
+    window_key: Mapped[str] = mapped_column(String(24), default="", server_default="")
     status: Mapped[str] = mapped_column(String(16), default="never_started")
     cursor: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     window_start: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
