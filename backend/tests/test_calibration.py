@@ -89,6 +89,18 @@ class Platt(unittest.TestCase):
         self.assertFalse(cal.should_activate(.3, .25, .7, .8))
         self.assertFalse(cal.should_activate(.25, .25, .7, .7))
 
+    def test_activation_requires_verified_current_engine_provenance(self):
+        good = {"provenance": {"verified": True, "source": "versioned_production_predictions",
+                               "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 300}}
+        self.assertTrue(cal.activation_provenance_ok(good))
+        for bad in (
+            {},
+            {"provenance": {"verified": True, "source": "synthetic_test_data", "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 300}},
+            {"provenance": {"verified": True, "source": "versioned_production_predictions", "engine_version": "old", "n_versioned": 300}},
+            {"provenance": {"verified": True, "source": "versioned_production_predictions", "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 299}},
+        ):
+            self.assertFalse(cal.activation_provenance_ok(bad))
+
     def test_no_vig_sum_method(self):
         a, b = cal.no_vig_probs([1.91, 1.91])
         self.assertAlmostEqual(a, .5); self.assertAlmostEqual(a + b, 1)

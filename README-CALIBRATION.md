@@ -1,6 +1,6 @@
 # Calibración de WolfEdge (Platt + guardrails)
 
-**Qué cambió:** el Delta de Walters ya NO se interpreta como probabilidad. `p_raw = Φ(Delta/sd)` se calibra con Platt
+**Qué cambió:** el Delta de Walters ya NO se interpreta como probabilidad. `p_raw = sigmoid(1.702·|Delta|/sd)` se calibra con Platt
 (`p_cal = sigmoid(A·logit(p_raw) + B)`, parámetros en `backend/app/engine/calibration.json`) y `edge = p_cal − p_implícita sin margen`.
 **Sin calibración activa el backend no recomienda apuestas** (`CALIBRATION_REQUIRED=true` por defecto). Es intencional.
 
@@ -9,19 +9,20 @@
 # 1) dependencias SOLO para entrenar (offline)
 cd backend && pip install -r requirements.txt
 
-# 2a) con un CSV histórico (date,sport,home,away,home_score,away_score,neutral,house_margin)
+# 2a) CSV legado: solo análisis exploratorio; no puede habilitar apuestas
 python ../scripts/walkforward_calibrate.py --csv partidos.csv --block-days 14
-# 2b) o con las predicciones ya liquidadas de tu BD (tras unas semanas de uso)
+# 2b) predicciones liquidadas de la BD, filtradas por versión exacta del motor
 python ../scripts/walkforward_calibrate.py --from-db
-# (prueba del script con datos sintéticos: --synthetic; NO es calibración real)
+# (prueba sintética: --synthetic; solo pruebas, nunca elegible)
 
-# 3) revisa la salida: Brier y log-loss antes/después en hold-out.
-#    Si mejora ambas => calibration.json queda "active": true. Si no, "active": false y se dice claramente.
+# 3) se crea calibration_candidate.json (inactivo); revisa Brier, log-loss y provenance.
+#    Solo >=300 predicciones liquidadas de la versión vigente pueden optar a activación.
+#    La activación final requiere revisión y POST /api/admin/calibration/activate.
 # 4) migración (tabla model_predictions + predictions.units a Float)
 alembic upgrade head
 # 5) activar/desactivar desde la API (admin): GET /api/admin/calibration · POST /api/admin/calibration/activate · /deactivate
 ```
-En Render el disco es efímero: haz commit de `calibration.json` o apunta `CALIBRATION_FILE` a un disco persistente.
+`ModelPrediction.engine_version` identifica la versión del motor que generó cada probabilidad. Las filas históricas anteriores a esta migración quedan sin versión y no sirven para activar Platt. El archivo candidato no sobrescribe `calibration.json`. En Render el disco es efímero: tras revisar y activar, guarda `calibration.json` en un disco persistente.
 
 ## Guardrails
 | Edge | Stake |

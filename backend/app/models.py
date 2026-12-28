@@ -152,6 +152,7 @@ class ModelPrediction(Base):
     sport: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
     league: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     market: Mapped[str] = mapped_column(String(12))
+    engine_version: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
     side: Mapped[str] = mapped_column(String(8))
     line: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                 # línea del lado elegido (spread/totals)
     odds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)

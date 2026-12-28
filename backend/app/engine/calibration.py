@@ -16,6 +16,8 @@ import os
 from typing import Iterable, Optional, Sequence
 
 EPS = 1e-6
+PRODUCTION_ENGINE_VERSION = "walters-core-v1"  # bump when raw probability or prediction features change
+MIN_VERSIONED_CALIBRATION_ROWS = 300
 DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
 
 # --- guardrails (puntos porcentuales de probabilidad) ---
@@ -184,3 +186,18 @@ def stake_decision(edge: Optional[float], *, is_cup: bool = False, max_units: Op
 def should_activate(brier_before: float, brier_after: float, ll_before: float, ll_after: float, min_gain: float = 0.0) -> bool:
     """La calibración solo se activa si mejora AMBAS métricas out-of-sample."""
     return (brier_before - brier_after) > min_gain and (ll_before - ll_after) > min_gain
+
+
+def activation_provenance_ok(params: dict) -> bool:
+    """Solo acepta calibración entrenada con predicciones versionadas del motor vigente."""
+    provenance = params.get("provenance") if isinstance(params, dict) else None
+    if not isinstance(provenance, dict):
+        return False
+    n = provenance.get("n_versioned")
+    return (
+        provenance.get("verified") is True
+        and provenance.get("source") == "versioned_production_predictions"
+        and provenance.get("engine_version") == PRODUCTION_ENGINE_VERSION
+        and isinstance(n, int) and not isinstance(n, bool)
+        and n >= MIN_VERSIONED_CALIBRATION_ROWS
+    )

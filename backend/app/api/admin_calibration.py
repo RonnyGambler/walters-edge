@@ -36,6 +36,8 @@ def metrics(_=Depends(require_admin)):
 @router.post("/activate")
 def activate(db: Session = Depends(get_db), _=Depends(require_admin)):
     p = cal.load_params()
+    if not cal.activation_provenance_ok(p):
+        raise HTTPException(409, "No se activa: faltan al menos 300 predicciones liquidadas y versionadas del motor vigente.")
     m = p.get("metrics") or {}
     if not m or not cal.should_activate(m.get("brier_before", 9), m.get("brier_after", 9), m.get("logloss_before", 9), m.get("logloss_after", 9)):
         raise HTTPException(409, "La calibración no mejora Brier y log-loss out-of-sample: no se activa.")

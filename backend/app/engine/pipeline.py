@@ -190,11 +190,13 @@ class Data:
         from sqlalchemy import select
         from .. import pipeline as P
         from ..models import ModelPrediction, OddsSnap
+        from . import calibration as cal
         r, db, now = o["p14"], self.db, dt.datetime.now(dt.timezone.utc)
         if fx["kickoff"] <= now:
             return
         mp = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == fx["id"], ModelPrediction.market == "spread")) or ModelPrediction(match_id=fx["id"], market="spread")
         mp.match_date, mp.sport, mp.league, mp.side, mp.line = fx["kickoff"], r["sport"], r["league"], r["side"], od["line"] if od else None
+        mp.engine_version = cal.PRODUCTION_ENGINE_VERSION
         mp.odds, mp.p_raw, mp.p_cal, mp.p_implied_novig, mp.edge_pct, mp.stake = r["odds"], r["p_raw"], r["p_cal"], r["p_implied_novig"], r["edge_pct"], float(r["stake"] or 0)
         mp.calibrated, mp.outlier, mp.competition, mp.flags, mp.updated_at = bool(o.get("p9", {}).get("calibrated")), bool(r["flags"]["outlier"]), fx.get("comp"), r["flags"], now
         db.add(mp)

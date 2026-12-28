@@ -31,7 +31,7 @@ from app.engine import calibration as cal                       # noqa: E402
 from app.providers.http_clients import get_sd                     # noqa: E402
 from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
 
-OUT = os.path.join(ROOT, "app", "engine", "calibration.json")
+OUT = os.path.join(ROOT, "app", "engine", "calibration_candidate.json")
 
 
 def read_csv(path):
@@ -99,8 +99,8 @@ def from_db():
     from app.models import ModelPrediction
     from sqlalchemy import select
     with SessionLocal() as db:
-        rows = db.scalars(select(ModelPrediction).where(ModelPrediction.result.in_(("win", "loss")), ModelPrediction.p_raw.is_not(None))
-                          .order_by(ModelPrediction.match_date)).all()
+        rows = db.scalars(select(ModelPrediction).where(ModelPrediction.result.in_(("win", "loss")), ModelPrediction.p_raw.is_not(None),
+                          ModelPrediction.engine_version == cal.PRODUCTION_ENGINE_VERSION).order_by(ModelPrediction.match_date)).all()
         return [(r.match_date.date(), r.p_raw, int(r.result == "win")) for r in rows]
 
 
@@ -122,15 +122,18 @@ def main():
     g.add_argument("--csv"); g.add_argument("--from-db", action="store_true"); g.add_argument("--synthetic", action="store_true")
     ap.add_argument("--block-days", type=int, default=14)
     ap.add_argument("--min-oos", type=int, default=300, help="mínimo de predicciones out-of-sample para entrenar")
-    ap.add_argument("--out", default=OUT)
+    ap.add_argument("--out", default=OUT, help="archivo candidato; por defecto nunca sobrescribe calibration.json")
     a = ap.parse_args()
 
     preds = synthetic() if a.synthetic else from_db() if a.from_db else walk_forward(read_csv(a.csv), a.block_days)
     n = len(preds)
     print(f"Predicciones out-of-sample: {n}")
+    source = "versioned_production_predictions" if a.from_db else ("legacy_csv_walkforward" if a.csv else "synthetic_test_data")
+    provenance = {"source": source, "verified": bool(a.from_db), "engine_version": cal.PRODUCTION_ENGINE_VERSION if a.from_db else None,
+                  "n_versioned": n if a.from_db else 0}
     if n < a.min_oos:
         cal.save_params({"A": 1.0, "B": 0.0, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": {},
-                         "reason": f"datos insuficientes ({n} < {a.min_oos})"}, a.out)
+                         "provenance": provenance, "reason": f"datos insuficientes ({n} < {a.min_oos})"}, a.out)
         print(f"INACTIVA: datos insuficientes ({n} < {a.min_oos}). No se calibra."); return 2
     cut = int(n * 0.6)
     tr, te = preds[:cut], preds[cut:]
@@ -140,13 +143,17 @@ def main():
     m = {"brier_before": cal.brier(pt, yt), "brier_after": cal.brier(pc, yt), "logloss_before": cal.log_loss(pt, yt), "logloss_after": cal.log_loss(pc, yt),
          "n_train": len(tr), "n_holdout": len(te), "method": how, "hit_rate_holdout": sum(yt) / len(yt)}
     print(f"Hold-out ({len(te)}): Brier {m['brier_before']:.4f} → {m['brier_after']:.4f} | log-loss {m['logloss_before']:.4f} → {m['logloss_after']:.4f}")
-    ok = cal.should_activate(m["brier_before"], m["brier_after"], m["logloss_before"], m["logloss_after"])
-    A2, B2, _ = fit([p for _, p, _ in preds], [y for _, _, y in preds])           # parámetros finales con todo el out-of-sample
-    params = {"A": A2, "B": B2, "active": bool(ok), "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": m,
-              "reason": "mejora Brier y log-loss en hold-out" if ok else "NO mejora Brier/log-loss en hold-out: calibración inactiva"}
+    metrics_ok = cal.should_activate(m["brier_before"], m["brier_after"], m["logloss_before"], m["logloss_after"])
+    provenance_ok = cal.activation_provenance_ok({"provenance": provenance})
+    A2, B2, _ = fit([p for _, p, _ in preds], [y for _, _, y in preds])           # candidato final con todo el OOS
+    eligible = bool(metrics_ok and provenance_ok)
+    reason = ("hold-out mejora ambas métricas; requiere activación manual" if eligible else
+              "no elegible: requiere métricas mejores y >=300 predicciones versionadas del motor vigente")
+    params = {"A": A2, "B": B2, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+              "metrics": m, "provenance": provenance, "eligible_for_admin_activation": eligible, "reason": reason}
     cal.save_params(params, a.out)
     print(f"A={A2:.4f} B={B2:.4f}  ({how})")
-    print("CALIBRACIÓN ACTIVA" if ok else "CALIBRACIÓN INACTIVA: no mejora las métricas out-of-sample. El backend no recomendará apuestas.")
+    print("CANDIDATO ELEGIBLE: revisar y activar desde admin" if eligible else "CANDIDATO INACTIVO: métricas o procedencia insuficientes; el backend no recomendará apuestas.")
     return 0
 
 
