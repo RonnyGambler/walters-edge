@@ -107,13 +107,17 @@ def _upsert_pair(db: Session, match: Match, home: Team, away: Team, stats: dict,
         (home, away, "H", home_data, away_data),
         (away, home, "A", away_data, home_data),
     )
-    xg_available = True
-    for team, opponent, venue, mine, theirs in specs:
+    # Validate both existing rows before changing either one.
+    for team, opponent, venue, _mine, _theirs in specs:
         row = rows[team.id]
         if row is not None and not _identity_matches(
             row, match, team_id=team.id, opponent=opponent.name, venue=venue
         ):
             raise ValueError("stored TeamStat identity conflicts with canonical fixture")
+
+    xg_available = True
+    for team, opponent, venue, mine, theirs in specs:
+        row = rows[team.id]
         if row is None:
             row = TeamStat(
                 team_id=team.id, fixture_id=match.fixture_id, date=match.kickoff,
