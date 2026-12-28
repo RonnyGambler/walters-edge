@@ -3,7 +3,8 @@ import datetime as dt
 import re
 import unicodedata
 
-from ..config import competitions as C
+from ..config import competitions as C, settings
+from ..ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from ..logs import logj
 from . import walters_core as W
 from .calibration import load_params
@@ -37,6 +38,21 @@ def run(c):
 def process(fx, d, params):
     sp = fx["sport"]
     od = d.odds(fx)
+    if od:
+        fetched = od.get("fetched_at")
+        try:
+            if isinstance(fetched, str):
+                fetched = dt.datetime.fromisoformat(fetched.replace("Z", "+00:00"))
+            if fetched is None:
+                od = None
+            else:
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=dt.timezone.utc)
+                age = (dt.datetime.now(dt.timezone.utc) - fetched).total_seconds()
+                if age < 0 or age > settings.odds_stale_minutes * 60:
+                    od = None
+        except (TypeError, ValueError):
+            od = None
     out = sp != "SOC" and SPORT_CFG[sp]["outdoor"] or sp == "SOC"
     outdoor = bool(out and fx.get("roof") != "D")
     wx = d.weather(fx) if outdoor else None
@@ -131,8 +147,28 @@ class Data:
                     break
         if not key:
             return []
+        league = fx.get("lg")
+        if league not in ODDS_PRIORITY_LEAGUES:
+            return []
         if key not in self._ev:
-            self._ev[key] = (run(self.od.spreads(key, "eu" if fx["sport"] == "SOC" else "us")) or {}).get("data") or []
+            from ..providers import registry
+            result = registry.call("odds", league=league, hours=settings.window_hours)
+            events = []
+            for raw in result.data or []:
+                ev = raw.to_dict() if hasattr(raw, "to_dict") else raw
+                market = (ev.get("markets") or {}).get("spread")
+                if not market:
+                    continue
+                events.append({
+                    "home": ev["home"], "away": ev["away"],
+                    # El normalizador común expresa la línea del local como -3.5;
+                    # WaltersCore espera margen de mercado +3.5 cuando el local es favorito.
+                    "line": -float(market["line"]),
+                    "price_home": market["price_home"], "price_away": market["price_away"],
+                    "books": market.get("n_books", 0),
+                    "fetched_at": market.get("fetched_at") or ev.get("fetched_at"),
+                })
+            self._ev[key] = events
         return self._ev[key]
 
     def odds(self, fx):
