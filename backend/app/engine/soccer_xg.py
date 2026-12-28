@@ -74,13 +74,17 @@ class SoccerXGEngine:
             played_at = self._utc(obs.played_at)
             if played_at >= cutoff:
                 continue
-            if (not isfinite(obs.xg_for) or not isfinite(obs.xg_against)
-                    or obs.xg_for < 0 or obs.xg_against < 0):
+            try:
+                xg_for, xg_against = float(obs.xg_for), float(obs.xg_against)
+            except (TypeError, ValueError):
+                continue
+            if (not isfinite(xg_for) or not isfinite(xg_against)
+                    or xg_for < 0 or xg_against < 0):
                 continue
             age_days = max(0.0, (cutoff - played_at).total_seconds() / 86400.0)
             weight = exp(-0.6931471805599453 * age_days / self.half_life_days)
             grouped.setdefault(obs.team_id, []).append(
-                (obs.xg_for, obs.xg_against, weight)
+                (xg_for, xg_against, weight)
             )
 
         ratings: dict[int, TeamXGRating] = {}
