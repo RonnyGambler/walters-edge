@@ -1,7 +1,7 @@
 """Password policy tests, including bcrypt's 72-byte UTF-8 limit."""
 import tests._shims  # noqa: F401
 
-from app.auth.security import hash_password, password_ok, verify_password
+from app.auth.security import client_ip, hash_password, password_ok, verify_password
 
 
 def test_password_policy_accepts_valid_ascii_and_unicode_within_72_bytes():
@@ -31,3 +31,27 @@ def test_bcrypt_hash_and_verify_reject_inputs_over_72_utf8_bytes():
         pass
     else:
         raise AssertionError("hash_password must reject more than 72 UTF-8 bytes")
+
+
+def test_client_ip_uses_cloudflare_header_when_ray_is_present():
+    request = SimpleNamespace(
+        headers={"cf-connecting-ip": "203.0.113.9", "cf-ray": "abc123", "x-forwarded-for": "198.51.100.77"},
+        client=SimpleNamespace(host="10.0.0.2"),
+    )
+    assert client_ip(request) == "203.0.113.9"
+
+
+def test_client_ip_ignores_untrusted_forwarded_for():
+    request = SimpleNamespace(
+        headers={"x-forwarded-for": "198.51.100.77"},
+        client=SimpleNamespace(host="10.0.0.2"),
+    )
+    assert client_ip(request) == "10.0.0.2"
+
+
+def test_client_ip_rejects_invalid_cloudflare_value():
+    request = SimpleNamespace(
+        headers={"cf-connecting-ip": "not-an-ip", "cf-ray": "abc123"},
+        client=SimpleNamespace(host="10.0.0.2"),
+    )
+    assert client_ip(request) == "10.0.0.2"
