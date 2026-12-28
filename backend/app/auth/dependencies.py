@@ -38,7 +38,16 @@ def require_admin(user: AuthorizedUser = Depends(require_auth)) -> AuthorizedUse
 
 
 def authenticate_websocket_ticket(ws: WebSocket):
-    """Consume one short-lived ticket atomically; never accept a long-lived JWT in a URL."""
+    """Consume one short-lived ticket atomically; enforce browser Origin and never accept a long-lived JWT in a URL."""
+    origin = ws.headers.get("origin", "").rstrip("/")
+    allowed_origins = {
+        item.strip().rstrip("/")
+        for item in settings.cors_origins.split(",")
+        if item.strip()
+    }
+    if not origin or origin not in allowed_origins:
+        return None
+
     raw = ws.query_params.get("ticket", "")
     if len(raw) < 32:
         return None
