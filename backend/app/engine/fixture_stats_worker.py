@@ -162,7 +162,7 @@ def sync_fixture_stats(
     """
     if not isinstance(max_fixtures, int) or max_fixtures < 1 or max_fixtures > 100:
         raise ValueError("max_fixtures must be between 1 and 100")
-    stamp = at or now()
+    stamp = _utc(at) if at is not None else now()
     season_text = str(season)
     provider = api or ApiFootball()
     counts = {
