@@ -1,7 +1,7 @@
 """P0 security: one-time WebSocket tickets and atomic distributed task locks.
 
-Revision ID: 0005
-Revises: 0004
+Revision ID: 0007
+Revises: 0006
 """
 import sqlalchemy as sa
 from alembic import op
