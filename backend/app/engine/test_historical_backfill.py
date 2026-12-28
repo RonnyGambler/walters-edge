@@ -392,9 +392,9 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
 
     tag = uuid.uuid4().hex[:8]
     league = f"ci-{tag}"
-    fixture_base = int(tag, 16) * 100
+    fixture_base = (int(tag, 16) % 20_000_000) * 100
     fixture_ids = [fixture_base + 1, fixture_base + 2]
-    team_base = int(tag, 16) * 10
+    team_base = (int(tag, 16) % 100_000_000) * 10
     page_one_entered = threading.Event()
     release_page_one = threading.Event()
     second_started = threading.Event()
