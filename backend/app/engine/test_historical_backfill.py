@@ -392,7 +392,9 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
 
     tag = uuid.uuid4().hex[:8]
     league = f"ci-{tag}"
-    fixture_ids = [810001, 810002]
+    fixture_base = int(tag, 16) * 100
+    fixture_ids = [fixture_base + 1, fixture_base + 2]
+    team_base = int(tag, 16) * 10
     page_one_entered = threading.Event()
     release_page_one = threading.Event()
     second_started = threading.Event()
@@ -412,6 +414,11 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
             first_fixture["fixture_id"] = fixture_ids[0]
             second_fixture = _fixture(11)
             second_fixture["fixture_id"] = fixture_ids[1]
+            for fixture in (first_fixture, second_fixture):
+                fixture["home"] = f"CI Home {tag}"
+                fixture["away"] = f"CI Away {tag}"
+                fixture["home_api_id"] = team_base + 1
+                fixture["away_api_id"] = team_base + 2
             pages = [[first_fixture], [second_fixture]]
             for page in range(start_page, total + 1):
                 yield page, total, pages[page - 1]
