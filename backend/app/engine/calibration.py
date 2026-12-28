@@ -129,6 +129,9 @@ def activation_provenance_ok_for_sport(params: dict, sport: str) -> bool:
         and isinstance(provenance.get("n_versioned"), int)
         and not isinstance(provenance.get("n_versioned"), bool)
         and provenance.get("n_versioned") >= MIN_VERSIONED_CALIBRATION_ROWS
+        and isinstance(params.get("n"), int)
+        and not isinstance(params.get("n"), bool)
+        and params.get("n") == provenance.get("n_versioned")
     )
 
 
