@@ -16,8 +16,9 @@ from sqlalchemy import select, update
 
 from app import cache
 from app.auth.jwt_handler import hash_token, new_refresh_token
-from app.auth.models import AuthorizedUser, RefreshToken, TaskLock
+from app.auth.models import AuthorizedUser, RefreshToken, TaskLock, WsTicket
 from app.auth.routes import RefreshIn, refresh
+from app.auth.dependencies import authenticate_websocket_ticket
 from app.db import SessionLocal, init_db
 
 
@@ -66,6 +67,33 @@ def test_refresh_token_rotation_allows_only_one_winner():
             results = list(pool.map(lambda _: attempt(), range(2)))
         assert sum(isinstance(item, dict) for item in results) == 1
         assert sum(item == 401 for item in results) == 1
+    finally:
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            if user:
+                db.delete(user)
+                db.commit()
+
+
+def test_websocket_ticket_is_single_use():
+    user_id = uuid.uuid4()
+    raw = new_refresh_token()
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as db:
+        user = AuthorizedUser(id=user_id, email=f"{user_id.hex}@example.test", hashed_password="unused", role="user", status="active")
+        db.add(user)
+        db.add(WsTicket(token_hash=hash_token(raw), user_id=user_id, expires_at=now + dt.timedelta(seconds=60)))
+        db.commit()
+
+    class Socket:
+        query_params = {"ticket": raw}
+
+    try:
+        authenticated = authenticate_websocket_ticket(Socket())
+        replay = authenticate_websocket_ticket(Socket())
+        assert authenticated is not None
+        assert authenticated.id == user_id
+        assert replay is None
     finally:
         with SessionLocal() as db:
             user = db.get(AuthorizedUser, user_id)
