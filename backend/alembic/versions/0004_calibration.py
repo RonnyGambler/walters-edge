@@ -36,7 +36,12 @@ def upgrade():
             sa.Column("updated_at", sa.DateTime(timezone=True)),
             sa.UniqueConstraint("match_id", "market"),
         )
-    op.alter_column("predictions", "units", type_=sa.Float, existing_type=sa.Integer, postgresql_using="units::double precision")
+    # On a fresh database the ORM creates this table on application startup;
+    # do not make the pre-startup Alembic run fail if it does not exist yet.
+    if "predictions" in insp.get_table_names():
+        columns = {column["name"]: column["type"] for column in insp.get_columns("predictions")}
+        if "units" in columns and not isinstance(columns["units"], sa.Float):
+            op.alter_column("predictions", "units", type_=sa.Float, existing_type=columns["units"], postgresql_using="units::double precision")
 
 
 def downgrade():
