@@ -166,7 +166,7 @@ def reconcile_fixture_backfill(
     season: int,
 ) -> dict:
     """Mark a season complete only when stored distinct fixture IDs match all fetched rows."""
-    scope = _scope(league, season)
+    scope = _scope(league, season, start_date, end_date)
     state = get_or_create_sync_state(db, scope)
     if not state.cursor or not state.cursor.startswith("reconcile:"):
         raise ValueError("fixture pages have not all been processed")
