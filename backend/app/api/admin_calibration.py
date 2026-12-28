@@ -56,3 +56,72 @@ def deactivate(db: Session = Depends(get_db), _=Depends(require_admin)):
     p["active"], p["reason"] = False, "desactivada por admin"
     cal.save_params(p)
     return _state(db)
+
+
+# Sport-isolated calibration endpoints. The legacy global endpoints above remain
+# for compatibility, but the live WaltersCore pipeline consumes these files only.
+def _sport_key(sport: str) -> str:
+    key = str(sport or "").upper()
+    if key not in ("NBA", "SOC"):
+        raise HTTPException(404, "Deporte no soportado para calibración aislada (NBA|SOC).")
+    return key
+
+
+def _sport_state(db: Session, sport: str) -> dict:
+    p = cal.load_params_for_sport(sport)
+    settled = db.scalar(
+        select(func.count()).select_from(ModelPrediction).where(
+            ModelPrediction.sport == sport,
+            ModelPrediction.engine_version == cal.production_engine_version(sport),
+            ModelPrediction.result.in_(("win", "loss")),
+        )
+    ) or 0
+    metrics = p.get("metrics") or {}
+    eligible = (
+        bool(metrics)
+        and cal.activation_provenance_ok_for_sport(p, sport)
+        and cal.should_activate(
+            metrics.get("brier_before", 9), metrics.get("brier_after", 9),
+            metrics.get("logloss_before", 9), metrics.get("logloss_after", 9),
+        )
+    )
+    return {
+        "sport": sport, "engine_version": cal.production_engine_version(sport),
+        "active": bool(p.get("active")), "A": p.get("A", 1.0), "B": p.get("B", 0.0),
+        "n": p.get("n", 0), "metrics": metrics, "provenance": p.get("provenance"),
+        "reason": p.get("reason"), "eligible_for_admin_activation": eligible,
+        "file": cal.sport_calibration_path(sport), "settled_versioned_predictions": settled,
+    }
+
+
+@router.get("/sports/{sport}")
+def sport_calibration_state(sport: str, _=Depends(require_admin), db: Session = Depends(get_db)):
+    return _sport_state(db, _sport_key(sport))
+
+
+@router.post("/sports/{sport}/activate")
+def activate_sport_calibration(sport: str, db: Session = Depends(get_db), _=Depends(require_admin)):
+    key = _sport_key(sport)
+    path = cal.sport_calibration_path(key)
+    p = cal.load_params(path)
+    if not cal.activation_provenance_ok_for_sport(p, key):
+        raise HTTPException(409, f"No se activa {key}: falta procedencia verificada y versionada para ese deporte.")
+    metrics = p.get("metrics") or {}
+    if not metrics or not cal.should_activate(
+        metrics.get("brier_before", 9), metrics.get("brier_after", 9),
+        metrics.get("logloss_before", 9), metrics.get("logloss_after", 9),
+    ):
+        raise HTTPException(409, f"No se activa {key}: no mejora Brier y log-loss fuera de muestra.")
+    p["active"], p["reason"] = True, f"calibración {key} activada manualmente"
+    cal.save_params_for_sport(p, key, path)
+    return _sport_state(db, key)
+
+
+@router.post("/sports/{sport}/deactivate")
+def deactivate_sport_calibration(sport: str, db: Session = Depends(get_db), _=Depends(require_admin)):
+    key = _sport_key(sport)
+    path = cal.sport_calibration_path(key)
+    p = cal.load_params_for_sport(key, path)
+    p["active"], p["reason"] = False, f"calibración {key} desactivada manualmente"
+    cal.save_params_for_sport(p, key, path)
+    return _sport_state(db, key)
