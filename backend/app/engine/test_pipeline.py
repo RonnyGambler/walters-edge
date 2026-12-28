@@ -21,6 +21,7 @@ class Fake:
     def weather(self, fx): return None
     def rest(self, fx): return {"tz_shift": 0, "rest_h": 2, "rest_a": 2}
     def qb_ok(self, s, match_id=None): return True
+    def xg_ok(self, fx): return False
     def store(self, fx, o, od): self.rows.append(o["p14"])
 
 
@@ -78,3 +79,17 @@ class SocT(unittest.TestCase):
         from app.providers.http_clients import get_sd
         self.assertEqual(get_sd("soccer"), 1.6)
         self.assertIs(PL.Data, orig)
+
+    def test_soccer_with_verified_xg_can_pass_xg_gate(self):
+        fx = dict(FX, sport="SOC", lg="epl", roof="D")
+
+        class D(Fake):
+            def fixtures(self, d, s): return [fx]
+            def rest(self, f): return {"tz_shift": 0, "rest_h": 3, "rest_a": 3}
+            def xg_ok(self, f): return True
+
+        d = D()
+        d.rating = lambda t: {1: 0.8, 2: 0.2}[t]
+        r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
+        self.assertNotIn("xg", r["p1"]["missing"])
+        self.assertEqual(r["p13"]["confidence"], "ok")
