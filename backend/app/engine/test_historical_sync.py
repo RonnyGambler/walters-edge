@@ -79,3 +79,17 @@ def test_sync_rejects_backwards_watermark_and_negative_counters():
         with pytest.raises(ValueError, match="non-negative"):
             finish_sync(db, row, status="partial", fetched=-1)
     engine.dispose()
+
+
+def test_distinct_date_windows_have_independent_sync_states():
+    engine = _db()
+    Base.metadata.create_all(engine)
+    first_window = SyncScope("api_football", "SOC", "epl", "fixtures", "2025", "20250801:20250831")
+    second_window = SyncScope("api_football", "SOC", "epl", "fixtures", "2025", "20250901:20250930")
+    with Session(engine) as db:
+        first = get_or_create_sync_state(db, first_window)
+        second = get_or_create_sync_state(db, second_window)
+        assert first.id != second.id
+        assert db.query(HistoricalSyncState).count() == 2
+        assert first.season == second.season == "2025"
+    engine.dispose()
