@@ -19,6 +19,13 @@ from ..models import HistoricalSyncState, now
 VALID_STATUSES = {"never_started", "running", "partial", "complete", "failed"}
 
 
+def _utc(value: dt.datetime) -> dt.datetime:
+    """Normalize SQLite's naive UTC datetimes and aware datetimes for safe ordering."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=dt.timezone.utc)
+    return value.astimezone(dt.timezone.utc)
+
+
 @dataclass(frozen=True)
 class SyncScope:
     provider: str
@@ -113,7 +120,7 @@ def finish_sync(
         if window_start is not None:
             row.window_start = window_start
         if window_end is not None:
-            if row.window_end is not None and window_end < row.window_end:
+            if row.window_end is not None and _utc(window_end) < _utc(row.window_end):
                 raise ValueError("completed sync watermark cannot move backwards")
             row.window_end = window_end
         row.last_success_at = stamp
