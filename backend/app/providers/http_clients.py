@@ -80,7 +80,12 @@ class Base:
 
 
 class ApiFootballClient(Base):
-    name, base, budget = "api_football", "https://v3.football.api-sports.io", (95, "day")
+    name, base = "api_football", "https://v3.football.api-sports.io"
+
+    @property
+    def budget(self):
+        # Comparte el mismo contador diario con app.ingest.api_football.ApiFootball.
+        return (max(1, int(settings.api_football_daily_request_budget)), "day")
 
     def key(self):
         return self._key if self._key is not None else env("APIFOOTBALL_KEY", "API_FOOTBALL_KEY")
