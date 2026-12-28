@@ -385,3 +385,39 @@ def test_worker_ignores_nonpositive_provider_fixture_ids():
         assert api.calls == [9001]
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 0)) is None
     engine.dispose()
+
+
+
+def test_worker_can_enrich_only_before_cutoff_and_prefers_recent_fixtures():
+    engine = _setup()
+    api = FakeStatsApi([
+        {101: {"xg": 1.4}, 202: {"xg": 0.8}},
+    ])
+    with Session(engine) as db:
+        home = db.scalar(select(Team).where(Team.api_id == 101))
+        away = db.scalar(select(Team).where(Team.api_id == 202))
+        db.add_all([
+            Match(
+                sport="SOC", league="epl", ext_id="af-9002",
+                fixture_id=9002, home_id=home.id, away_id=away.id,
+                kickoff=KICKOFF + dt.timedelta(days=1), status="final",
+                home_score=1, away_score=0,
+            ),
+            Match(
+                sport="SOC", league="epl", ext_id="af-9003",
+                fixture_id=9003, home_id=home.id, away_id=away.id,
+                kickoff=KICKOFF + dt.timedelta(days=3), status="final",
+                home_score=2, away_score=0,
+            ),
+        ])
+        db.commit()
+        result = sync_fixture_stats(
+            db, league="epl", season=2025, max_fixtures=1, api=api,
+            at=KICKOFF, before=KICKOFF + dt.timedelta(days=2),
+        )
+        assert result["complete"] == 1
+        assert api.calls == [9002]
+        db.commit()
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002))
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9003)) is None
+    engine.dispose()
