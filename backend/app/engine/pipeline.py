@@ -202,7 +202,7 @@ class Data:
         db.add(mp)
         if od:
             s = db.scalar(select(OddsSnap).where(OddsSnap.match_id == fx["id"], OddsSnap.market == "spread")) or OddsSnap(match_id=fx["id"], market="spread")
-            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], now
+            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], od.get("fetched_at") or now
             db.add(s)
         side, ln = o["side"], (od or {}).get("line")
         tip = "Sin apuesta" if side == "none" or ln is None else f"{fx['home'] if side == 'home' else fx['away']} {(-ln if side == 'home' else ln):+g}"
