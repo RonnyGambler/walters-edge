@@ -76,3 +76,58 @@ def test_shadow_pipeline_rejects_non_pregame_or_misordered_timestamps(cutoff, pr
         soccer_shadow.generate_soccer_shadow_prediction(
             object(), _match(), feature_cutoff=cutoff, predicted_at=predicted,
         )
+
+
+def test_opt_in_shadow_wrapper_enriches_only_target_teams_before_cutoff(monkeypatch):
+    calls = []
+    summary = {"checked": 3, "complete": 2, "failed": 1, "provider": "api_football"}
+    monkeypatch.setattr(
+        soccer_shadow, "sync_fixture_stats",
+        lambda db, **kwargs: (calls.append(kwargs) or summary),
+    )
+    monkeypatch.setattr(
+        soccer_shadow, "generate_soccer_shadow_prediction",
+        lambda db, match, **kwargs: {"match_id": match.id, **kwargs},
+    )
+    generated = CUTOFF + dt.timedelta(minutes=1)
+    result = soccer_shadow.enrich_and_generate_soccer_shadow_prediction(
+        object(), _match(), feature_cutoff=CUTOFF, predicted_at=generated,
+        max_fixtures=8, api=object(),
+    )
+
+    assert result["match_id"] == 55
+    assert result["enrichment_summary"] == summary
+    assert calls[0]["league"] == "epl"
+    assert calls[0]["season"] == 2026
+    assert calls[0]["max_fixtures"] == 8
+    assert calls[0]["before"] == CUTOFF
+    assert calls[0]["team_ids"] == (1, 2)
+    assert calls[0]["api"] is not None
+
+
+def test_opt_in_shadow_wrapper_rejects_invalid_cutoff_before_provider_call(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        soccer_shadow, "sync_fixture_stats",
+        lambda *args, **kwargs: calls.append(kwargs),
+    )
+    with pytest.raises(ValueError, match="pregame"):
+        soccer_shadow.enrich_and_generate_soccer_shadow_prediction(
+            object(), _match(), feature_cutoff=KICKOFF,
+            predicted_at=KICKOFF - dt.timedelta(minutes=1),
+        )
+    assert calls == []
+
+
+def test_opt_in_shadow_wrapper_rejects_invalid_batch_size_before_provider_call(monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        soccer_shadow, "sync_fixture_stats",
+        lambda *args, **kwargs: calls.append(kwargs),
+    )
+    with pytest.raises(ValueError, match="max_fixtures"):
+        soccer_shadow.enrich_and_generate_soccer_shadow_prediction(
+            object(), _match(), feature_cutoff=CUTOFF,
+            predicted_at=CUTOFF + dt.timedelta(minutes=1), max_fixtures=True,
+        )
+    assert calls == []
