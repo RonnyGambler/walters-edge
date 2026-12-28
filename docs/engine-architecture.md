@@ -115,3 +115,23 @@ The repository has a partial injury-impact mechanism, but it is not currently da
 
 This is an audit finding and design requirement, not an implementation claim. No injury-weighting coefficients or player values were activated by this documentation change.
 
+## Continuous quantitative learning and controlled model evolution
+
+WolfEdge is intended to be a quantitative system, not a static collection of betting rules. Each sport engine should follow a repeatable learning loop:
+
+1. Observe: ingest completed results, pre-match features, player availability, market snapshots, and source provenance.
+2. Update state: refresh team/player ratings using only information available at the relevant prediction cutoff.
+3. Predict: write immutable, versioned pre-match probabilities before kickoff.
+4. Score: settle predictions and measure Brier score, log loss, calibration/reliability, market-relative performance, and sample uncertainty.
+5. Research: fit candidate parameters on chronological training windows and evaluate on later untouched holdouts.
+6. Promote: compare candidate and incumbent versions in shadow mode; require reproducible out-of-sample improvement, adequate sample size, data-quality gates, and explicit review before activation.
+7. Monitor: track drift, data-source degradation, calibration decay, and rollback triggers after promotion.
+
+Automation is appropriate for data refresh, rating updates, prediction logging, result settlement, metric calculation, and candidate generation. It is not appropriate for silently changing production formulas, activating a candidate, increasing stakes, or relaxing data gates. Candidate artifacts must remain inactive until independently validated and explicitly approved.
+
+### First implementation step: sport-isolated calibration candidates
+
+`backend/app/engine/sport_calibration.py` adds a pure offline candidate builder for NBA and SOC. It validates and sorts observations chronologically, splits each sport's sample into earlier training and later holdout periods, reports Brier/log-loss before and after calibration, and stores sport plus engine-version provenance. It only marks a candidate eligible for manual review when both holdout metrics improve and the minimum versioned sample requirement is met. It never sets `active=true`.
+
+This is intentionally not yet connected to `walters_core.evaluate` or the live prediction pipeline. The current production calibration loader remains shared/inactive by default; separate live parameter loading, independent engine versions, sport-specific minimum samples, and a shadow evaluation path are subsequent integration work. Existing production prediction rows currently carry the shared engine version, so they must not be misrepresented as already having independent NBA and soccer engine provenance.
+
