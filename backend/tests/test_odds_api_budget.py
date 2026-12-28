@@ -76,3 +76,26 @@ def test_active_odds_client_preserves_oldest_bookmaker_update(monkeypatch):
     monkeypatch.setattr(client, "get", fake_get)
     result = asyncio.run(client.spreads("basketball_nba", "us"))
     assert result["data"][0]["fetched_at"] == dt.datetime(2026, 12, 28, 12, 5, tzinfo=dt.timezone.utc)
+
+
+def test_provider_cache_key_never_contains_api_secret():
+    cache_store = {}
+
+    class Response:
+        status_code = 200
+        def json(self):
+            return [{"key": "sport"}]
+
+    class FakeHttp:
+        async def get(self, *args, **kwargs):
+            return Response()
+
+    client = TheOddsApiClient(
+        cache=(lambda key: cache_store.get(key), lambda key, value, ttl=0: cache_store.__setitem__(key, value)),
+        client=FakeHttp(),
+        key="api-secret-value",
+    )
+    result = asyncio.run(client.get("/sports", {"apiKey": "api-secret-value"}, "sports"))
+    assert result == [{"key": "sport"}]
+    assert cache_store
+    assert all("api-secret-value" not in key for key in cache_store)
