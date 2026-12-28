@@ -243,5 +243,55 @@ class Top5Rules(unittest.TestCase):
         self.assertEqual(r.picks[0]["units"], 1.0)
 
 
+class SportCalibrationIsolation(unittest.TestCase):
+    def candidate(self, sport, **overrides):
+        version = cal.production_engine_version(sport)
+        params = {
+            "sport": sport, "engine_version": version,
+            "A": 0.9, "B": 0.05, "active": True, "n": 350,
+            "metrics": {"brier_before": 0.30, "brier_after": 0.25,
+                        "logloss_before": 0.80, "logloss_after": 0.70},
+            "provenance": {"verified": True, "source": "versioned_production_predictions",
+                           "sport": sport, "engine_version": version, "n_versioned": 350},
+        }
+        params.update(overrides)
+        return params
+
+    def test_sport_paths_are_distinct(self):
+        self.assertNotEqual(cal.sport_calibration_path("NBA"), cal.sport_calibration_path("SOC"))
+        self.assertTrue(cal.sport_calibration_path("NBA").endswith("calibration_nba.json"))
+        self.assertTrue(cal.sport_calibration_path("SOC").endswith("calibration_soc.json"))
+
+    def test_valid_sport_file_loads_only_for_matching_sport(self):
+        with tempfile.TemporaryDirectory() as d:
+            nba_path = os.path.join(d, "nba.json")
+            cal.save_params(self.candidate("NBA"), nba_path)
+            nba = cal.load_params_for_sport("NBA", nba_path)
+            soc = cal.load_params_for_sport("SOC", nba_path)
+            self.assertTrue(nba["active"])
+            self.assertFalse(soc["active"])
+            self.assertIn("incompatible", soc["reason"])
+
+    def test_sport_calibration_rejects_wrong_engine_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "nba.json")
+            params = self.candidate("NBA", engine_version="old-engine")
+            params["provenance"]["engine_version"] = "old-engine"
+            cal.save_params(params, path)
+            loaded = cal.load_params_for_sport("NBA", path)
+            self.assertFalse(loaded["active"])
+
+    def test_activation_provenance_requires_sport_and_version(self):
+        params = self.candidate("NBA")
+        self.assertTrue(cal.activation_provenance_ok_for_sport(params, "NBA"))
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "SOC"))
+        params["provenance"]["sport"] = "SOC"
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
+
+    def test_unsupported_sport_fails_closed(self):
+        with self.assertRaises(ValueError):
+            cal.load_params_for_sport("NFL")
+
+
 if __name__ == "__main__":
     unittest.main()
