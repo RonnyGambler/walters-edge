@@ -82,7 +82,7 @@ def test_provider_omission_is_not_retried_every_run_and_valid_values_are_preserv
         state = db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001))
         assert state.status == "provider_omitted"
         assert state.provider_omitted is True
-        assert state.next_retry_at == KICKOFF + dt.timedelta(days=7)
+        assert state.next_retry_at.replace(tzinfo=UTC) == KICKOFF + dt.timedelta(days=7)
 
         early = sync_fixture_stats(
             db, league="epl", season=2025, api=api, at=KICKOFF + dt.timedelta(days=2)
@@ -118,7 +118,7 @@ def test_transient_provider_error_uses_exponential_backoff():
         db.commit()
         state = db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001))
         assert state.status == "failed"
-        assert state.next_retry_at == KICKOFF + dt.timedelta(hours=1)
+        assert state.next_retry_at.replace(tzinfo=UTC) == KICKOFF + dt.timedelta(hours=1)
 
         too_soon = sync_fixture_stats(
             db, league="epl", season=2025, api=api, at=KICKOFF + dt.timedelta(minutes=30)
