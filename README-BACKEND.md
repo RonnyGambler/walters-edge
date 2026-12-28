@@ -61,6 +61,10 @@ Los canales `/ws/matches` y `/ws/top5` requieren un ticket efímero. El cliente 
 3. Solicitar un ticket nuevo para cada conexión: dura 60 segundos y se consume una sola vez.
 
 No envíes el JWT de acceso en la URL del WebSocket. Si el ticket expira, se reutiliza o no es válido, el servidor rechaza la conexión.
+## Fuentes de datos
+
+Consulta [`docs/data-sources.md`](docs/data-sources.md) para conocer las fuentes gratuitas, sus límites, licencias, qué está realmente conectado y qué datos (como lineups/lesiones) todavía no están disponibles. No se deben interpretar campos ausentes como confirmaciones de que un jugador está disponible.
+
 ## Cómo funciona
 - **Fórmula Walters** (`engine/walters.py`): power ratings, ajustes (lesiones, viaje, descanso, clima, localía por liga), Delta frente a la línea real de la casa, Edge en puntos porcentuales.
 - **Unidades por Edge** (`calcular_stake`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.9 → 2u · 13–14.9 → 2.5u · ≥15 → 3u. Techo absoluto 3u (3 % del bankroll). Kelly fraccional al 15 % solo como referencia.
