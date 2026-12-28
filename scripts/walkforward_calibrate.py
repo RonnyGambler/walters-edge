@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT); import tests._shims  # noqa: E402,F401
 from app.engine import calibration as cal                       # noqa: E402
 from app.engine.sport_calibration import split_by_date             # noqa: E402
 from app.providers.http_clients import get_sd                       # noqa: E402
-from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
+from app.engine.walters import WaltersEngine                        # noqa: E402
 
 OUT = os.path.join(ROOT, "app", "engine", "calibration_candidate.json")
 
