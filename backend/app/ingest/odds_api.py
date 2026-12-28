@@ -70,9 +70,15 @@ class OddsApi:
     def _normalize(ev: dict) -> dict:
         home, away = ev["home_team"], ev["away_team"]
         sp_h, sp_a, h2h_h, h2h_a, h2h_d, tot = [], [], [], [], [], []
+        market_updates = {"spreads": [], "h2h": [], "totals": []}
         for bk in ev.get("bookmakers", []):
             for mk in bk.get("markets", []):
                 key = mk.get("key")
+                if key in market_updates and mk.get("last_update"):
+                    try:
+                        market_updates[key].append(_parse_dt(mk["last_update"]))
+                    except (TypeError, ValueError):
+                        pass
                 for oc in mk.get("outcomes", []):
                     nm, pt, pr = oc.get("name"), oc.get("point"), oc.get("price")
                     if key == "spreads" and pt is not None:
@@ -105,6 +111,10 @@ class OddsApi:
             un = [pr for n, p, pr in tot if n == "Under" and p == line]
             if ov and un:
                 markets["totals"] = {"line": line, "price_home": _avg(ov), "price_away": _avg(un), "n_books": len(ov)}
+        for api_key, market_name in (("spreads", "spread"), ("h2h", "h2h"), ("totals", "totals")):
+            if market_name in markets and market_updates[api_key]:
+                # La hora conservadora es la más antigua de las cuotas agregadas, no la hora de descarga.
+                markets[market_name]["fetched_at"] = min(market_updates[api_key])
         return {"ext_id": ev["id"], "home": home, "away": away, "kickoff": _parse_dt(ev["commence_time"]), "markets": markets}
 
 
