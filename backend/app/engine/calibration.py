@@ -218,7 +218,7 @@ def edge_pct(p_cal: Optional[float], p_implied_novig: Optional[float]) -> Option
 
 # ------------------------------------------------------------------ guardrails
 def units_for_edge(edge: Optional[float], max_units: float = MAX_UNITS) -> float:
-    """<5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–12 → 2 · ≥12 → 0 (outlier). Techo `max_units` (≤3)."""
+    """<5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–13 → 2 · ≥13 → 0 (outlier). Techo `max_units` (≤3)."""
     if edge is None or edge < MIN_EDGE or edge >= OUTLIER_EDGE:
         return 0.0
     cap = min(float(max_units), MAX_UNITS)
