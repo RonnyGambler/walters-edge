@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-28T04:38:45Z",
+ "generated": "2026-12-28T05:57:44Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 882,
-  "pendientes": 697,
+  "registrados": 945,
+  "pendientes": 760,
   "liquidados": 184,
   "ganadas": 91.0,
   "perdidas": 86.5,
@@ -29,8 +29,8 @@
  },
  "por_tier": {
   "oficial": {
-   "registrados": 149,
-   "pendientes": 52,
+   "registrados": 165,
+   "pendientes": 68,
    "liquidados": 97,
    "ganadas": 48,
    "perdidas": 49,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 733,
-   "pendientes": 645,
+   "registrados": 780,
+   "pendientes": 692,
    "liquidados": 87,
    "ganadas": 43.0,
    "perdidas": 37.5,
@@ -65,8 +65,8 @@
  },
  "por_deporte": {
   "NBA": {
-   "registrados": 69,
-   "pendientes": 2,
+   "registrados": 71,
+   "pendientes": 4,
    "liquidados": 67,
    "ganadas": 35,
    "perdidas": 32,
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 82,
-   "pendientes": 52,
+   "registrados": 96,
+   "pendientes": 66,
    "liquidados": 30,
    "ganadas": 13,
    "perdidas": 17,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 673,
-   "pendientes": 636,
+   "registrados": 720,
+   "pendientes": 683,
    "liquidados": 37,
    "ganadas": 15,
    "perdidas": 16.5,
@@ -297,8 +297,8 @@
    "fecha": "2026-12-27"
   },
   {
-   "registrados": 10,
-   "pendientes": 10,
+   "registrados": 12,
+   "pendientes": 12,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -369,8 +369,8 @@
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 22,
-   "pendientes": 22,
+   "registrados": 23,
+   "pendientes": 23,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -387,8 +387,8 @@
    "fecha": "2027-01-01"
   },
   {
-   "registrados": 654,
-   "pendientes": 654,
+   "registrados": 681,
+   "pendientes": 681,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -403,6 +403,24 @@
    "clv_medio_pts": null,
    "disputados": 0,
    "fecha": "2027-01-02"
+  },
+  {
+   "registrados": 33,
+   "pendientes": 33,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2027-01-03"
   }
  ],
  "meses": [
