@@ -374,3 +374,92 @@ def test_duplicate_fixture_across_provider_pages_cannot_be_certified_complete():
         assert state.status == "partial"
         assert "coverage mismatch" in state.error
     engine.dispose()
+
+
+
+def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
+    import os
+    import threading
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    import pytest
+
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url.startswith(("postgresql://", "postgresql+")):
+        pytest.skip("requires PostgreSQL row-level locking")
+    from sqlalchemy import create_engine
+    engine = create_engine(database_url, pool_size=3, max_overflow=0)
+
+    tag = uuid.uuid4().hex[:8]
+    league = f"ci-{tag}"
+    fixture_ids = [810001, 810002]
+    page_one_entered = threading.Event()
+    release_page_one = threading.Event()
+    second_started = threading.Event()
+    calls = []
+    calls_lock = threading.Lock()
+
+    class BlockingApi:
+        def iter_fixture_pages(self, requested_league, start_date, end_date, *,
+                               season, start_page, expected_total_pages):
+            with calls_lock:
+                calls.append((start_page, expected_total_pages))
+            if start_page == 1:
+                page_one_entered.set()
+                assert release_page_one.wait(timeout=10)
+            total = 2
+            pages = [
+                [_fixture(fixture_ids[0])],
+                [_fixture(fixture_ids[1])],
+            ]
+            for page in range(start_page, total + 1):
+                yield page, total, pages[page - 1]
+
+    api = BlockingApi()
+
+    def worker(*, mark_started=False):
+        if mark_started:
+            second_started.set()
+        with Session(engine) as db:
+            result = sync_next_fixture_page(
+                db, league=league, start_date=START, end_date=END,
+                season=2025, api=api,
+            )
+            db.commit()
+            return result
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(worker)
+            assert page_one_entered.wait(timeout=5)
+            second = pool.submit(worker, mark_started=True)
+            assert second_started.wait(timeout=2)
+            with pytest.raises(TimeoutError):
+                second.result(timeout=0.2)
+            release_page_one.set()
+            first_result = first.result(timeout=10)
+            second_result = second.result(timeout=10)
+
+        assert first_result["page"] == 1
+        assert second_result["page"] == 2
+        assert sorted(calls) == [(1, None), (2, 2)]
+
+        with Session(engine) as db:
+            result = reconcile_fixture_backfill(
+                db, league=league, start_date=START, end_date=END, season=2025
+            )
+            assert result == {
+                "status": "complete", "complete": True, "fetched": 2, "stored": 2
+            }
+            db.commit()
+    finally:
+        release_page_one.set()
+        with Session(engine) as cleanup:
+            cleanup.query(Match).filter_by(league=league).delete()
+            cleanup.query(HistoricalSyncState).filter_by(
+                provider="api_football", sport="SOC", competition=league,
+                data_type="fixtures", season="2025",
+                window_key=f"{START:%Y%m%d}:{END:%Y%m%d}",
+            ).delete()
+            cleanup.commit()
+        engine.dispose()
