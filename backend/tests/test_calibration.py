@@ -290,7 +290,7 @@ class SportCalibrationIsolation(unittest.TestCase):
 
     def test_unsupported_sport_fails_closed(self):
         with self.assertRaises(ValueError):
-            cal.load_params_for_sport("NFL")
+            cal.load_params_for_sport("TENNIS")
 
 
 if __name__ == "__main__":
