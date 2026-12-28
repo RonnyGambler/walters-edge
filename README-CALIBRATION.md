@@ -15,11 +15,12 @@ alembic upgrade head
 # 3a) CSV legado: análisis exploratorio, no elegible para activar apuestas
 python ../scripts/walkforward_calibrate.py --csv partidos.csv --block-days 14
 # 3b) predicciones liquidadas de la BD, filtradas por versión exacta del motor
+#     salida exploratoria agrupada: NO elegible para activación hasta calibración runtime por deporte
 python ../scripts/walkforward_calibrate.py --from-db
 # (prueba sintética: --synthetic; solo pruebas, nunca elegible)
 
 # 4) revisar calibration_candidate.json: métricas, tamaño de hold-out y provenance.
-#    Solo >=300 predicciones liquidadas y versionadas del motor vigente pueden optar.
+#    Solo >=300 predicciones liquidadas y versionadas del motor vigente pueden optar; el runtime actual aún comparte calibración NBA/SOC, por lo que el pool mixto no es elegible. La activación por deporte requiere primero selector runtime independiente.
 #    Copiar el candidato revisado a calibration.json en el almacenamiento persistente.
 #    Después, activar explícitamente con POST /api/admin/calibration/activate.
 ```
