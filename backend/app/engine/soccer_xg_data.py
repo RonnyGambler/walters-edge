@@ -212,6 +212,6 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
     )
     return LeagueXGBaseline(
         league=league, as_of=target, fixtures=len(home_values),
-        home_xg=league_mean, away_xg=league_mean, league_xg=league_mean,
+        home_xg=home_mean, away_xg=away_mean, league_xg=league_mean,
         home_multiplier=shrunk_home_multiplier,
     )
