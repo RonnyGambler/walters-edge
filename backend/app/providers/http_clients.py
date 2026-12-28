@@ -154,10 +154,16 @@ class TheOddsApiClient(Base):
         ev = []
         for e in j:
             rows = []
+            market_updates = []
             for b in e.get("bookmakers", []):
                 for mk in b.get("markets", []):
                     if mk.get("key") != "spreads":
                         continue
+                    if mk.get("last_update"):
+                        try:
+                            market_updates.append(dt.datetime.fromisoformat(str(mk["last_update"]).replace("Z", "+00:00")))
+                        except (TypeError, ValueError):
+                            pass
                     o = {x["name"]: x for x in mk.get("outcomes", []) if x.get("name") in (e["home_team"], e["away_team"])}
                     h, a = o.get(e["home_team"]), o.get(e["away_team"])
                     if h and a and h.get("point") is not None and h.get("price") and a.get("price"):
@@ -166,7 +172,8 @@ class TheOddsApiClient(Base):
                 pt = Counter(r[0] for r in rows).most_common(1)[0][0]
                 same = [r for r in rows if r[0] == pt]
                 ev.append({"home": e["home_team"], "away": e["away_team"], "commence": e.get("commence_time"), "line": -pt,
-                           "price_home": st.median(r[1] for r in same), "price_away": st.median(r[2] for r in same), "books": len(same)})
+                           "price_home": st.median(r[1] for r in same), "price_away": st.median(r[2] for r in same), "books": len(same),
+                           "fetched_at": min(market_updates) if market_updates else None})
         return self.out(ev)
 
 
