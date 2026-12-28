@@ -1,8 +1,8 @@
-"""Calibración de probabilidades (Platt) y guardrails de Edge. Módulo PURO: solo biblioteca estándar.
+"""Calibración de probabilidades (Platt) y guardrails de Edge. Módulo PURO: solo biblioteca estándar. La calibración live se aísla por deporte y versión.
 
 Flujo en producción:
-    p_raw  = Φ(Delta / sd)              (la conversión que ya existía; ver WaltersEngine.evaluate)
-    p_cal  = sigmoid(A * logit(p_raw) + B)   con A, B de calibration.json (entrenados offline, walk-forward)
+    p_raw  = sigmoid(1.702 * |Delta| / sd) (WaltersCore; sd por deporte)
+    p_cal  = sigmoid(A * logit(p_raw) + B)   con parámetros independientes por deporte
     edge   = p_cal − p_implied_novig
 El Delta es solo una señal direccional y de ranking; lo que se compara con la casa es p_cal.
 
@@ -87,12 +87,12 @@ def load_params(path: Optional[str] = None) -> dict:
             if not valid_provenance:
                 out["active"] = False
                 out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
-        elif out["active"]:
-            metrics = out.get("metrics") or {}
-            if not metrics or not should_activate(metrics.get("brier_before", 9), metrics.get("brier_after", 9),
-                                                  metrics.get("logloss_before", 9), metrics.get("logloss_after", 9)):
-                out["active"] = False
-                out["reason"] = "calibración inactiva: no mejora Brier y log-loss en hold-out"
+            else:
+                metrics = out.get("metrics") or {}
+                if not metrics or not should_activate(metrics.get("brier_before", 9), metrics.get("brier_after", 9),
+                                                      metrics.get("logloss_before", 9), metrics.get("logloss_after", 9)):
+                    out["active"] = False
+                    out["reason"] = "calibración inactiva: no mejora Brier y log-loss en hold-out"
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
