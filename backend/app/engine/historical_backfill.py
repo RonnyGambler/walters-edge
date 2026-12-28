@@ -1,0 +1,177 @@
+"""Page-at-a-time, transaction-safe API-Football historical fixture backfill."""
+from __future__ import annotations
+
+import datetime as dt
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from ..ingest.api_football import ApiFootball
+from ..models import HistoricalSyncState, Match, Team
+from .historical_sync import SyncScope, begin_sync, finish_sync, get_or_create_sync_state
+
+
+PROVIDER = "api_football"
+NORMALIZER_VERSION = "api-football-fixtures-v1"
+FINAL_STATUSES = {"FT", "AET", "PEN"}
+
+
+def _team(db: Session, name: str, api_id: int) -> Team:
+    team = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == api_id))
+    if team is None:
+        team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == name))
+    if team is None:
+        team = Team(sport="SOC", name=name, short=name, api_id=api_id)
+        db.add(team)
+        db.flush()
+    elif team.api_id is None:
+        team.api_id = api_id
+    return team
+
+
+def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
+    fixture_id = fixture["fixture_id"]
+    ext_id = f"af-{fixture_id}"
+    match = db.scalar(select(Match).where(Match.league == league, Match.ext_id == ext_id))
+    if match is None:
+        match = db.scalar(select(Match).where(Match.league == league, Match.fixture_id == fixture_id))
+    home = _team(db, fixture["home"], fixture["home_api_id"])
+    away = _team(db, fixture["away"], fixture["away_api_id"])
+    kickoff = fixture["date"]
+    if match is None:
+        match = Match(
+            sport="SOC", league=league, ext_id=ext_id,
+            home_id=home.id, away_id=away.id, kickoff=kickoff,
+        )
+        db.add(match)
+        outcome = "inserted"
+    else:
+        outcome = "updated" if (
+            match.kickoff != kickoff or match.home_id != home.id or match.away_id != away.id
+            or match.fixture_id != fixture_id
+        ) else "skipped"
+        match.ext_id = ext_id
+        match.home_id, match.away_id = home.id, away.id
+        match.kickoff = kickoff
+    match.fixture_id = fixture_id
+
+    status = fixture.get("status")
+    home_score, away_score = fixture.get("home_goals"), fixture.get("away_goals")
+    # Never erase a verified result with an incomplete or non-final provider response.
+    if status in FINAL_STATUSES and home_score is not None and away_score is not None:
+        if match.status != "final" or match.home_score != home_score or match.away_score != away_score:
+            if outcome == "skipped":
+                outcome = "updated"
+            match.status = "final"
+            match.home_score, match.away_score = home_score, away_score
+    elif match.status != "final":
+        if match.status != "scheduled":
+            if outcome == "skipped":
+                outcome = "updated"
+            match.status = "scheduled"
+    db.flush()
+    return outcome
+
+
+def _scope(league: str, season: int) -> SyncScope:
+    return SyncScope(PROVIDER, "SOC", league, "fixtures", str(season))
+
+
+def sync_next_fixture_page(
+    db: Session,
+    *,
+    league: str,
+    start_date: dt.date,
+    end_date: dt.date,
+    season: int,
+    api: ApiFootball | None = None,
+) -> dict:
+    """Persist exactly one API page and its cursor in the caller's transaction.
+
+    The caller must commit the transaction after this function returns. A rollback
+    undoes both fixture upserts and cursor advancement, making retry safe.
+    """
+    if end_date < start_date:
+        raise ValueError("end_date cannot precede start_date")
+    scope = _scope(league, season)
+    state = get_or_create_sync_state(db, scope)
+    if state.status == "complete":
+        return {"status": "complete", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
+    cursor = state.cursor or "page:1"
+    if cursor.startswith("reconcile:"):
+        return {"status": "awaiting_reconciliation", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
+    if not cursor.startswith("page:"):
+        raise ValueError("unrecognized historical sync cursor")
+    try:
+        page = int(cursor.split(":", 1)[1].split(";", 1)[0])
+        total_pages = int(cursor.split("total:", 1)[1]) if ";total:" in cursor else None
+    except (TypeError, ValueError):
+        raise ValueError("malformed historical sync cursor") from None
+    if page < 1 or (total_pages is not None and total_pages < page):
+        raise ValueError("invalid page cursor")
+
+    state = begin_sync(db, scope)
+    iterator = (api or ApiFootball()).iter_fixture_pages(
+        league, start_date, end_date, season=season,
+        start_page=page, expected_total_pages=total_pages,
+    )
+    try:
+        current, reported_total, fixtures = next(iterator)
+    except StopIteration:
+        raise RuntimeError("API-Football returned no page for the requested cursor") from None
+    if current != page:
+        raise RuntimeError("API-Football page iterator returned an unexpected page")
+
+    counts = {"inserted": 0, "updated": 0, "skipped": 0}
+    for fixture in fixtures:
+        counts[_upsert_fixture(db, league, fixture)] += 1
+
+    is_last = current == reported_total
+    next_cursor = f"reconcile:{reported_total}" if is_last else f"page:{current + 1};total:{reported_total}"
+    finish_sync(
+        db, state, status="partial", fetched=len(fixtures),
+        inserted=counts["inserted"], updated=counts["updated"], skipped=counts["skipped"],
+        cursor=next_cursor, normalizer_version=NORMALIZER_VERSION,
+    )
+    return {
+        "status": "awaiting_reconciliation" if is_last else "partial",
+        "page": current, "total_pages": reported_total,
+        "done": is_last, **counts, "fetched": len(fixtures),
+    }
+
+
+def reconcile_fixture_backfill(
+    db: Session,
+    *,
+    league: str,
+    start_date: dt.date,
+    end_date: dt.date,
+    season: int,
+) -> dict:
+    """Mark a season complete only when stored distinct fixture IDs match all fetched rows."""
+    scope = _scope(league, season)
+    state = get_or_create_sync_state(db, scope)
+    if not state.cursor or not state.cursor.startswith("reconcile:"):
+        raise ValueError("fixture pages have not all been processed")
+    expected_pages = int(state.cursor.split(":", 1)[1])
+    stored = db.scalar(
+        select(func.count(func.distinct(Match.fixture_id))).where(
+            Match.sport == "SOC", Match.league == league,
+            Match.fixture_id.is_not(None),
+            func.date(Match.kickoff) >= start_date.isoformat(),
+            func.date(Match.kickoff) <= end_date.isoformat(),
+        )
+    ) or 0
+    fetched = state.records_fetched
+    if stored != fetched:
+        state.status = "partial"
+        state.error = f"coverage mismatch: fetched={fetched}, stored_distinct={stored}, pages={expected_pages}"
+        state.updated_at = dt.datetime.now(dt.timezone.utc)
+        return {"status": "partial", "complete": False, "fetched": fetched, "stored": stored}
+    finish_sync(
+        db, state, status="complete", cursor=f"complete:{expected_pages}",
+        window_start=dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.timezone.utc),
+        window_end=dt.datetime.combine(end_date, dt.time.max, tzinfo=dt.timezone.utc),
+        normalizer_version=NORMALIZER_VERSION,
+    )
+    return {"status": "complete", "complete": True, "fetched": fetched, "stored": stored}
