@@ -1,6 +1,7 @@
 name: Backend P0 tests
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "backend/**"
       - ".github/workflows/backend-tests.yml"
