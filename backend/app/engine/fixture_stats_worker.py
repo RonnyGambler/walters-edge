@@ -221,7 +221,15 @@ def sync_fixture_stats(
             db.scalar(select(TeamStat).where(TeamStat.team_id == team.id, TeamStat.fixture_id == match.fixture_id))
             for team in (home, away)
         ]
-        if all(row is not None and _valid_xg(row.xg_for) and _valid_xg(row.xg_against) for row in existing):
+        identities_valid = (
+            existing[0] is not None
+            and _identity_matches(existing[0], match, team_id=home.id, opponent=away.name, venue="H")
+            and existing[1] is not None
+            and _identity_matches(existing[1], match, team_id=away.id, opponent=home.name, venue="A")
+        )
+        if identities_valid and all(
+            _valid_xg(row.xg_for) and _valid_xg(row.xg_against) for row in existing
+        ):
             state.status = COMPLETE
             state.provider_omitted = False
             state.last_success_at = stamp
@@ -255,8 +263,14 @@ def sync_fixture_stats(
             state.status = FAILED
             state.provider_omitted = False
             state.error = str(exc)[:500]
-            state.next_retry_at = stamp + _retry_delay(state.attempts)
+            budget_exhausted = "presupuesto diario agotado" in str(exc).lower()
+            state.next_retry_at = stamp + (
+                dt.timedelta(days=1) if budget_exhausted else _retry_delay(state.attempts)
+            )
             counts["failed"] += 1
+            if budget_exhausted:
+                # Stop the batch; every subsequent provider request would fail too.
+                break
         except ValueError as exc:
             state.status = FAILED
             state.provider_omitted = False
