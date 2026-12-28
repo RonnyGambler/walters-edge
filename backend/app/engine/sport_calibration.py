@@ -31,10 +31,16 @@ def prepare_predictions(rows: Iterable[tuple]) -> list[tuple]:
         if len(row) != 3:
             continue
         try:
-            day, probability, result = _date(row[0]), float(row[1]), int(row[2])
+            day = _date(row[0])
+            if isinstance(row[1], bool) or isinstance(row[2], bool):
+                continue
+            probability = float(row[1])
+            result = row[2]
         except (TypeError, ValueError, OverflowError):
             continue
-        if not math.isfinite(probability) or not 0 < probability < 1 or result not in (0, 1):
+        # Do not coerce fractional labels (e.g. 0.8 -> 0) into valid outcomes.
+        if (not math.isfinite(probability) or not 0 < probability < 1
+                or not isinstance(result, int) or result not in (0, 1)):
             continue
         out.append((day, probability, result))
     return sorted(out, key=lambda item: item[0])
@@ -70,8 +76,16 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         inactive["reason"] = f"datos insuficientes para {sport}: {len(data)} < {min_rows}"
         return inactive
 
-    cut = int(len(data) * train_fraction)
-    train, holdout = data[:cut], data[cut:]
+    # Split by whole calendar dates: observations from one matchday must
+    # never be divided between calibration training and temporal holdout.
+    unique_days = sorted({day for day, _, _ in data})
+    day_cut = int(len(unique_days) * train_fraction)
+    if day_cut < 1 or day_cut >= len(unique_days):
+        inactive["reason"] = "fechas insuficientes para separar train/holdout"
+        return inactive
+    train_days = set(unique_days[:day_cut])
+    train = [row for row in data if row[0] in train_days]
+    holdout = [row for row in data if row[0] not in train_days]
     if len(train) < 10 or len(holdout) < 10:
         inactive["reason"] = "muestra insuficiente en train/holdout"
         return inactive
@@ -91,6 +105,8 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         "logloss_after": cal.log_loss(calibrated, ys),
         "n_train": len(train),
         "n_holdout": len(holdout),
+        "train_end": train[-1][0].isoformat(),
+        "holdout_start": holdout[0][0].isoformat(),
     }
     improved = cal.should_activate(
         metrics["brier_before"], metrics["brier_after"],
