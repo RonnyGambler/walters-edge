@@ -37,10 +37,13 @@ class TheOddsApi(BaseProvider):
             raise SourceError(f"liga no soportada: {league}")
         if SPORT_KEYS[league] not in self._active():
             return []                                    # fuera de temporada: no gasta créditos
-        self._spend(3 * len(settings.odds_regions.split(",")))
+        # Una sola fuente de spread por liga: EU para fútbol y US para NBA.
+        # El mismo snapshot lo consumen la ingesta tradicional y el motor activo.
+        region = "eu" if league != "nba" else "us"
+        self._spend(1)
         now = dt.datetime.now(dt.timezone.utc)
         return self.api.http.get(f"sports/{SPORT_KEYS[league]}/odds", {
-            "apiKey": settings.odds_api_key, "regions": settings.odds_regions, "markets": "h2h,spreads,totals",
+            "apiKey": settings.odds_api_key, "regions": region, "markets": "spreads",
             "oddsFormat": "decimal", "dateFormat": "iso", "commenceTimeFrom": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "commenceTimeTo": (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")})
 
