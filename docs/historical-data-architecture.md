@@ -99,6 +99,12 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 - Fetch missing statistics selectively and retry provider gaps at a controlled cadence.
 - Keep live odds, injuries, lineups, weather, and news on their separate freshness policies.
 
+### Phase E — model integration (first shadow path added)
+- Added `backend/app/engine/soccer_shadow.py`: explicit pregame cutoff, verified league/team xG loaders, xG ratings, Poisson 1X2 probabilities, provenance snapshots, and write-once stake-free shadow persistence.
+- The candidate abstains when the league baseline or either team's verified xG sample is insufficient.
+- The league home effect is now shrunk towards neutral using a documented 30-fixture prior-equivalent weight; raw home/away xG means remain separately recorded.
+- This is a callable research path only: it is not scheduled, not wired to live picks, and does not set stakes. Latest changes are awaiting CI.
+
 ### Phase E — model integration
 - Build ratings and xG baselines from the verified local archive.
 - Generate features strictly as-of kickoff and record data coverage/provenance in shadow predictions.
