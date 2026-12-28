@@ -1,0 +1,102 @@
+# Historical data store and incremental synchronization
+
+**Status:** architecture decision / implementation plan (not yet an active ingestion feature).
+**Target branch:** `staging/p0-security`.
+
+## Decision
+
+WolfEdge should treat its relational database as the durable historical source of truth for normalized sports data. External providers should be used for initial backfills, incremental updates, corrections, and genuinely time-sensitive information—not to repeatedly download the same completed history.
+
+This is an incremental-sync architecture, not a promise that providers will never be called again. Providers can correct old results, add delayed statistics, change fixture metadata, or expose previously missing coverage. WolfEdge must reconcile a bounded recent window and support deliberate backfills without re-downloading the entire archive.
+
+## Data classes and refresh policy
+
+| Data | Persistence / refresh policy |
+|---|---|
+| Teams and competition identity | Persist stable internal IDs plus provider IDs; refresh metadata only when missing or changed. |
+| Fixtures and completed results | Persist every normalized fixture. Increment from the last successful cursor/watermark; periodically reconcile a bounded recent period for postponements and corrections. |
+| Historical team statistics and xG | Persist by team + provider fixture identity. Fetch only missing/incomplete statistics; retry known provider gaps on a slower schedule. |
+| Odds | Keep timestamped snapshots separately from match history. Odds are time-sensitive and must not be treated as immutable historical facts. |
+| Injuries, lineups, weather, news | Store source timestamp and provenance; refresh according to their short validity windows. Never reuse stale values as current. |
+| Model features and predictions | Store immutable, timestamped feature/source snapshots and model version for audit and walk-forward evaluation. |
+
+## Required synchronization control
+
+Introduce a durable sync-state record keyed by provider, sport, competition, data type, and (where applicable) season. It should record:
+
+- last successful cursor/date or completed interval;
+- last attempt and last successful sync timestamps;
+- status (never started, running, complete, partial, failed);
+- pages/records fetched, inserted, updated, skipped, and rejected;
+- provider and schema/normalizer version;
+- error summary and retry eligibility.
+
+A sync run must be idempotent. A retry must not duplicate fixtures or statistics. Use provider IDs and stable uniqueness constraints, not team-name matching alone. Persist state only after the corresponding data transaction succeeds; partial page ingestion must be resumable.
+
+## Initial backfill and incremental operation
+
+1. Discover supported competitions/seasons and provider coverage before selecting a historical range.
+2. Backfill one competition/season in bounded date windows and provider pagination limits.
+3. Normalize teams and fixtures, preserve provider IDs, validate dates, scores, statuses, and home/away identity.
+4. Fetch detailed statistics only for completed fixtures where the required records are absent or incomplete.
+5. Reconcile counts and sampled records against the provider before marking a season complete.
+6. Thereafter request only new/changed fixtures after the watermark, plus a bounded correction window. Re-fetch detail only for records whose required fields are missing or whose source reports a change.
+7. Schedule low-frequency audits/backfills for known gaps and provider corrections.
+
+A season is not marked complete merely because a request succeeded. Completion requires verified coverage for the selected provider/competition/date range. Unsupported historical seasons remain explicitly partial/unknown.
+
+## Integrity and modeling safeguards
+
+- Keep raw provider payloads only where permitted and useful for audit; normalized rows must retain provider, fetched/observed timestamps, and a source identifier.
+- Distinguish event time (kickoff/stat date) from ingestion time (when WolfEdge received it).
+- Never overwrite a valid historical record with null or lower-quality data. Corrections must be explicit and auditable.
+- If a provider corrects a final score or statistic, update the canonical record with an audit trail and mark dependent ratings/features for recomputation.
+- All model queries must apply strict as-of cutoffs. Historical backfills must never leak information that was unavailable before a past kickoff into a historical prediction.
+- A cache is an optimization, not the historical database. Redis/cache expiry must never delete the only copy of historical records.
+- External-source licensing, retention, attribution, and commercial-use terms must be checked per provider and dataset before bulk backfill.
+
+## Current implementation audit (2026-12-28)
+
+The current schema already persists `Team`, `Match`, and `TeamStat` records, and the provider registry has a TTL cache that now returns a fresh cached response before calling a provider. This is useful groundwork, but it is not yet a durable historical synchronization system.
+
+Important limitations found in the current ingestion path:
+
+- `ingest_results(bootstrap=True)` requests API-Football results from August of the current season (or season-start approximation), not a complete multi-season archive.
+- Normal scheduled soccer result ingestion requests only a short recent interval (currently three days); it does not maintain a per-competition historical watermark.
+- `refresh_team_stats` asks API-Football for each relevant team's last ten fixtures and fetches fixture statistics when a team's row has no xG. This is not yet governed by a persistent competition/season sync ledger.
+- The provider registry cache is TTL-based and therefore cannot replace durable historical rows or a resumable backfill state.
+- The existing verified xG loaders consume stored `TeamStat` rows joined to completed `Match` rows. They do not themselves populate a complete historical archive.
+- The shadow prediction ledger stores model predictions and provenance, not the full source history.
+
+Therefore the Premier League example is only partially supported today: WolfEdge can retain records it has ingested, but it cannot yet guarantee a one-time complete Premier League historical load followed by efficient incremental-only updates.
+
+## Phased implementation
+
+### Phase A — inventory and contracts
+- Audit the exact API-Football fixture/statistics methods, provider pagination, season identifiers, response limits, and corrections behavior.
+- Confirm production database persistence and provider licensing/retention limits.
+- Define competition/season identifiers and normalized coverage rules.
+
+### Phase B — durable sync ledger
+- Add a migration-backed sync-state table and service.
+- Add idempotent upsert/reconciliation helpers and transaction-safe watermark advancement.
+- Add tests for retries, partial failures, duplicate pages, provider corrections, and concurrent sync workers.
+
+### Phase C — historical backfill
+- Implement a bounded, resumable backfill command/task per competition and season.
+- Start with the priority soccer competitions; do not assume every season has xG coverage.
+- Report coverage and missing fields before marking a season complete.
+
+### Phase D — incremental maintenance
+- Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
+- Fetch missing statistics selectively and retry provider gaps at a controlled cadence.
+- Keep live odds, injuries, lineups, weather, and news on their separate freshness policies.
+
+### Phase E — model integration
+- Build ratings and xG baselines from the verified local archive.
+- Generate features strictly as-of kickoff and record data coverage/provenance in shadow predictions.
+- Compare model outputs and data completeness before any activation.
+
+## Acceptance criteria
+
+The feature is complete only when a second sync of an already complete season makes no unnecessary provider calls; new fixtures are inserted; changed results are reconciled; missing statistics are retried selectively; failed/partial runs resume safely; concurrent runs cannot corrupt watermarks; and historical model queries remain free of future-data leakage.
