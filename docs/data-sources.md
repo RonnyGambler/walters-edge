@@ -36,7 +36,7 @@ La configuración de staging se ha rediseñado para el plan gratuito, sin aument
 
 - **Ligas prioritarias:** NBA, Premier League, LaLiga, Serie A, Bundesliga y Champions League.
 - **Mercado:** solo spreads, una región por deporte (US para NBA y EU para fútbol): 1 crédito por liga y ciclo.
-- **Caché compartida:** la ingesta tradicional y el motor activo consumen el mismo snapshot del registro de proveedores; ambos jobs programados usan la misma ventana de 72 horas y caché de 12 horas. Se elimina la segunda consulta directa del motor activo.
+- **Caché compartida:** la ingesta tradicional y el motor activo consumen el mismo snapshot del registro de proveedores; el registro devuelve primero la caché vigente, sin llamar otra vez al proveedor. Ambos jobs programados usan la misma ventana de 72 horas y caché de 12 horas. Se elimina la segunda consulta directa del motor activo.
 - **Frecuencia presupuestada:** hasta dos ciclos completos al día = 12 créditos/día. Los resultados de NBA usan 2 créditos/día; los resultados de fútbol proceden de API-Football. Consumo teórico máximo: 14 créditos/día o 420 créditos en 30 días, dentro del tope interno de 16/día y 450/mes (reserva mensual de 30 créditos).
 - **Frescura:** el motor activo rechaza cuotas cuyo timestamp de mercado tenga más de 60 minutos. Por tanto, con el plan gratuito habrá ventanas sin selecciones cuando el snapshot ya no sea fresco; se prefiere abstenerse antes que presentar una cuota antigua como actual.
 - **Cobertura de mercados:** h2h y totals dejan de descargarse en esta ruta de bajo coste. La generación activa prioriza spread; no se debe inferir disponibilidad de otros mercados.
