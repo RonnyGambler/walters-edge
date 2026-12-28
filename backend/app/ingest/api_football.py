@@ -77,8 +77,71 @@ class ApiFootball:
         cache.set_json(key, response, self._cache_ttl(path, params))
         return response
 
-    def fixtures_between(self, league: str, d1: dt.date, d2: dt.date) -> list:
-        res = self._get("fixtures", {"league": LEAGUE_IDS[league], "season": season_for(d1), "from": d1.isoformat(), "to": d2.isoformat()})
+    def _get_paginated(self, path: str, params: dict) -> list:
+        """Fetch every API page and fail closed if pagination metadata is absent or inconsistent."""
+        self._need_key()
+        page = 1
+        total_pages = None
+        combined = []
+        seen_page_signatures = set()
+        while total_pages is None or page <= total_pages:
+            page_params = {**params, "page": page}
+            payload = json.dumps({"path": path, "params": page_params}, sort_keys=True,
+                                 default=str, separators=(",", ":"))
+            key = "api_football_page:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+            hit = cache.get_json(key)
+            if hit is not None:
+                data = hit
+            else:
+                budget = max(0, int(settings.api_football_daily_request_budget))
+                day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
+                used = int(cache.get_json(day_key) or 0)
+                if budget and used >= budget:
+                    raise SourceError(
+                        f"API-Football: presupuesto diario agotado ({used}/{budget}); "
+                        "backfill incompleto y reanudable"
+                    )
+                if budget:
+                    cache.set_json(day_key, used + 1, 2 * 86400)
+                data = self.http.get(path, page_params)
+                if data.get("errors"):
+                    raise SourceError(f"API-Football: {data['errors']}")
+                cache.set_json(key, data, self._cache_ttl(path, page_params))
+            paging = data.get("paging") or {}
+            current, reported_total = paging.get("current"), paging.get("total")
+            if not isinstance(current, int) or not isinstance(reported_total, int):
+                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
+            if current != page or reported_total < 1 or (total_pages is not None and reported_total != total_pages):
+                raise SourceError("API-Football: metadatos de paginación inconsistentes")
+            rows = data.get("response")
+            if not isinstance(rows, list):
+                raise SourceError("API-Football: response de fixtures no es una lista")
+            signature = tuple(item.get("fixture", {}).get("id") for item in rows)
+            if signature in seen_page_signatures:
+                raise SourceError("API-Football: página repetida; backfill detenido")
+            seen_page_signatures.add(signature)
+            combined.extend(rows)
+            total_pages = reported_total
+            page += 1
+        fixture_ids = [row.get("fixture", {}).get("id") for row in combined]
+        if None in fixture_ids or len(fixture_ids) != len(set(fixture_ids)):
+            raise SourceError("API-Football: fixtures duplicados o sin ID entre páginas")
+        return combined
+
+    def fixtures_between(self, league: str, d1: dt.date, d2: dt.date,
+                         season: int | None = None) -> list:
+        if league not in LEAGUE_IDS:
+            raise SourceError(f"API-Football: competición no soportada ({league})")
+        if d2 < d1:
+            raise ValueError("d2 must be on or after d1")
+        selected_season = season if season is not None else season_for(d1)
+        if not isinstance(selected_season, int) or selected_season < 2000:
+            raise ValueError("season must be a valid four-digit start year")
+        params = {
+            "league": LEAGUE_IDS[league], "season": selected_season,
+            "from": d1.isoformat(), "to": d2.isoformat(),
+        }
+        res = self._get_paginated("fixtures", params)
         return [self._fixture(x) for x in res]
 
     def last_fixtures(self, team_api_id: int, n: int = 10) -> list:
