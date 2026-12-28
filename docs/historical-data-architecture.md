@@ -131,7 +131,7 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 
 **Status: first selective soccer statistics worker implemented as a callable staging component; automated scheduling and match-analysis hook remain intentionally disconnected pending full validation.**
 
-The first implementation now exists in `backend/app/engine/fixture_stats_worker.py` with a migration-backed `FixtureStatsSync` table. It selects final local soccer fixtures by competition/season, deduplicates provider fixture IDs, requests each fixture once for both teams, preserves valid existing values when the provider returns nulls, validates stored fixture/team/score identity, and records complete, provider-omitted, partial, or failed outcomes. Confirmed provider omissions are retried on a slower seven-day cadence; transient failures use bounded exponential backoff. The worker is callable-only and is not connected to `run_cycle`, a scheduler, or match analysis. SQLite unit tests and a PostgreSQL row-lock contention test have been added; CI validation is pending. No live backfill has been started.
+The first implementation now exists in `backend/app/engine/fixture_stats_worker.py` with a migration-backed `FixtureStatsSync` table. It selects final local soccer fixtures by competition/season, restricts candidates to API-Football `af-` match IDs with positive provider fixture IDs, skips ambiguous duplicate fixture IDs, requests each fixture once for both teams, rejects booleans masquerading as numeric statistics, preserves valid existing values when the provider returns nulls, validates stored fixture/team/score identity, and records complete, provider-omitted, partial, or failed outcomes. Confirmed provider omissions are retried on a slower seven-day cadence; transient failures use bounded exponential backoff. The worker is callable-only and is not connected to `run_cycle`, a scheduler, or match analysis. SQLite unit tests and a PostgreSQL row-lock contention test have been added. The previous staging head passed CI with 215 tests (including PostgreSQL concurrency); the follow-up hardening for positive fixture IDs and boolean-value rejection is awaiting its own CI run. No live backfill has been started.
 
 The code audit found that `refresh_team_stats` in `backend/app/pipeline.py` currently:
 - requests each relevant team's last ten fixtures on every pipeline cycle;
@@ -139,7 +139,7 @@ The code audit found that `refresh_team_stats` in `backend/app/pipeline.py` curr
 - uses `xg_for is None` as its main missing-data test, but does not persist a per-fixture statistics cursor or retry state;
 - may retry provider gaps on every cycle, while the historical sync ledger is not yet used for TeamStat enrichment.
 
-Implementation contract for the next worker:
+Worker contract and safeguards:
 - Select canonical completed API-Football fixtures from the local `Match` table, deduplicated by provider fixture ID, and process each fixture once per batch—not once per team.
 - Fetch only when either side's required statistics are missing/incomplete. Upsert both teams' `TeamStat` rows together, keyed by (team_id, fixture_id), with venue/opponent/score identity checked against the fixture.
 - Never replace valid stored values with null or weaker data. Record provider provenance and observation time; distinguish a confirmed provider omission from a transient request failure so retries are controlled.
@@ -148,7 +148,8 @@ Implementation contract for the next worker:
 - Start with the priority soccer competitions and expand history only to satisfy each model's minimum sample. NBA remains a separate provider/data contract.
 - [x] Add the callable per-fixture soccer statistics worker and migration-backed retry/omission state; SQLite tests cover paired upserts, null preservation, omission cadence, transient backoff, identity conflicts, and transaction rollback.
 - [x] Add PostgreSQL row-lock contention coverage proving two workers do not fetch the same fixture concurrently.
-- [ ] Pass CI on the current staging head before wiring the worker into scheduled or on-demand production paths. A season-wide archive remains optional and deliberate.
+- [x] Pass CI on the worker baseline before further hardening (215 tests, including PostgreSQL concurrency).
+- [ ] Pass CI on the current hardened staging head before wiring the worker into scheduled or on-demand paths. A season-wide archive remains optional and deliberate.
 
 ### Phase D — incremental maintenance
 - Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
