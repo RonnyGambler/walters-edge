@@ -29,7 +29,7 @@ def test_postgres_existing_sync_scope_row_lock_serializes_workers():
     import os
     import threading
     import uuid
-    from concurrent.futures import ThreadPoolExecutor
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
     database_url = os.environ.get("DATABASE_URL", "")
     if not database_url.startswith(("postgresql://", "postgresql+")):
@@ -61,8 +61,9 @@ def test_postgres_existing_sync_scope_row_lock_serializes_workers():
         with ThreadPoolExecutor(max_workers=1) as pool:
             future = pool.submit(competing_worker)
             assert started.wait(timeout=2)
-            # The second worker must wait for the first transaction's FOR UPDATE.
-            assert not future.done()
+            # Prove the competing SELECT FOR UPDATE is actually blocked.
+            with pytest.raises(TimeoutError):
+                future.result(timeout=0.2)
             first.commit()
             assert future.result(timeout=5) == row_id
         first.close()
