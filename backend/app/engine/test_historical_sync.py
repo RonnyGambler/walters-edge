@@ -24,6 +24,59 @@ def _db():
     return create_engine("sqlite:///:memory:")
 
 
+
+def test_postgres_existing_sync_scope_row_lock_serializes_workers():
+    import os
+    import threading
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url.startswith(("postgresql://", "postgresql+")):
+        pytest.skip("requires PostgreSQL row-level locking")
+    engine = create_engine(database_url, pool_size=3, max_overflow=0)
+    scope = SyncScope(
+        "api_football", "SOC", "epl", "fixtures",
+        f"lock-{uuid.uuid4().hex[:10]}", "20261201:20261207",
+    )
+    started = threading.Event()
+
+    try:
+        with Session(engine) as setup:
+            row = get_or_create_sync_state(setup, scope)
+            setup.commit()
+            row_id = row.id
+
+        first = Session(engine)
+        first_row = get_or_create_sync_state(first, scope)
+        assert first_row.id == row_id
+
+        def competing_worker():
+            started.set()
+            with Session(engine) as second:
+                row = get_or_create_sync_state(second, scope)
+                second.commit()
+                return row.id
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(competing_worker)
+            assert started.wait(timeout=2)
+            # The second worker must wait for the first transaction's FOR UPDATE.
+            assert not future.done()
+            first.commit()
+            assert future.result(timeout=5) == row_id
+        first.close()
+    finally:
+        with Session(engine) as cleanup:
+            cleanup.query(HistoricalSyncState).filter_by(
+                provider=scope.provider, sport=scope.sport,
+                competition=scope.competition, data_type=scope.data_type,
+                season=scope.season, window_key=scope.window_key,
+            ).delete()
+            cleanup.commit()
+        engine.dispose()
+
+
 def test_sync_scope_is_unique_and_idempotent():
     engine = _db()
     Base.metadata.create_all(engine)
