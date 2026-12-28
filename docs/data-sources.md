@@ -28,7 +28,7 @@ No completar campos ausentes con estimaciones disfrazadas de datos reales. Cada 
 - **NBA/MLB:** los adaptadores de estadísticas de SportsDataIO están pendientes. API-Sports se usa en el bootstrap histórico con IDs/esquemas que el propio código marca como pendientes de verificación; no constituye un feed continuo de estadísticas actuales.
 - **NHL:** calendario/clasificación pública, sin alineaciones ni goalie confirmado.
 - **Noticias:** NewsAPI requiere clave y el scraping está apagado por defecto.
-- **Alineaciones:** no hay una tabla/modelo de alineaciones ni una ruta de ingesta de titulares confirmados en la aplicación actual. No mostrar “alineación confirmada” hasta implementar una fuente, guardar su hora y validar el estado del evento.
+- **Alineaciones:** no hay una tabla/modelo de alineaciones ni una ruta de ingesta de titulares confirmados en la aplicación actual. No mostrar “alineación confirmada” hasta implementar una fuente, guardar su hora y validar el estado del evento. El motor ahora exige un registro `lineups:match:{id}` confirmado y reciente (máximo 12 h) para QB/goalie en NFL/NHL; como todavía no hay proveedor que lo escriba, esas selecciones quedan bloqueadas en vez de asumir disponibilidad.
 
 ## Restricción real de The Odds API
 
