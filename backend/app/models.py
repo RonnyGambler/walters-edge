@@ -219,3 +219,35 @@ class ShadowPrediction(Base):
     market_snapshot: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     settled_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+
+class HistoricalSyncState(Base):
+    """Durable progress ledger for resumable provider/competition history syncs."""
+    __tablename__ = "historical_sync_state"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "sport", "competition", "data_type", "season",
+            name="uq_historical_sync_scope",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    sport: Mapped[str] = mapped_column(String(8))
+    competition: Mapped[str] = mapped_column(String(40))
+    data_type: Mapped[str] = mapped_column(String(24))
+    season: Mapped[str] = mapped_column(String(16), default="")
+    status: Mapped[str] = mapped_column(String(16), default="never_started")
+    cursor: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    window_start: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    window_end: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    records_fetched: Mapped[int] = mapped_column(Integer, default=0)
+    records_inserted: Mapped[int] = mapped_column(Integer, default=0)
+    records_updated: Mapped[int] = mapped_column(Integer, default=0)
+    records_skipped: Mapped[int] = mapped_column(Integer, default=0)
+    records_rejected: Mapped[int] = mapped_column(Integer, default=0)
+    normalizer_version: Mapped[str] = mapped_column(String(40), default="v1")
+    error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
