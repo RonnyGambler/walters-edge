@@ -1,7 +1,6 @@
-"""The Odds API v4 — cuotas primarias (moneyline, spread, totals; mediana/mejor línea entre casas).
+"""The Odds API v4 — spread para las seis ligas prioritarias con una región por deporte.
 
-Ahorro de créditos (plan gratis = 500/mes): (1) /sports es gratis y se usa para saltar ligas fuera de temporada;
-(2) tope diario ODDS_DAILY_CREDIT_BUDGET (0 = sin tope). Cada llamada cuesta mercados(3) x regiones.
+Ahorro de créditos: /sports es gratuito; cada snapshot cuesta 1 crédito (spreads × una región). La caché compartida limita a dos ciclos diarios.
 """
 from __future__ import annotations
 
