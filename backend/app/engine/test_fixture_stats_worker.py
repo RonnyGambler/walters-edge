@@ -302,3 +302,25 @@ def test_daily_api_budget_exhaustion_stops_the_batch():
         assert first.next_retry_at.replace(tzinfo=UTC) == KICKOFF + dt.timedelta(days=1)
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002)) is None
     engine.dispose()
+
+
+def test_worker_ignores_fixtures_from_other_providers():
+    engine = _setup()
+    api = FakeStatsApi([
+        {101: {"xg": 1.3}, 202: {"xg": 0.7}},
+    ])
+    with Session(engine) as db:
+        home = db.scalar(select(Team).where(Team.api_id == 101))
+        away = db.scalar(select(Team).where(Team.api_id == 202))
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="other-provider-9002",
+            fixture_id=9002, home_id=home.id, away_id=away.id,
+            kickoff=KICKOFF + dt.timedelta(days=1), status="final",
+            home_score=1, away_score=0,
+        ))
+        db.commit()
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["complete"] == 1
+        assert api.calls == [9001]
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002)) is None
+    engine.dispose()
