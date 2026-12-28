@@ -1,14 +1,14 @@
 """require_auth / require_admin. El usuario se recarga de la BD en cada petición: suspender o borrar corta el acceso al instante."""
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select
+from fastapi import Depends, HTTPException, Request, WebSocket
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..db import get_db
-from .jwt_handler import TokenError, decode_access_token
-from .models import AuthorizedUser
+from ..db import SessionLocal, get_db
+from .jwt_handler import TokenError, decode_access_token, hash_token
+from .models import AuthorizedUser, WsTicket
 
 
 def _bearer(request: Request) -> str:
@@ -33,3 +33,26 @@ def require_admin(user: AuthorizedUser = Depends(require_auth)) -> AuthorizedUse
     if user.role != "admin":
         raise HTTPException(403, "Se requiere rol admin")
     return user
+
+
+def authenticate_websocket_ticket(ws: WebSocket):
+    """Consume one short-lived ticket atomically; never accept a long-lived JWT in a URL."""
+    raw = ws.query_params.get("ticket", "")
+    if len(raw) < 32:
+        return None
+    with SessionLocal() as db:
+        now = dt.datetime.now(dt.timezone.utc)
+        user_id = db.execute(
+            delete(WsTicket)
+            .where(WsTicket.token_hash == hash_token(raw), WsTicket.expires_at > now)
+            .returning(WsTicket.user_id)
+        ).scalar_one_or_none()
+        if user_id is None:
+            db.rollback()
+            return None
+        user = db.get(AuthorizedUser, user_id)
+        if not user or user.status != "active":
+            db.commit()
+            return None
+        db.commit()
+        return user
