@@ -13,6 +13,7 @@ from .soccer_xg import MODEL_VERSION as XG_VERSION, SoccerXGEngine
 from .soccer_xg_data import load_verified_league_xg, load_verified_team_xg
 from .soccer_score_model import MODEL_VERSION as POISSON_VERSION, predict_scoreline
 from .shadow_predictions import record_shadow_prediction, validate_shadow_input
+from .fixture_stats_worker import sync_fixture_stats
 
 
 UTC = dt.timezone.utc
@@ -31,6 +32,7 @@ def generate_soccer_shadow_prediction(
     *,
     feature_cutoff: dt.datetime,
     predicted_at: dt.datetime | None = None,
+    enrichment_summary: dict | None = None,
 ):
     """Build and persist one pregame candidate using only data available by cutoff.
 
@@ -86,6 +88,8 @@ def generate_soccer_shadow_prediction(
         "feature_cutoff": cutoff.isoformat(),
         "data_policy": "verified paired team stats; completed matches strictly before cutoff",
     }
+    if enrichment_summary is not None:
+        source_snapshot["historical_enrichment"] = dict(enrichment_summary)
     validate_shadow_input(
         kickoff=kickoff,
         feature_cutoff=cutoff,
@@ -104,4 +108,49 @@ def generate_soccer_shadow_prediction(
         prediction=prediction,
         feature_snapshot=feature_snapshot,
         source_snapshot=source_snapshot,
+    )
+
+
+
+def enrich_and_generate_soccer_shadow_prediction(
+    db,
+    match,
+    *,
+    feature_cutoff: dt.datetime,
+    predicted_at: dt.datetime | None = None,
+    max_fixtures: int = 10,
+    api=None,
+):
+    """Opt-in, team-scoped historical enrichment followed by a shadow-only prediction.
+
+    The worker is restricted to the target teams and fixtures strictly before
+    feature_cutoff. The caller owns the transaction and must commit or rollback.
+    This function never invokes the live pipeline or changes stakes.
+    """
+    cutoff = _utc(feature_cutoff)
+    generated = _utc(predicted_at or dt.datetime.now(UTC))
+    kickoff = _utc(match.kickoff)
+    if match.sport != "SOC" or match.status == "final":
+        raise ValueError("shadow xG pipeline only accepts non-final soccer matches")
+    if cutoff >= kickoff or generated >= kickoff or generated < cutoff:
+        raise ValueError("feature cutoff and prediction time must be pregame and ordered")
+    if not isinstance(max_fixtures, int) or isinstance(max_fixtures, bool) or not 1 <= max_fixtures <= 100:
+        raise ValueError("max_fixtures must be between 1 and 100")
+
+    enrichment = sync_fixture_stats(
+        db,
+        league=match.league,
+        season=(kickoff.year if kickoff.month >= 7 else kickoff.year - 1),
+        max_fixtures=max_fixtures,
+        api=api,
+        at=generated,
+        before=cutoff,
+        team_ids=(match.home_id, match.away_id),
+    )
+    return generate_soccer_shadow_prediction(
+        db,
+        match,
+        feature_cutoff=cutoff,
+        predicted_at=generated,
+        enrichment_summary=enrichment,
     )
