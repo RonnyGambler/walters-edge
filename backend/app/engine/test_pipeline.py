@@ -93,3 +93,24 @@ class SocT(unittest.TestCase):
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertNotIn("xg", r["p1"]["missing"])
         self.assertEqual(r["p13"]["confidence"], "ok")
+
+    def test_xg_gate_rejects_history_older_than_420_days(self):
+        class Rows:
+            def all(self): return [object()] * 5
+
+        class DB:
+            def __init__(self): self.statements = []
+            def scalars(self, statement):
+                self.statements.append(statement)
+                return Rows()
+
+        db = DB()
+        data = PL.Data.__new__(PL.Data)
+        data.db = db
+        fx = dict(FX, sport="SOC", kickoff=K)
+        self.assertTrue(data.xg_ok(fx))
+        self.assertEqual(len(db.statements), 2)
+        for statement in db.statements:
+            compiled = statement.compile()
+            self.assertIn(K - dt.timedelta(days=420), compiled.params.values())
+            self.assertIn(K, compiled.params.values())
