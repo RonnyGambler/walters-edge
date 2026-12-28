@@ -61,7 +61,7 @@ def process(fx, d, params):
              outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
              temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
     odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
-    return W.evaluate(m, "spread", odds, d.rating(fx["hid"]), d.rating(fx["aid"]), d.players(fx), params), od
+    return W.evaluate(m, "spread", odds, d.rating(fx["hid"], fx), d.rating(fx["aid"], fx), d.players(fx), params), od
 
 
 def run_pipeline(match_date, sport, db=None, data=None, params=None):
@@ -177,10 +177,34 @@ class Data:
                 return e
         return None
 
-    def rating(self, tid):
-        from ..models import RatingRec
+    def rating(self, tid, fx=None):
+        """No usar ratings de otro deporte, desactualizados o con menos de 5 juegos previos."""
+        from sqlalchemy import or_, select
+        from ..models import Match, RatingRec
         r = self.db.get(RatingRec, tid)
-        return r.rating if r else None
+        if not r or not fx or r.sport != fx.get("sport") or not r.as_of:
+            return None
+        kickoff = fx["kickoff"]
+        as_of = r.as_of
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=dt.timezone.utc)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=dt.timezone.utc)
+        age = kickoff - as_of
+        if age <= dt.timedelta(0) or age > dt.timedelta(days=7):
+            return None
+        recent = self.db.scalars(
+            select(Match.id).where(
+                Match.sport == fx["sport"],
+                or_(Match.home_id == tid, Match.away_id == tid),
+                Match.status == "final",
+                Match.kickoff >= kickoff - dt.timedelta(days=420),
+                Match.kickoff < kickoff,
+                Match.home_score.is_not(None),
+                Match.away_score.is_not(None),
+            ).limit(5)
+        ).all()
+        return r.rating if len(recent) >= 5 else None
 
     def xg_ok(self, fx):
         """Soccer solo es completo si ambos equipos tienen >=5 partidos previos con xG válido."""
