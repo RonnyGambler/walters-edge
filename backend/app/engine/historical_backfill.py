@@ -255,6 +255,7 @@ def reconcile_fixture_backfill(
     stored = db.scalar(
         select(func.count(func.distinct(Match.fixture_id))).where(
             Match.sport == "SOC", Match.league == league,
+            Match.ext_id.like("af-%"),
             Match.fixture_id.is_not(None),
             Match.kickoff >= window_start,
             Match.kickoff < window_end_exclusive,
