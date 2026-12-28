@@ -35,11 +35,16 @@ class CacheFallbackTests(unittest.TestCase):
             self.assertIsNone(cache.get_json("short-lived"))
 
     def test_lock_uses_memory_if_database_is_unavailable(self):
-        with patch.object(cache, "_db_get", side_effect=ConnectionError("database down")):
-            self.assertTrue(cache.try_lock("refresh"))
-            self.assertFalse(cache.try_lock("refresh"))
-            cache.unlock("refresh")
-            self.assertTrue(cache.try_lock("refresh"))
+        with patch("sqlalchemy.dialects.postgresql.insert", side_effect=ConnectionError("database down")):
+            owner = cache.try_lock("refresh")
+            self.assertTrue(owner)
+            self.assertIsNone(cache.try_lock("refresh"))
+            cache.unlock("refresh", "not-the-owner")
+            self.assertIsNone(cache.try_lock("refresh"))
+            cache.unlock("refresh", owner)
+            next_owner = cache.try_lock("refresh")
+            self.assertTrue(next_owner)
+            self.assertNotEqual(owner, next_owner)
 
 
 if __name__ == "__main__":
