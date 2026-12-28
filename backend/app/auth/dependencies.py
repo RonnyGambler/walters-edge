@@ -1,6 +1,8 @@
 """require_auth / require_admin. El usuario se recarga de la BD en cada petición: suspender o borrar corta el acceso al instante."""
 from __future__ import annotations
 
+import datetime as dt
+
 from fastapi import Depends, HTTPException, Request, WebSocket
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
