@@ -58,3 +58,64 @@ def test_shadow_input_rejects_nested_nonfinite_prediction():
     values["prediction"]["scoreline"] = {"2-1": float("inf")}
     with pytest.raises(ValueError, match="finite"):
         validate_shadow_input(**values)
+
+
+
+def test_shadow_record_is_idempotent_and_immutable():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.db import Base
+    from app.engine.shadow_predictions import (
+        ShadowPredictionConflict, record_shadow_prediction,
+    )
+    from app.models import Match, ShadowPrediction, Team
+
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        home = Team(sport="SOC", name="Home FC", short="Home")
+        away = Team(sport="SOC", name="Away FC", short="Away")
+        db.add_all([home, away])
+        db.flush()
+        match = Match(
+            sport="SOC", league="epl", ext_id="shadow-test-1",
+            home_id=home.id, away_id=away.id, kickoff=KICKOFF,
+        )
+        db.add(match)
+        db.flush()
+
+        values = _valid()
+        first = record_shadow_prediction(
+            db, match_id=match.id, market="1x2",
+            engine_version="soccer-poisson-xg-v1",
+            feature_cutoff=values["feature_cutoff"],
+            predicted_at=values["predicted_at"],
+            prediction=values["prediction"],
+            feature_snapshot=values["feature_snapshot"],
+            source_snapshot=values["source_snapshot"],
+        )
+        second = record_shadow_prediction(
+            db, match_id=match.id, market="1x2",
+            engine_version="soccer-poisson-xg-v1",
+            feature_cutoff=values["feature_cutoff"],
+            predicted_at=values["predicted_at"],
+            prediction=values["prediction"],
+            feature_snapshot=values["feature_snapshot"],
+            source_snapshot=values["source_snapshot"],
+        )
+        assert first.id == second.id
+        assert db.query(ShadowPrediction).count() == 1
+
+        changed = dict(values["prediction"], home_win=0.55)
+        with pytest.raises(ShadowPredictionConflict, match="immutable"):
+            record_shadow_prediction(
+                db, match_id=match.id, market="1x2",
+                engine_version="soccer-poisson-xg-v1",
+                feature_cutoff=values["feature_cutoff"],
+                predicted_at=values["predicted_at"],
+                prediction=changed,
+                feature_snapshot=values["feature_snapshot"],
+                source_snapshot=values["source_snapshot"],
+            )
+    engine.dispose()
