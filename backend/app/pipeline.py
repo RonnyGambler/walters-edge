@@ -100,7 +100,9 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
                 continue                                # calendario sin cuotas (p. ej. respaldo sin esquema verificado)
             m = upsert_match(db, league, ev["ext_id"], ev["home"], ev["away"], ev["kickoff"])
             for market, vals in ev["markets"].items():
-                upsert_odds(db, m.id, market, dict(vals), fetched_at=ev.get("fetched_at") if res.cached else None)
+                odds_values = dict(vals)
+                market_fetched_at = odds_values.pop("fetched_at", None)
+                upsert_odds(db, m.id, market, odds_values, fetched_at=market_fetched_at or ev.get("fetched_at"))
             n += 1
         cache.mark_source(f"odds:{league}", not res.cached, f"{len(res.data)} eventos vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
     db.commit()
