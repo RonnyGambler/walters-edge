@@ -132,7 +132,7 @@ def test_reconciliation_refuses_missing_stored_fixture():
     engine.dispose()
 
 
-def test_backfill_resume_rejects_changed_date_window():
+def test_new_date_window_gets_independent_cursor_without_mutating_existing_window():
     engine = _db()
     api = FakeApi([[_fixture(1)], [_fixture(2)]])
     with Session(engine) as db:
@@ -140,15 +140,18 @@ def test_backfill_resume_rejects_changed_date_window():
             db, league="epl", start_date=START, end_date=END, season=2025, api=api
         )
         db.commit()
-        try:
-            sync_next_fixture_page(
-                db, league="epl", start_date=START, end_date=dt.date(2026, 5, 30),
-                season=2025, api=api,
-            )
-        except ValueError as exc:
-            assert "date window cannot change" in str(exc)
-        else:
-            raise AssertionError("resuming with a different date window must fail")
+        first_state = db.scalar(select(HistoricalSyncState))
+        first_cursor = first_state.cursor
+        result = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=dt.date(2026, 5, 30),
+            season=2025, api=api,
+        )
+        assert result["page"] == 1
+        db.commit()
+        states = db.scalars(select(HistoricalSyncState).order_by(HistoricalSyncState.id)).all()
+        assert len(states) == 2
+        assert states[0].cursor == first_cursor
+        assert states[1].cursor == "reconcile:2"
     engine.dispose()
 
 
@@ -186,7 +189,7 @@ def test_reconciliation_rejects_changed_date_window():
                 season=2025,
             )
         except ValueError as exc:
-            assert "differs from the original" in str(exc)
+            assert "fixture pages have not all been processed" in str(exc)
         else:
             raise AssertionError("reconciliation with a different date window must fail")
     engine.dispose()
