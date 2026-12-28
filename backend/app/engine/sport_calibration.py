@@ -46,6 +46,22 @@ def prepare_predictions(rows: Iterable[tuple]) -> list[tuple]:
     return sorted(out, key=lambda item: item[0])
 
 
+def split_by_date(data: list[tuple], train_fraction: float = 0.60) -> tuple[list[tuple], list[tuple]]:
+    """Split chronological observations by whole dates, never by row count."""
+    if not 0.5 <= train_fraction <= 0.8:
+        raise ValueError("train_fraction must be between 0.5 and 0.8")
+    if not data:
+        return [], []
+    unique_days = sorted({row[0] for row in data})
+    day_cut = int(len(unique_days) * train_fraction)
+    if day_cut < 1 or day_cut >= len(unique_days):
+        return [], []
+    train_days = set(unique_days[:day_cut])
+    train = [row for row in data if row[0] in train_days]
+    holdout = [row for row in data if row[0] not in train_days]
+    return train, holdout
+
+
 def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
                     source: str, min_rows: int = 300, train_fraction: float = 0.60) -> dict:
     """Fit and evaluate one sport in chronological order; never activate automatically."""
@@ -76,16 +92,11 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         inactive["reason"] = f"datos insuficientes para {sport}: {len(data)} < {min_rows}"
         return inactive
 
-    # Split by whole calendar dates: observations from one matchday must
-    # never be divided between calibration training and temporal holdout.
-    unique_days = sorted({day for day, _, _ in data})
-    day_cut = int(len(unique_days) * train_fraction)
-    if day_cut < 1 or day_cut >= len(unique_days):
+    # Keep all observations from each calendar date in one partition.
+    train, holdout = split_by_date(data, train_fraction)
+    if not train or not holdout:
         inactive["reason"] = "fechas insuficientes para separar train/holdout"
         return inactive
-    train_days = set(unique_days[:day_cut])
-    train = [row for row in data if row[0] in train_days]
-    holdout = [row for row in data if row[0] not in train_days]
     if len(train) < 10 or len(holdout) < 10:
         inactive["reason"] = "muestra insuficiente en train/holdout"
         return inactive
