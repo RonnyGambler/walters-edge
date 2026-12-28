@@ -128,10 +128,23 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 - [x] Add PostgreSQL fixture-worker concurrency coverage proving two workers claim distinct pages under the same sync-state lock.
 
 ### Phase C — historical backfill and on-demand enrichment
-- Add a bounded, resumable task per competition/season and an on-demand coverage check for the teams in a candidate fixture.
-- Fetch only missing history/statistics; expand the lookback only when the model's sample requirement is not met.
-- Start with the priority soccer competitions; do not assume every season has xG coverage.
-- Report coverage and missing fields before marking an archive window complete. A season-wide archive is optional and deliberate, not a startup requirement.
+
+**Status: audit/design started; selective statistics worker and match-analysis hook are not implemented yet.**
+
+The code audit found that `refresh_team_stats` in `backend/app/pipeline.py` currently:
+- requests each relevant team's last ten fixtures on every pipeline cycle;
+- iterates by team, so the same fixture's statistics can be requested more than once when both teams are in scope;
+- uses `xg_for is None` as its main missing-data test, but does not persist a per-fixture statistics cursor or retry state;
+- may retry provider gaps on every cycle, while the historical sync ledger is not yet used for TeamStat enrichment.
+
+Implementation contract for the next worker:
+- Select canonical completed API-Football fixtures from the local `Match` table, deduplicated by provider fixture ID, and process each fixture once per batch—not once per team.
+- Fetch only when either side's required statistics are missing/incomplete. Upsert both teams' `TeamStat` rows together, keyed by (team_id, fixture_id), with venue/opponent/score identity checked against the fixture.
+- Never replace valid stored values with null or weaker data. Record provider provenance and observation time; distinguish a confirmed provider omission from a transient request failure so retries are controlled.
+- Use a separate `fixture_stats` sync scope and durable cursor/counters; commit the stats and cursor atomically. Respect the shared API request budget and bound each invocation.
+- Expose a coverage report (fixtures checked, paired xG complete, missing, provider-omitted, failed) to the on-demand analysis path. Insufficient verified samples must still cause abstention.
+- Start with the priority soccer competitions and expand history only to satisfy each model's minimum sample. NBA remains a separate provider/data contract.
+- Add SQLite unit tests and PostgreSQL transaction/concurrency tests before wiring the worker into scheduled or on-demand production paths. A season-wide archive remains optional and deliberate.
 
 ### Phase D — incremental maintenance
 - Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
