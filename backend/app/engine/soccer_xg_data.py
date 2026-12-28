@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from dataclasses import dataclass
 import math
 import unicodedata
 import re
@@ -114,9 +115,6 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
 
     observations.sort(key=lambda item: item.played_at, reverse=True)
     return observations[:limit]
-
-
-from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
