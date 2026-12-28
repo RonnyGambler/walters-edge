@@ -75,7 +75,7 @@ def load_params(path: Optional[str] = None) -> dict:
         if not (math.isfinite(A) and math.isfinite(B)) or A <= 0:
             raise ValueError("A debe ser > 0 y finito")
         out = dict(DEFAULT_PARAMS)
-        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason")})
+        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation")})
         out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
         return out
     except (OSError, ValueError, KeyError, TypeError):
