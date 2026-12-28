@@ -158,7 +158,10 @@ def test_worker_does_not_overwrite_identity_conflicting_team_stat():
         ))
         db.commit()
 
-        api = FakeStatsApi([{101: {"xg": 1.3}, 202: {"xg": 0.7}}])
+        api = FakeStatsApi([
+        {101: {"xg": 1.3}, 202: {"xg": 0.7}},
+        {101: {"xg": 1.3}, 202: {"xg": 0.7}},
+    ])
         result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
         assert result["failed"] == 1
         db.commit()
