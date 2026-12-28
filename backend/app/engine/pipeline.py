@@ -41,7 +41,7 @@ def process(fx, d, params):
     outdoor = bool(out and fx.get("roof") != "D")
     wx = d.weather(fx) if outdoor else None
     m = dict(id=fx["id"], date=fx["kickoff"], sport=sp, lg=fx["lg"], comp=fx.get("comp"), rd=fx.get("rd"), neutral=fx.get("neutral", False), po=fx.get("po", False),
-             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp, fx["id"]), xg_ok=False if sp == "SOC" else True, xg_critical=sp == "SOC",  # xG crítico en fútbol hasta verificar fuente real
+             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp, fx["id"]), xg_ok=d.xg_ok(fx) if sp == "SOC" else True, xg_critical=sp == "SOC",
              outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
              temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
     odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
@@ -145,6 +145,25 @@ class Data:
         from ..models import RatingRec
         r = self.db.get(RatingRec, tid)
         return r.rating if r else None
+
+    def xg_ok(self, fx):
+        """Soccer solo es completo si ambos equipos tienen >=5 partidos previos con xG válido."""
+        if fx.get("sport") != "SOC":
+            return True
+        from sqlalchemy import select
+        from ..models import TeamStat
+        for tid in (fx["hid"], fx["aid"]):
+            rows = self.db.scalars(
+                select(TeamStat).where(
+                    TeamStat.team_id == tid,
+                    TeamStat.date < fx["kickoff"],
+                    TeamStat.xg_for.is_not(None),
+                    TeamStat.xg_against.is_not(None),
+                ).order_by(TeamStat.date.desc()).limit(10)
+            ).all()
+            if len(rows) < 5:
+                return False
+        return True
 
     def weather(self, fx):
         lat, lon = fx.get("lat"), fx.get("lon")
