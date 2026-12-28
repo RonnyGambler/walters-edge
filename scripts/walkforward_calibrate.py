@@ -22,6 +22,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT); import tests._shims  # noqa: E402,F401
 from app.engine import calibration as cal                       # noqa: E402
+from app.engine.sport_calibration import split_by_date             # noqa: E402
 from app.providers.http_clients import get_sd                     # noqa: E402
 from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
 
@@ -129,8 +130,14 @@ def main():
         cal.save_params({"A": 1.0, "B": 0.0, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": {},
                          "provenance": provenance, "reason": f"datos insuficientes ({n} < {a.min_oos})"}, a.out)
         print(f"INACTIVA: datos insuficientes ({n} < {a.min_oos}). No se calibra."); return 2
-    cut = int(n * 0.6)
-    tr, te = preds[:cut], preds[cut:]
+    tr, te = split_by_date(preds, 0.6)
+    if not tr or not te:
+        cal.save_params({"A": 1.0, "B": 0.0, "active": False, "n": n,
+                         "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                         "metrics": {}, "provenance": provenance,
+                         "reason": "fechas insuficientes para separar train/holdout"}, a.out)
+        print("INACTIVA: fechas insuficientes para separar train/holdout.")
+        return 2
     A, B, how = fit([p for _, p, _ in tr], [y for _, _, y in tr])
     pt, yt = [p for _, p, _ in te], [y for _, _, y in te]
     pc = [cal.sigmoid(A * cal.logit(p) + B) for p in pt]
