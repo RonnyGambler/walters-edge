@@ -160,7 +160,7 @@ class SocT(unittest.TestCase):
         event = {"home": "Celtics", "away": "Knicks", "fetched_at": K,
                  "markets": {"spread": {"line": -3.5, "price_home": 1.91,
                                         "price_away": 1.91, "n_books": 8, "fetched_at": K}}}
-        with patch("app.providers.registry.registry.call", return_value=SimpleNamespace(data=[event])) as call:
+        with patch("app.providers.registry.call", return_value=SimpleNamespace(data=[event])) as call:
             rows = data._events(dict(FX, lg="nba"))
         call.assert_called_once_with("odds", league="nba", hours=72)
         self.assertEqual(rows[0]["line"], 3.5)
