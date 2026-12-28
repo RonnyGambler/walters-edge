@@ -1,4 +1,6 @@
 import datetime as dt
+import hashlib
+import json
 import os
 import statistics as st
 from collections import Counter
@@ -51,7 +53,10 @@ class Base:
         return True
 
     async def get(self, path, params, kind, url=None):
-        ck = f"http:{self.name}:{path}:{sorted((params or {}).items())}"
+        # No persistir claves/tokens de query string dentro de las claves de Redis/PostgreSQL.
+        payload = json.dumps({"path": path, "params": params or {}}, sort_keys=True, default=str, separators=(",", ":"))
+        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        ck = f"http:{self.name}:{digest}"
         hit = self.cg(ck)
         if hit is not None:
             return hit
