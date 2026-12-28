@@ -78,6 +78,20 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 - Added tests for scope idempotency, partial versus complete windows, failed runs, counters, and watermark monotonicity.
 - This is bookkeeping only: no provider calls, historical backfill, scheduler, or production ingestion path is wired yet. CI is required before calling the foundation validated.
 
+### Phase A — first provider-code audit (API-Football)
+Confirmed directly in the current adapter:
+- Competition IDs are mapped in code: EPL 39, LaLiga 140, Serie A 135, Bundesliga 78, Ligue 1 61, Champions League 2.
+- `season_for(date)` treats July–December as the calendar year and January–June as the prior year.
+- `fixtures_between(league, d1, d2)` sends one season derived from `d1`, plus `from`/`to`; it does not expose an explicit season argument or page cursor.
+- The adapter returns only `response`; it currently discards the API pagination metadata. Therefore a complete-season backfill cannot yet prove that all pages were consumed.
+- `last_fixtures(team, n)` is team-wide (not competition/season-scoped) and filters final statuses after retrieval; it is suitable for a recent form window, not a canonical competition archive.
+- `fixture_stats(fixture_id)` retrieves one fixture's team statistics; xG is nullable because the API may omit `expected_goals`.
+- Request cache TTLs in this adapter are 30 days for fixture statistics, 24 hours for team-last fixtures, 6 hours for date-range fixtures, and 7 days for H2H. This cache is not a completion ledger.
+- The daily API-Football request budget is enforced in `_get`; cache hits do not consume a provider request, while failed outbound calls are counted before the request.
+- Provider adapter `ApiFootballStats` currently exposes `fixtures_between`, `last_fixtures`, `fixture_stats`, and `h2h`; no historical backfill worker is registered.
+
+Audit conclusion: before Phase C, the adapter needs an explicit season + pagination contract, and the sync worker must reconcile total pages/records rather than treating a successful first response as complete. Verify current API plan limits, season coverage, correction behavior, and data-retention/licensing terms against provider documentation before production backfill.
+
 ### Phase A — inventory and contracts
 - Audit the exact API-Football fixture/statistics methods, provider pagination, season identifiers, response limits, and corrections behavior.
 - Confirm production database persistence and provider licensing/retention limits.
