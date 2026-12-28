@@ -58,14 +58,14 @@ def _memory_items(prefix):
         return {key: value for key, (value, _) in _memory_cache.items() if key.startswith(prefix)}
 
 
-def _memory_try_lock(key, ttl):
+def _memory_try_lock(key, ttl, owner_token=None):
     with _memory_lock:
         entry = _memory_cache.get(key)
         if entry is not None:
             _, expires_at = entry
             if expires_at is None or expires_at > time.monotonic():
                 return False
-        _memory_cache[key] = ({"at": _now().isoformat()}, time.monotonic() + ttl)
+        _memory_cache[key] = (owner_token or secrets.token_urlsafe(24), time.monotonic() + ttl)
         return True
 
 
@@ -144,15 +144,15 @@ def try_lock(name: str, ttl: int = 300) -> Optional[str]:
         from sqlalchemy.dialects.postgresql import insert as pg_insert
         from sqlalchemy import or_, update
         from .db import SessionLocal
-        from .models import KvCache
+        from .auth.models import TaskLock
         now = _now()
         exp = now + dt.timedelta(seconds=ttl)
         with SessionLocal() as db:
-            stmt = pg_insert(KvCache).values(key=key, value={"owner": token}, expires_at=exp)
+            stmt = pg_insert(TaskLock).values(name=name, owner_token=token, expires_at=exp)
             stmt = stmt.on_conflict_do_update(
-                index_elements=[KvCache.key],
-                set_={"value": {"owner": token}, "expires_at": exp},
-                where=or_(KvCache.expires_at.is_(None), KvCache.expires_at <= now),
+                index_elements=[TaskLock.name],
+                set_={"owner_token": token, "expires_at": exp},
+                where=TaskLock.expires_at <= now,
             )
             result = db.execute(stmt)
             db.commit()
@@ -162,7 +162,7 @@ def try_lock(name: str, ttl: int = 300) -> Optional[str]:
             return None
     except Exception as e:  # noqa: BLE001
         logj("warn", "cache_lock_failed", name=name, error=str(e))
-        return token if _memory_try_lock(key, ttl) else None
+        return token if _memory_try_lock(key, ttl, token) else None
 
 
 def unlock(name: str, owner_token: Optional[str] = None) -> None:
@@ -176,10 +176,10 @@ def unlock(name: str, owner_token: Optional[str] = None) -> None:
         else:
             from sqlalchemy import update
             from .db import SessionLocal
-            from .models import KvCache
+            from .auth.models import TaskLock
             with SessionLocal() as db:
-                db.execute(update(KvCache).where(KvCache.key == key, KvCache.value == {"owner": owner_token})
-                           .values(value=None, expires_at=_now()))
+                db.execute(update(TaskLock).where(TaskLock.name == name, TaskLock.owner_token == owner_token)
+                           .values(expires_at=_now()))
                 db.commit()
     except Exception as e:  # noqa: BLE001
         logj("warn", "cache_unlock_failed", name=name, error=str(e))
