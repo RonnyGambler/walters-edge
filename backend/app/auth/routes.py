@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import uuid
+import secrets
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,7 +19,7 @@ from ..db import get_db
 from ..logs import logj
 from .dependencies import require_admin, require_auth
 from .jwt_handler import RefreshView, create_access_token, decide_refresh, hash_token, new_refresh_token
-from .models import AuditLog, AuthorizedUser, RefreshToken
+from .models import AuditLog, AuthorizedUser, RefreshToken, WsTicket
 from .security import hash_password, password_ok, verify_password
 
 # 5 intentos por IP cada 15 min (storage en Redis; si Redis cae, slowapi degrada a memoria con swallow_errors)
@@ -77,6 +78,15 @@ def login(request: Request, body: LoginIn, db: Session = Depends(get_db)):
     return out
 
 
+@router.post("/api/auth/ws-ticket")
+def create_ws_ticket(user: AuthorizedUser = Depends(require_auth), db: Session = Depends(get_db)):
+    """Emite un ticket aleatorio de un solo uso; vence en 60 segundos."""
+    token = secrets.token_urlsafe(32)
+    expires = _now() + dt.timedelta(seconds=60)
+    db.add(WsTicket(token_hash=hash_token(token), user_id=user.id, expires_at=expires))
+    db.commit()
+    return {"ticket": token, "expires_at": expires.isoformat()}
+
 @router.post("/api/auth/refresh")
 def refresh(body: RefreshIn, db: Session = Depends(get_db)):
     rec = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token)))
@@ -90,7 +100,18 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Sesión invalidada por seguridad. Inicia sesión de nuevo.")
     if verdict != "ok":
         raise HTTPException(401, "Refresh token inválido o expirado")
-    rec.revoked = True
+    # Revocación condicional atómica: solo una solicitud concurrente puede rotar este token.
+    consumed = db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.id == rec.id, RefreshToken.revoked.is_(False), RefreshToken.expires_at > _now())
+        .values(revoked=True)
+        .returning(RefreshToken.id)
+    ).scalar_one_or_none()
+    if consumed is None:
+        db.execute(update(RefreshToken).where(RefreshToken.family_id == rec.family_id).values(revoked=True))
+        audit(db, user.email if user else "?", "refresh_reuse_detected", user.email if user else None, family=str(rec.family_id))
+        db.commit()
+        raise HTTPException(401, "Sesión invalidada por seguridad. Inicia sesión de nuevo.")
     out = _issue(db, user, rec.family_id, rec.rotation_counter + 1)
     db.commit()
     return out
