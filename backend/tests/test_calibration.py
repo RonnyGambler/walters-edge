@@ -48,6 +48,15 @@ class Platt(unittest.TestCase):
         self.assertTrue(ok)
         self.assertAlmostEqual(got, cal.sigmoid(0.5 * cal.logit(0.8) + 0.1))
 
+    def test_delta_probability_uses_production_sd_and_logistic(self):
+        from app.providers.http_clients import get_sd
+        expected = {"NBA": 11.5, "NFL": 13.5, "MLB": 4.0, "NHL": 3.0, "SOC": 1.6}
+        for sport, sd in expected.items():
+            self.assertEqual(get_sd(sport), sd)
+            self.assertAlmostEqual(cal.probability_from_delta(2.5, get_sd(sport)), cal.sigmoid(1.702 * 2.5 / sd))
+        with self.assertRaises(ValueError):
+            cal.probability_from_delta(2.5, 0)
+
     def test_inactive_returns_raw_and_flag(self):
         got, ok = cal.apply_platt(0.8, {"A": .5, "B": 0, "active": False})
         self.assertFalse(ok); self.assertAlmostEqual(got, 0.8)
