@@ -8,7 +8,11 @@
    Límite: el registro solo contiene hándicap; totales y moneyline del Top 5 aún no se registran. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
-
+const jload = (p, d) => {
+  if (!fs.existsSync(p)) return d; // Defaults are only for genuinely absent optional files.
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
+  catch (e) { throw new Error('Invalid JSON in ' + p + ': ' + e.message); }
+};
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_VERSION = '2.0.0';
 const FRESH_MIN = 20;                       // un CLV es "fresco" si la última línea guardada es de ≤20 min antes del inicio
@@ -71,8 +75,13 @@ function agg(rows) {
 }
 
 function readLedger(dir) {
+function readLedger(dir) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().reduce((a, f) => a.concat((jload(path.join(dir, f), { entries: [] }).entries) || []), []);
+  return fs.readdirSync(dir).filter(f => /^\\d{4}-\\d{2}\\.json$/.test(f)).sort().reduce((a, f) => {
+    const file = path.join(dir, f), payload = jload(file, null);
+    if (!payload || !Array.isArray(payload.entries)) throw new Error('Invalid ledger schema in ' + file);
+    return a.concat(payload.entries);
+  }, []);
 }
 
 function run(opt) {
@@ -89,10 +98,12 @@ function run(opt) {
   fs.mkdirSync(out, { recursive: true });
   const stamps = {};
   fs.readdirSync(out).filter(f => /^\d{4}-\d{2}\.json$/.test(f)).forEach(f => {
-    const j = jload(path.join(out, f), { stamps: {} });
-    byMonth[f.slice(0, 7)] = j.stamps || {};
-    Object.assign(stamps, j.stamps || {});
-  });
+    const file = path.join(out, f), j = jload(file, null);
+    if (!j || !j.stamps || typeof j.stamps !== 'object' || Array.isArray(j.stamps)) {
+      throw new Error('Invalid ledger_v2 schema in ' + file);
+    }
+    byMonth[f.slice(0, 7)] = j.stamps;
+    Object.assign(stamps, j.stamps);
   let nw = 0;
   entries.forEach(e => {
     if (stamps[e.id]) return;                                                   // un sello no se modifica
