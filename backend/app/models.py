@@ -82,6 +82,26 @@ class TeamStat(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class FixtureStatsSync(Base):
+    """Per-fixture retry and coverage state for API-Football detailed statistics."""
+    __tablename__ = "fixture_stats_sync"
+    __table_args__ = (UniqueConstraint("provider", "fixture_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), default="api_football")
+    fixture_id: Mapped[int] = mapped_column(Integer, index=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    league: Mapped[str] = mapped_column(String(24), index=True)
+    season: Mapped[str] = mapped_column(String(16), default="")
+    status: Mapped[str] = mapped_column(String(24), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    provider_omitted: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_attempt_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_retry_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class InjuryRec(Base):
     __tablename__ = "injuries"
     id: Mapped[int] = mapped_column(primary_key=True)
