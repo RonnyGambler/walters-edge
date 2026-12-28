@@ -22,8 +22,9 @@ from .jwt_handler import RefreshView, create_access_token, decide_refresh, hash_
 from .models import AuditLog, AuthorizedUser, RefreshToken, WsTicket
 from .security import hash_password, password_ok, verify_password
 
-# 5 intentos por IP cada 15 min (storage en Redis; si Redis cae, slowapi degrada a memoria con swallow_errors)
-limiter = Limiter(key_func=get_remote_address, storage_uri=settings.redis_url or "memory://", swallow_errors=True, in_memory_fallback_enabled=True)
+# 5 intentos por IP cada 15 min. Redis configurado = límite compartido; si falla, no degradar silenciosamente a memoria.
+# Sin REDIS_URL se usa memoria local (válido para una sola instancia; no escalar horizontalmente así).
+limiter = Limiter(key_func=get_remote_address, storage_uri=settings.redis_url or "memory://", swallow_errors=False, in_memory_fallback_enabled=False)
 router = APIRouter()
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
