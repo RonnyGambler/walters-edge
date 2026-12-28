@@ -156,6 +156,7 @@ class Data:
             rows = self.db.scalars(
                 select(TeamStat).where(
                     TeamStat.team_id == tid,
+                    TeamStat.date >= fx["kickoff"] - dt.timedelta(days=420),
                     TeamStat.date < fx["kickoff"],
                     TeamStat.xg_for.is_not(None),
                     TeamStat.xg_against.is_not(None),
