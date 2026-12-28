@@ -30,6 +30,15 @@ No completar campos ausentes con estimaciones disfrazadas de datos reales. Cada 
 - **Noticias:** NewsAPI requiere clave y el scraping está apagado por defecto.
 - **Alineaciones:** no hay una tabla/modelo de alineaciones ni una ruta de ingesta de titulares confirmados en la aplicación actual. No mostrar “alineación confirmada” hasta implementar una fuente, guardar su hora y validar el estado del evento. El motor ahora exige un registro `lineups:match:{id}` confirmado y reciente (máximo 12 h) para QB/goalie en NFL/NHL; como todavía no hay proveedor que lo escriba, esas selecciones quedan bloqueadas en vez de asumir disponibilidad.
 
+## Controles recientes de calidad del modelo
+
+- Los ratings del motor activo deben pertenecer al mismo deporte, haberse recalculado antes del kickoff y tener como máximo 7 días de antigüedad.
+- Además, cada equipo necesita al menos 5 partidos completos previos dentro de los últimos 420 días; los registros con marcador incompleto no entran en el recálculo.
+- El motor mantiene bloqueada la apuesta si falta rating o si los datos críticos no son suficientes.
+- La versión del motor subió a `walters-core-v2`; una calibración vinculada a una versión anterior no debe reactivarse.
+- **Pendiente matemático antes de activar stakes:** el calibrador actual entrena un único par Platt `A/B` agrupando deportes. NBA y fútbol tienen distribuciones y fuentes distintas; hay que evaluar calibración independiente por deporte y exigir suficientes predicciones versionadas/hold-out para cada uno. No se debe activar una calibración agrupada solo porque mejore el promedio conjunto.
+- En el repositorio no hay un `calibration.json` de producción y `calibration_required` permanece activado. Por tanto, la calibración está inactiva y el motor mantiene stakes en cero hasta completar el proceso de validación y activación manual.
+
 ## Restricción real de The Odds API
 
 La configuración de staging se ha rediseñado para el plan gratuito, sin aumentar el presupuesto:
