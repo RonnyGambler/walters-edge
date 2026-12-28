@@ -88,7 +88,7 @@ def test_league_baseline_uses_only_verified_pre_kickoff_fixtures():
         assert baseline.home_xg == 1.5
         assert baseline.away_xg == 0.9
         assert baseline.league_xg == 1.2
-        assert round(baseline.home_multiplier, 6) == round(1.5 / 0.9, 6)
+        assert round(baseline.home_multiplier, 6) == round((1.5 / 0.9) ** 0.5, 6)
         assert baseline.as_of == TARGET
 
 
