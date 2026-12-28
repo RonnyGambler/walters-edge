@@ -10,7 +10,7 @@ import datetime as dt
 from ... import cache
 from ...config import settings
 from ...ingest.base import SourceError
-from ...ingest.odds_api import SPORT_KEYS, OddsApi
+from ...ingest.odds_api import SPORT_KEYS, OddsApi, spend_odds_credits
 from ..base import BaseProvider, NormalizedMatch
 
 
@@ -30,14 +30,7 @@ class TheOddsApi(BaseProvider):
         return set(hit)
 
     def _spend(self, cost: int) -> None:
-        budget = settings.odds_daily_credit_budget
-        if not budget:
-            return
-        key = f"odds_credits:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
-        used = cache.get_json(key) or 0
-        if used + cost > budget:
-            raise SourceError(f"presupuesto diario de créditos agotado ({used}/{budget}); se usa caché/respaldo")
-        cache.set_json(key, used + cost, 26 * 3600)
+        spend_odds_credits(cost)
 
     def fetch(self, league: str, hours: int = 72, **_):
         if league not in SPORT_KEYS:
