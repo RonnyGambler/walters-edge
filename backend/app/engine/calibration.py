@@ -19,6 +19,10 @@ EPS = 1e-6
 PRODUCTION_ENGINE_VERSION = "walters-core-v2"  # rating freshness/sample gates and shared odds snapshot policy changed
 MIN_VERSIONED_CALIBRATION_ROWS = 300
 DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
+# Until the dedicated NBA/SOC models are connected to the live pipeline, both
+# sports use the current WaltersCore version but have separate calibration files.
+SPORT_ENGINE_VERSIONS = {sport: PRODUCTION_ENGINE_VERSION for sport in ("NBA", "SOC", "NFL", "MLB", "NHL")}
+SPORT_CALIBRATION_DIR = os.environ.get("SPORT_CALIBRATION_DIR") or os.path.dirname(DEFAULT_PATH)
 
 # --- guardrails (puntos porcentuales de probabilidad) ---
 MIN_EDGE = 5.5
@@ -75,7 +79,7 @@ def load_params(path: Optional[str] = None) -> dict:
         if not (math.isfinite(A) and math.isfinite(B)) or A <= 0:
             raise ValueError("A debe ser > 0 y finito")
         out = dict(DEFAULT_PARAMS)
-        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation")})
+        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation", "sport", "engine_version")})
         out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
         if out["active"] and not activation_provenance_ok(d):
             out["active"] = False
@@ -89,6 +93,59 @@ def load_params(path: Optional[str] = None) -> dict:
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
+
+
+def production_engine_version(sport: str) -> str:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS:
+        raise ValueError(f"deporte sin versión de producción: {key}")
+    return SPORT_ENGINE_VERSIONS[key]
+
+
+def sport_calibration_path(sport: str) -> str:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS:
+        raise ValueError(f"deporte sin calibración soportada: {key}")
+    return os.path.join(SPORT_CALIBRATION_DIR, f"calibration_{key.lower()}.json")
+
+
+def activation_provenance_ok_for_sport(params: dict, sport: str) -> bool:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS or not isinstance(params, dict):
+        return False
+    version = production_engine_version(key)
+    provenance = params.get("provenance")
+    return (
+        params.get("sport") == key
+        and params.get("engine_version") == version
+        and isinstance(provenance, dict)
+        and provenance.get("sport") == key
+        and provenance.get("engine_version") == version
+        and activation_provenance_ok(params)
+    )
+
+
+def load_params_for_sport(sport: str, path: Optional[str] = None) -> dict:
+    """Load only the requested sport/version calibration; mismatches fail closed."""
+    key = str(sport or "").upper()
+    version = production_engine_version(key)
+    params = load_params(path or sport_calibration_path(key))
+    if params.get("active") and not activation_provenance_ok_for_sport(params, key):
+        params["active"] = False
+        params["reason"] = f"calibración {key} inactiva: deporte o versión/procedencia incompatible"
+    params.setdefault("sport", key)
+    params.setdefault("engine_version", version)
+    return params
+
+
+def save_params_for_sport(params: dict, sport: str, path: Optional[str] = None) -> None:
+    key = str(sport or "").upper()
+    version = production_engine_version(key)
+    if not isinstance(params, dict) or params.get("sport") != key or params.get("engine_version") != version:
+        raise ValueError("el candidato no corresponde al deporte y versión solicitados")
+    if params.get("active") and not activation_provenance_ok_for_sport(params, key):
+        raise ValueError("procedencia de calibración por deporte no válida")
+    save_params(params, path or sport_calibration_path(key))
 
 
 def save_params(params: dict, path: Optional[str] = None) -> None:
