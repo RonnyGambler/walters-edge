@@ -73,8 +73,10 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
     return outcome
 
 
-def _scope(league: str, season: int) -> SyncScope:
-    return SyncScope(PROVIDER, "SOC", league, "fixtures", str(season))
+def _scope(league: str, season: int, start_date: dt.date, end_date: dt.date) -> SyncScope:
+    # Separate resumable ledger entries allow multiple bounded windows within one season.
+    window_key = f"{start_date:%Y%m%d}:{end_date:%Y%m%d}"
+    return SyncScope(PROVIDER, "SOC", league, "fixtures", str(season), window_key)
 
 
 def sync_next_fixture_page(
@@ -93,7 +95,7 @@ def sync_next_fixture_page(
     """
     if end_date < start_date:
         raise ValueError("end_date cannot precede start_date")
-    scope = _scope(league, season)
+    scope = _scope(league, season, start_date, end_date)
     state = get_or_create_sync_state(db, scope)
     if state.status == "complete":
         return {"status": "complete", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
