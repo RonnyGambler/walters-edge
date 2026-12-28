@@ -7,11 +7,15 @@ _DUMMY = _ctx.hash("dummy-password-wolfedge")
 
 
 def hash_password(pw: str) -> str:
+    if len(pw.encode("utf-8")) > 72:
+        raise ValueError("bcrypt admite como máximo 72 bytes UTF-8")
     return _ctx.hash(pw)
 
 
 def verify_password(pw: str, hashed: str | None) -> bool:
     try:
+        if len(pw.encode("utf-8")) > 72:
+            return False
         return _ctx.verify(pw, hashed or _DUMMY) and hashed is not None
     except Exception:  # noqa: BLE001
         return False
