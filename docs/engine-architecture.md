@@ -59,17 +59,21 @@ stores an optional API-Football `fixture_id`. The ingestion search results show
 statistics using that same ID. This is a promising join key, but it is not a declared
 foreign key to Match and must be verified in the full function and with persisted samples.
 
-The active engine's `Data.xg_ok` currently filters TeamStat by team ID, date before
-kickoff, 420-day lookback, and non-null xG values. It does not currently join each
-TeamStat row back to a completed Match or verify the row's fixture ID, venue, opponent,
-source, or agreement with Match status and score. Therefore it is not yet sufficient
-evidence that every xG row is a valid completed historical fixture for the team.
+The original `Data.xg_ok` implementation only counted TeamStat rows by team/date and
+non-null xG. On 2026-12-28, staging gained `soccer_xg_data.load_verified_team_xg` and
+the gate was changed to use it. The loader joins TeamStat.fixture_id to Match.fixture_id,
+requires a final SOC match with both scores and a kickoff strictly before the target,
+checks the 420-day window, verifies the team's home/away venue and opposing team name,
+requires the counterpart TeamStat row with complementary venue/opponent, accepts only
+the API-Football source, and rejects missing, non-finite, or negative xG values. Ambiguous
+fixture IDs resolving to multiple Match rows fail closed. The gate requires at least
+five verified fixtures among the latest ten for each team.
 
-The existing xG gate uses the latest ten eligible rows and requires at least five, but
-does not check for implausible values or enforce the expected home/away counterpart
-row for each fixture. The new baseline module independently rejects duplicate
-(team, fixture) observations within its input, but its caller must still construct
-that input from verified database joins.
+A database-backed test module now covers valid paired history, missing counterpart,
+wrong venue/opponent, unverified source, future fixtures, and invalid xG. These tests
+have been added but must not be described as passing until GitHub Actions confirms them.
+The loader is currently used for the soccer completeness gate; the experimental xG
+baseline is still not connected to the prediction calculation.
 
 ### Required next data-integrity change
 
