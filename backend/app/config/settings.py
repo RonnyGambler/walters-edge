@@ -46,7 +46,7 @@ class Settings(BaseSettings):
     openweather_rps: float = 1.0
     newsapi_rps: float = 2.0
     # TTL de caché de respaldo (segundos)
-    ttl_odds: int = 300
+    ttl_odds: int = 12 * 3600  # dos ventanas de actualización al día para seis ligas dentro del plan gratuito
     ttl_injuries: int = 1800
     ttl_weather: int = 3600
     ttl_news: int = 3 * 3600
