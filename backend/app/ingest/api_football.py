@@ -77,63 +77,50 @@ class ApiFootball:
         cache.set_json(key, response, self._cache_ttl(path, params))
         return response
 
-    def _get_paginated(self, path: str, params: dict) -> list:
-        """Fetch every API page and fail closed if pagination metadata is absent or inconsistent."""
+    def _get_page(self, path: str, params: dict) -> dict:
+        """Fetch and cache one raw API page while respecting the shared daily budget."""
         self._need_key()
-        page = 1
-        total_pages = None
-        combined = []
-        seen_page_signatures = set()
-        while total_pages is None or page <= total_pages:
-            page_params = {**params, "page": page}
-            payload = json.dumps({"path": path, "params": page_params}, sort_keys=True,
-                                 default=str, separators=(",", ":"))
-            key = "api_football_page:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-            hit = cache.get_json(key)
-            if hit is not None:
-                data = hit
-            else:
-                budget = max(0, int(settings.api_football_daily_request_budget))
-                day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
-                used = int(cache.get_json(day_key) or 0)
-                if budget and used >= budget:
-                    raise SourceError(
-                        f"API-Football: presupuesto diario agotado ({used}/{budget}); "
-                        "backfill incompleto y reanudable"
-                    )
-                if budget:
-                    cache.set_json(day_key, used + 1, 2 * 86400)
-                data = self.http.get(path, page_params)
-                if data.get("errors"):
-                    raise SourceError(f"API-Football: {data['errors']}")
-                cache.set_json(key, data, self._cache_ttl(path, page_params))
-            paging = data.get("paging") or {}
-            current, reported_total = paging.get("current"), paging.get("total")
-            if not isinstance(current, int) or not isinstance(reported_total, int):
-                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
-            if current != page or reported_total < 1 or (total_pages is not None and reported_total != total_pages):
-                raise SourceError("API-Football: metadatos de paginación inconsistentes")
-            rows = data.get("response")
-            if not isinstance(rows, list):
-                raise SourceError("API-Football: response de fixtures no es una lista")
-            signature = tuple(item.get("fixture", {}).get("id") for item in rows)
-            if signature in seen_page_signatures:
-                raise SourceError("API-Football: página repetida; backfill detenido")
-            seen_page_signatures.add(signature)
-            combined.extend(rows)
-            total_pages = reported_total
-            page += 1
-        fixture_ids = [row.get("fixture", {}).get("id") for row in combined]
-        if None in fixture_ids or len(fixture_ids) != len(set(fixture_ids)):
-            raise SourceError("API-Football: fixtures duplicados o sin ID entre páginas")
-        return combined
+        payload = json.dumps({"path": path, "params": params}, sort_keys=True,
+                             default=str, separators=(",", ":"))
+        key = "api_football_page:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        hit = cache.get_json(key)
+        if hit is not None:
+            return hit
+        budget = max(0, int(settings.api_football_daily_request_budget))
+        day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
+        used = int(cache.get_json(day_key) or 0)
+        if budget and used >= budget:
+            raise SourceError(
+                f"API-Football: presupuesto diario agotado ({used}/{budget}); "
+                "backfill incompleto y reanudable"
+            )
+        if budget:
+            cache.set_json(day_key, used + 1, 2 * 86400)
+        data = self.http.get(path, params)
+        if data.get("errors"):
+            raise SourceError(f"API-Football: {data['errors']}")
+        cache.set_json(key, data, self._cache_ttl(path, params))
+        return data
 
-    def fixtures_between(self, league: str, d1: dt.date, d2: dt.date,
-                         season: int | None = None) -> list:
+    def iter_fixture_pages(self, league: str, d1: dt.date, d2: dt.date,
+                           season: int | None = None, *, start_page: int = 1,
+                           expected_total_pages: int | None = None):
+        """Yield normalized pages independently so a DB worker can checkpoint each page.
+
+        The caller must persist each yielded page and its next-page cursor atomically.
+        Resuming from a later page is safe when the caller uses fixture IDs as idempotency
+        keys in the database and passes the previously observed total page count.
+        """
         if league not in LEAGUE_IDS:
             raise SourceError(f"API-Football: competición no soportada ({league})")
         if d2 < d1:
             raise ValueError("d2 must be on or after d1")
+        if not isinstance(start_page, int) or start_page < 1:
+            raise ValueError("start_page must be a positive integer")
+        if expected_total_pages is not None and (
+            not isinstance(expected_total_pages, int) or expected_total_pages < start_page
+        ):
+            raise ValueError("expected_total_pages must be >= start_page")
         selected_season = season if season is not None else season_for(d1)
         if not isinstance(selected_season, int) or selected_season < 2000:
             raise ValueError("season must be a valid four-digit start year")
@@ -141,8 +128,76 @@ class ApiFootball:
             "league": LEAGUE_IDS[league], "season": selected_season,
             "from": d1.isoformat(), "to": d2.isoformat(),
         }
-        res = self._get_paginated("fixtures", params)
-        return [self._fixture(x) for x in res]
+        total_pages = expected_total_pages
+        seen_ids = set()
+        seen_signatures = set()
+        page = start_page
+        while total_pages is None or page <= total_pages:
+            data = self._get_page("fixtures", {**params, "page": page})
+            paging = data.get("paging") or {}
+            current, reported_total = paging.get("current"), paging.get("total")
+            if not isinstance(current, int) or not isinstance(reported_total, int):
+                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
+            if current != page or reported_total < 1 or (
+                total_pages is not None and reported_total != total_pages
+            ):
+                raise SourceError("API-Football: metadatos de paginación inconsistentes")
+            rows = data.get("response")
+            if not isinstance(rows, list):
+                raise SourceError("API-Football: response de fixtures no es una lista")
+            signature = tuple(item.get("fixture", {}).get("id") for item in rows)
+            if signature in seen_signatures:
+                raise SourceError("API-Football: página repetida; backfill detenido")
+            seen_signatures.add(signature)
+            page_ids = [item.get("fixture", {}).get("id") for item in rows]
+            if None in page_ids or len(page_ids) != len(set(page_ids)) or any(x in seen_ids for x in page_ids):
+                raise SourceError("API-Football: fixtures duplicados o sin ID entre páginas")
+            seen_ids.update(page_ids)
+            total_pages = reported_total
+            yield page, total_pages, [self._fixture(item) for item in rows]
+            page += 1
+
+    def _get_paginated(self, path: str, params: dict) -> list:
+        """Compatibility helper: fetch all pages and fail closed on inconsistent metadata."""
+        self._need_key()
+        page = 1
+        total_pages = None
+        combined = []
+        seen_ids = set()
+        seen_signatures = set()
+        while total_pages is None or page <= total_pages:
+            data = self._get_page(path, {**params, "page": page})
+            paging = data.get("paging") or {}
+            current, reported_total = paging.get("current"), paging.get("total")
+            if not isinstance(current, int) or not isinstance(reported_total, int):
+                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
+            if current != page or reported_total < 1 or (
+                total_pages is not None and reported_total != total_pages
+            ):
+                raise SourceError("API-Football: metadatos de paginación inconsistentes")
+            rows = data.get("response")
+            if not isinstance(rows, list):
+                raise SourceError("API-Football: response de fixtures no es una lista")
+            signature = tuple(item.get("fixture", {}).get("id") for item in rows)
+            if signature in seen_signatures:
+                raise SourceError("API-Football: página repetida; backfill detenido")
+            seen_signatures.add(signature)
+            ids = [row.get("fixture", {}).get("id") for row in rows]
+            if None in ids or len(ids) != len(set(ids)) or any(x in seen_ids for x in ids):
+                raise SourceError("API-Football: fixtures duplicados o sin ID entre páginas")
+            seen_ids.update(ids)
+            combined.extend(rows)
+            total_pages = reported_total
+            page += 1
+        return combined
+
+    def fixtures_between(self, league: str, d1: dt.date, d2: dt.date,
+                         season: int | None = None) -> list:
+        return [
+            fixture
+            for _page, _total, fixtures in self.iter_fixture_pages(league, d1, d2, season)
+            for fixture in fixtures
+        ]
 
     def last_fixtures(self, team_api_id: int, n: int = 10) -> list:
         res = self._get("fixtures", {"team": team_api_id, "last": n})
