@@ -129,3 +129,63 @@ def test_reconciliation_refuses_missing_stored_fixture():
         assert result["complete"] is False
         assert result["status"] == "partial"
     engine.dispose()
+
+
+def test_backfill_resume_rejects_changed_date_window():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(2)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        try:
+            sync_next_fixture_page(
+                db, league="epl", start_date=START, end_date=dt.date(2026, 5, 30),
+                season=2025, api=api,
+            )
+        except ValueError as exc:
+            assert "date window cannot change" in str(exc)
+        else:
+            raise AssertionError("resuming with a different date window must fail")
+    engine.dispose()
+
+
+def test_empty_provider_history_cannot_be_marked_complete():
+    engine = _db()
+    api = FakeApi([[]])
+    with Session(engine) as db:
+        result = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert result["status"] == "awaiting_reconciliation"
+        db.commit()
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert result == {"status": "partial", "complete": False, "fetched": 0, "stored": 0}
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.status == "partial"
+        assert state.last_success_at is None
+    engine.dispose()
+
+
+def test_reconciliation_rejects_changed_date_window():
+    engine = _db()
+    api = FakeApi([[_fixture(1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        try:
+            reconcile_fixture_backfill(
+                db, league="epl", start_date=START, end_date=dt.date(2026, 5, 30),
+                season=2025,
+            )
+        except ValueError as exc:
+            assert "differs from the original" in str(exc)
+        else:
+            raise AssertionError("reconciliation with a different date window must fail")
+    engine.dispose()
