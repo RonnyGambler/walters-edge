@@ -9,6 +9,20 @@ WolfEdge should treat its relational database as the durable historical source o
 
 This is an incremental-sync architecture, not a promise that providers will never be called again. Providers can correct old results, add delayed statistics, change fixture metadata, or expose previously missing coverage. WolfEdge must reconcile a bounded recent window and support deliberate backfills without re-downloading the entire archive.
 
+## Growth strategy: lazy history plus controlled maintenance
+
+WolfEdge will not bulk-download every sport, competition, team, player, and season at startup. The database should grow progressively through a hybrid policy:
+
+1. **On-demand enrichment:** when a fixture is considered for analysis, inspect the local coverage for its competition and both teams. Fetch only the missing fixtures or required statistics that are within the provider's supported range.
+2. **Bounded expansion:** if the local sample is below the model's minimum, extend the historical window in resumable pages and stop once the configured sample/coverage target is met. A deeper full-season backfill is an explicit task, not an automatic prerequisite for every league.
+3. **Incremental maintenance:** add newly available fixtures/results and reconcile a bounded recent window for postponements, score corrections, and delayed statistics.
+4. **Sport-specific coverage:** keep separate scopes, feature requirements, sample thresholds, and refresh policies for soccer and NBA. Do not assume that a soccer data contract or provider can serve NBA.
+5. **Player data only when justified:** persist player identities, participation, and availability only when a reliable provider supplies them and a model actually uses them. Injury/lineup information remains time-sensitive, not permanent truth.
+
+This avoids unnecessary API calls and lets WolfEdge prioritize the leagues and teams it actually analyzes. It must not create selection bias: before comparing teams, the engine checks minimum sample size, date range, source quality, and missingness. If coverage is insufficient, the engine abstains or requests more history; it must not silently treat a thin sample as complete.
+
+The sync ledger remains competition/season/data-type scoped for durable archive jobs. On-demand team enrichment must either reuse the same normalized fixture identity and coverage ledger or maintain a clearly separate scope; it must never create duplicate match histories. Historical feature queries continue to enforce strict as-of cutoffs.
+
 ## Data classes and refresh policy
 
 | Data | Persistence / refresh policy |
@@ -72,11 +86,13 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 
 ## Phased implementation
 
-### Current progress — Phase B foundation
+### Current progress — Phase B ledger and first resumable fixture worker
 - Added ORM model `HistoricalSyncState` and migration `0010_historical_sync_state.py`.
 - Added `backend/app/engine/historical_sync.py` with scoped state creation, start/finish transitions, counters, retry/error metadata, pagination cursor, and monotonic completion watermark.
-- Added tests for scope idempotency, partial versus complete windows, failed runs, counters, and watermark monotonicity.
-- This is bookkeeping only: no provider calls, historical backfill, scheduler, or production ingestion path is wired yet. CI is required before calling the foundation validated.
+- Added `backend/app/engine/historical_backfill.py`: one API-Football fixture page per caller-owned transaction, idempotent fixture/team upserts, durable page cursor, and a separate reconciliation step.
+- The worker pins the requested date window on the first page and rejects a changed window on resume/reconciliation. It also refuses to certify an empty provider response as a completed history.
+- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, and empty-history safeguards.
+- This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. The latest worker safeguards are awaiting CI.
 
 ### Phase A — first provider-code audit (API-Football)
 Confirmed directly in the current adapter:
@@ -102,12 +118,14 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 - [x] Add a migration-backed sync-state table and service.
 - [x] Add transaction-friendly progress recording and monotonic watermark rules.
 - [x] Add initial tests for idempotent scope creation, partial/complete/failed runs, and counters.
-- [ ] Add ingestion-level idempotent upsert/reconciliation and tests for duplicate pages, provider corrections, and concurrent sync workers.
+- [x] Add an initial page-at-a-time fixture upsert/reconciliation worker with transaction-coupled cursors and resume-window validation.
+- [ ] Add audit history for provider corrections, duplicate-page/concurrent-worker integration tests, and safe worker locking.
 
-### Phase C — historical backfill
-- Implement a bounded, resumable backfill command/task per competition and season.
+### Phase C — historical backfill and on-demand enrichment
+- Add a bounded, resumable task per competition/season and an on-demand coverage check for the teams in a candidate fixture.
+- Fetch only missing history/statistics; expand the lookback only when the model's sample requirement is not met.
 - Start with the priority soccer competitions; do not assume every season has xG coverage.
-- Report coverage and missing fields before marking a season complete.
+- Report coverage and missing fields before marking an archive window complete. A season-wide archive is optional and deliberate, not a startup requirement.
 
 ### Phase D — incremental maintenance
 - Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
