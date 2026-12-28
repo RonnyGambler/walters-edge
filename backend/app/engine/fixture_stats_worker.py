@@ -178,7 +178,8 @@ def sync_fixture_stats(
         .join(AwayTeam, Match.away_id == AwayTeam.id)
         .where(
             Match.sport == "SOC", Match.league == league, Match.status == "final",
-            Match.fixture_id.is_not(None), Match.home_score.is_not(None), Match.away_score.is_not(None),
+            Match.ext_id.like("af-%"), Match.fixture_id.is_not(None),
+            Match.home_score.is_not(None), Match.away_score.is_not(None),
             Match.kickoff >= dt.datetime(int(season_text), 7, 1, tzinfo=dt.timezone.utc),
             Match.kickoff < dt.datetime(int(season_text) + 1, 7, 1, tzinfo=dt.timezone.utc),
         )
