@@ -16,7 +16,7 @@ import os
 from typing import Iterable, Optional, Sequence
 
 EPS = 1e-6
-PRODUCTION_ENGINE_VERSION = "walters-core-v1"  # bump when raw probability or prediction features change
+PRODUCTION_ENGINE_VERSION = "walters-core-v2"  # rating freshness/sample gates and shared odds snapshot policy changed
 MIN_VERSIONED_CALIBRATION_ROWS = 300
 DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
 
