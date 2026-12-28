@@ -40,8 +40,10 @@ class MemStore:
 class Fake(BaseProvider):
     def __init__(self, name, fail=False, data=None):
         self.name, self.category, self.fail, self.data = name, "odds", fail, data or [{"kickoff": NOW, "v": name}]
+        self.calls = 0
 
     def fetch(self, **_):
+        self.calls += 1
         if self.fail:
             raise SourceError("HTTP 429")
         return self.data
@@ -66,6 +68,15 @@ class RegistryTests(unittest.TestCase):
     def test_secondary_when_primary_fails(self):
         r = self.reg(Fake("a", fail=True), Fake("b")).call("odds", league="x")
         self.assertEqual((r.provider, r.cached), ("b", False))
+
+    def test_fresh_cache_prevents_provider_request(self):
+        st = MemStore()
+        provider = Fake("a")
+        r = self.reg(provider, store=st)
+        r.call("odds", league="x", hours=48)
+        self.assertEqual(provider.calls, 1)
+        r.call("odds", league="x", hours=48)
+        self.assertEqual(provider.calls, 1)
 
     def test_cache_when_all_fail_and_datetime_roundtrip(self):
         st = MemStore()
