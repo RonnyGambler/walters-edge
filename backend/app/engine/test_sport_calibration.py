@@ -16,6 +16,34 @@ class SportCalibrationTests(unittest.TestCase):
         clean = prepare_predictions(rows)
         self.assertEqual([r[0] for r in clean], [dt.date(2026, 1, 1), dt.date(2026, 1, 2)])
 
+    def test_predictions_reject_boolean_and_fractional_outcomes(self):
+        clean = prepare_predictions([
+            ("2026-01-01", 0.6, True),
+            ("2026-01-02", 0.6, 0.8),
+            ("2026-01-03", True, 1),
+            ("2026-01-04", 0.6, 1),
+        ])
+        self.assertEqual(clean, [(dt.date(2026, 1, 4), 0.6, 1)])
+
+    def test_train_holdout_split_keeps_each_calendar_date_intact(self):
+        start = dt.date(2025, 1, 1)
+        rows = []
+        for day in range(100):
+            for index in range(4):
+                probability = 0.35 if index % 2 == 0 else 0.65
+                result = int((day + index) % 3 != 0)
+                rows.append((start + dt.timedelta(days=day), probability, result))
+        candidate = build_candidate(
+            "NBA", rows, engine_version="nba-v1",
+            source="versioned_production_predictions",
+        )
+        self.assertTrue(candidate["metrics"])
+        self.assertLess(
+            dt.date.fromisoformat(candidate["metrics"]["train_end"]),
+            dt.date.fromisoformat(candidate["metrics"]["holdout_start"]),
+        )
+        self.assertFalse(candidate["active"])
+
     def test_candidates_are_sport_specific_and_never_auto_activate(self):
         rows = []
         start = dt.date(2024, 1, 1)
