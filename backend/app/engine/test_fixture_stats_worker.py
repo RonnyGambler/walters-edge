@@ -344,3 +344,44 @@ def test_worker_skips_ambiguous_duplicate_provider_fixture_ids():
         assert api.calls == []
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001)) is None
     engine.dispose()
+
+
+
+def test_worker_rejects_boolean_numeric_statistics():
+    engine = _setup()
+    api = FakeStatsApi([{
+        101: {"xg": True, "corners": True, "cards": False},
+        202: {"xg": False, "corners": 2, "cards": 1},
+    }])
+    with Session(engine) as db:
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["provider_omitted"] == 1
+        db.commit()
+        rows = db.scalars(select(TeamStat).where(TeamStat.fixture_id == 9001)).all()
+        assert len(rows) == 2
+        assert all(row.xg_for is None and row.xg_against is None for row in rows)
+        home = next(row for row in rows if row.venue == "H")
+        assert home.corners is None and home.cards is None
+    engine.dispose()
+
+
+def test_worker_ignores_nonpositive_provider_fixture_ids():
+    engine = _setup()
+    api = FakeStatsApi([{
+        101: {"xg": 1.2}, 202: {"xg": 0.6},
+    }])
+    with Session(engine) as db:
+        home = db.scalar(select(Team).where(Team.api_id == 101))
+        away = db.scalar(select(Team).where(Team.api_id == 202))
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="af-zero",
+            fixture_id=0, home_id=home.id, away_id=away.id,
+            kickoff=KICKOFF + dt.timedelta(days=1), status="final",
+            home_score=1, away_score=0,
+        ))
+        db.commit()
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["complete"] == 1
+        assert api.calls == [9001]
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 0)) is None
+    engine.dispose()
