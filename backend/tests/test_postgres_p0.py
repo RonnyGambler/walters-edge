@@ -108,3 +108,33 @@ def test_websocket_ticket_is_single_use():
             if user:
                 db.delete(user)
                 db.commit()
+
+def test_websocket_ticket_rejects_expired_ticket_and_suspended_user():
+    user_id = uuid.uuid4()
+    expired_raw = new_refresh_token()
+    suspended_raw = new_refresh_token()
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as db:
+        user = AuthorizedUser(id=user_id, email=f"{user_id.hex}@example.test", hashed_password="unused", role="user", status="suspended")
+        db.add(user)
+        db.add(WsTicket(token_hash=hash_token(expired_raw), user_id=user_id, expires_at=now - dt.timedelta(seconds=1)))
+        db.add(WsTicket(token_hash=hash_token(suspended_raw), user_id=user_id, expires_at=now + dt.timedelta(seconds=60)))
+        db.commit()
+
+    class ExpiredSocket:
+        query_params = {"ticket": expired_raw}
+        headers = {"origin": "https://ronnygambler.github.io"}
+
+    class SuspendedSocket:
+        query_params = {"ticket": suspended_raw}
+        headers = {"origin": "https://ronnygambler.github.io"}
+
+    try:
+        assert authenticate_websocket_ticket(ExpiredSocket()) is None
+        assert authenticate_websocket_ticket(SuspendedSocket()) is None
+    finally:
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            if user:
+                db.delete(user)
+                db.commit()
