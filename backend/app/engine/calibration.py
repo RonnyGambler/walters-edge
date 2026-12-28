@@ -80,6 +80,12 @@ def load_params(path: Optional[str] = None) -> dict:
         if out["active"] and not activation_provenance_ok(d):
             out["active"] = False
             out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
+        elif out["active"]:
+            metrics = out.get("metrics") or {}
+            if not metrics or not should_activate(metrics.get("brier_before", 9), metrics.get("brier_after", 9),
+                                                  metrics.get("logloss_before", 9), metrics.get("logloss_after", 9)):
+                out["active"] = False
+                out["reason"] = "calibración inactiva: no mejora Brier y log-loss en hold-out"
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
