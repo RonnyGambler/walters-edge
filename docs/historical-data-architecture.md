@@ -21,7 +21,7 @@ WolfEdge will not bulk-download every sport, competition, team, player, and seas
 
 This avoids unnecessary API calls and lets WolfEdge prioritize the leagues and teams it actually analyzes. It must not create selection bias: before comparing teams, the engine checks minimum sample size, date range, source quality, and missingness. If coverage is insufficient, the engine abstains or requests more history; it must not silently treat a thin sample as complete.
 
-The sync ledger remains competition/season/data-type scoped for durable archive jobs. On-demand team enrichment must either reuse the same normalized fixture identity and coverage ledger or maintain a clearly separate scope; it must never create duplicate match histories. Historical feature queries continue to enforce strict as-of cutoffs.
+The sync ledger is scoped by provider, sport, competition, data type, season, and bounded date window. Multiple windows in the same season therefore have independent cursors and can be filled progressively without resetting completed ranges. On-demand team enrichment must reuse normalized fixture identities; it must never create duplicate match histories. Historical feature queries continue to enforce strict as-of cutoffs.
 
 ## Data classes and refresh policy
 
@@ -36,7 +36,7 @@ The sync ledger remains competition/season/data-type scoped for durable archive 
 
 ## Required synchronization control
 
-Introduce a durable sync-state record keyed by provider, sport, competition, data type, and (where applicable) season. It should record:
+Use a durable sync-state record keyed by provider, sport, competition, data type, season, and bounded date window. It should record:
 
 - last successful cursor/date or completed interval;
 - last attempt and last successful sync timestamps;
@@ -87,12 +87,13 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 ## Phased implementation
 
 ### Current progress — Phase B ledger and first resumable fixture worker
-- Added ORM model `HistoricalSyncState` and migration `0010_historical_sync_state.py`.
-- Added `backend/app/engine/historical_sync.py` with scoped state creation, start/finish transitions, counters, retry/error metadata, pagination cursor, and monotonic completion watermark.
+- Added ORM model `HistoricalSyncState`, migration `0010_historical_sync_state.py`, and migration `0011_historical_sync_windows.py`.
+- The ledger key now includes a bounded date-window identifier, allowing multiple independent slices of the same competition season to be loaded progressively.
+- Added `backend/app/engine/historical_sync.py` with scoped state creation, start/finish transitions, counters, retry/error metadata, pagination cursor, timezone-safe watermark comparisons, and monotonic completion watermark.
 - Added `backend/app/engine/historical_backfill.py`: one API-Football fixture page per caller-owned transaction, idempotent fixture/team upserts, durable page cursor, and a separate reconciliation step.
 - The worker pins the requested date window on the first page and rejects a changed window on resume/reconciliation. It also refuses to certify an empty provider response as a completed history.
-- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, and empty-history safeguards.
-- This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. The latest worker safeguards are awaiting CI.
+- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, and independent windows.
+- This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. CI is validating the latest changes.
 
 ### Phase A — first provider-code audit (API-Football)
 Confirmed directly in the current adapter:
