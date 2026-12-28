@@ -7,9 +7,12 @@ El xG llega en /fixtures/statistics como "expected_goals" (no todas las ligas/pa
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 from typing import Optional
 
 from ..config import settings
+from .. import cache
 from .base import HttpClient, SourceError
 
 LEAGUE_IDS = {"epl": 39, "la_liga": 140, "serie_a": 135, "bundesliga": 78, "ligue_1": 61, "champions_league": 2}
@@ -38,12 +41,34 @@ class ApiFootball:
         if not settings.api_football_key:
             raise SourceError("API_FOOTBALL_KEY no configurada")
 
+    @staticmethod
+    def _cache_ttl(path: str, params: dict) -> int:
+        # Reutilizar respuestas para respetar el plan gratuito (100 llamadas/día).
+        if path == "fixtures/statistics":
+            return 30 * 86400                 # estadísticas de partidos finalizados: prácticamente inmutables
+        if path == "injuries":
+            return 6 * 3600                   # partes de lesiones: refresco máximo cada 6 h
+        if path == "fixtures/headtohead":
+            return 7 * 86400
+        if path == "fixtures" and "team" in params and "last" in params:
+            return 24 * 3600                  # últimos partidos completados del equipo
+        if path == "fixtures" and "from" in params:
+            return 6 * 3600                   # calendario y resultados del rango solicitado
+        return 3600
+
     def _get(self, path: str, params: dict) -> list:
         self._need_key()
+        payload = json.dumps({"path": path, "params": params}, sort_keys=True, default=str, separators=(",", ":"))
+        key = "api_football:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        hit = cache.get_json(key)
+        if hit is not None:
+            return hit
         data = self.http.get(path, params)
         if data.get("errors"):
             raise SourceError(f"API-Football: {data['errors']}")
-        return data.get("response", [])
+        response = data.get("response", [])
+        cache.set_json(key, response, self._cache_ttl(path, params))
+        return response
 
     def fixtures_between(self, league: str, d1: dt.date, d2: dt.date) -> list:
         res = self._get("fixtures", {"league": LEAGUE_IDS[league], "season": season_for(d1), "from": d1.isoformat(), "to": d2.isoformat()})
