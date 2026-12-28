@@ -1,0 +1,77 @@
+import datetime as dt
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.engine.historical_sync import (
+    SyncScope, begin_sync, finish_sync, get_or_create_sync_state,
+)
+from app.models import HistoricalSyncState
+
+
+UTC = dt.timezone.utc
+T0 = dt.datetime(2026, 1, 1, tzinfo=UTC)
+SCOPE = SyncScope("api_football", "SOC", "epl", "fixtures", "2025")
+
+
+def _db():
+    return create_engine("sqlite:///:memory:")
+
+
+def test_sync_scope_is_unique_and_idempotent():
+    engine = _db()
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        first = get_or_create_sync_state(db, SCOPE)
+        second = get_or_create_sync_state(db, SCOPE)
+        assert first.id == second.id
+        assert db.query(HistoricalSyncState).count() == 1
+    engine.dispose()
+
+
+def test_only_completed_window_advances_watermark_and_counters_accumulate():
+    engine = _db()
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        row = begin_sync(db, SCOPE, at=T0)
+        finish_sync(db, row, status="partial", fetched=20, inserted=18,
+                    cursor="page-2", window_end=T0, at=T0)
+        assert row.window_end is None
+        assert row.cursor == "page-2"
+        finish_sync(db, row, status="complete", fetched=5, inserted=4,
+                    skipped=1, window_start=T0, window_end=T0 + dt.timedelta(days=7),
+                    at=T0 + dt.timedelta(days=1))
+        assert row.window_end == T0 + dt.timedelta(days=7)
+        assert row.last_success_at == T0 + dt.timedelta(days=1)
+        assert row.records_fetched == 25
+        assert row.records_inserted == 22
+        assert row.records_skipped == 1
+    engine.dispose()
+
+
+def test_failed_sync_does_not_advance_watermark():
+    engine = _db()
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        row = begin_sync(db, SCOPE, at=T0)
+        finish_sync(db, row, status="failed", fetched=3, error="provider timeout", at=T0)
+        assert row.status == "failed"
+        assert row.window_end is None
+        assert row.last_success_at is None
+        assert row.error == "provider timeout"
+    engine.dispose()
+
+
+def test_sync_rejects_backwards_watermark_and_negative_counters():
+    engine = _db()
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        row = begin_sync(db, SCOPE, at=T0)
+        finish_sync(db, row, status="complete", window_end=T0 + dt.timedelta(days=5), at=T0)
+        with pytest.raises(ValueError, match="backwards"):
+            finish_sync(db, row, status="complete", window_end=T0, at=T0)
+        with pytest.raises(ValueError, match="non-negative"):
+            finish_sync(db, row, status="partial", fetched=-1)
+    engine.dispose()
