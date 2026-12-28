@@ -324,3 +324,23 @@ def test_worker_ignores_fixtures_from_other_providers():
         assert api.calls == [9001]
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002)) is None
     engine.dispose()
+
+
+def test_worker_skips_ambiguous_duplicate_provider_fixture_ids():
+    engine = _setup()
+    api = FakeStatsApi([])
+    with Session(engine) as db:
+        home = db.scalar(select(Team).where(Team.api_id == 101))
+        away = db.scalar(select(Team).where(Team.api_id == 202))
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="af-duplicate-alias",
+            fixture_id=9001, home_id=home.id, away_id=away.id,
+            kickoff=KICKOFF, status="final", home_score=2, away_score=1,
+        ))
+        db.commit()
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["skipped"] == 1
+        assert result["checked"] == 0
+        assert api.calls == []
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001)) is None
+    engine.dispose()
