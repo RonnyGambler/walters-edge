@@ -139,8 +139,9 @@ def test_worker_rejects_invalid_batch_size():
 
     engine = _setup()
     with Session(engine) as db:
-        with pytest.raises(ValueError, match="between 1 and 100"):
-            sync_fixture_stats(db, league="epl", season=2025, max_fixtures=0, api=FakeStatsApi([]))
+        for invalid in (0, True):
+            with pytest.raises(ValueError, match="between 1 and 100"):
+                sync_fixture_stats(db, league="epl", season=2025, max_fixtures=invalid, api=FakeStatsApi([]))
     engine.dispose()
 
 
