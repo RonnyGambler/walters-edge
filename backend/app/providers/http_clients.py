@@ -39,7 +39,7 @@ class Base:
     def headers(self):
         return {}
 
-    def spend(self):
+    def spend(self, path=None, params=None, kind=None):
         if not self.budget:
             return True
         n, per = self.budget
@@ -55,7 +55,7 @@ class Base:
         hit = self.cg(ck)
         if hit is not None:
             return hit
-        if not self.spend():
+        if not self.spend(path=path, params=params, kind=kind):
             return None
         try:
             import httpx
@@ -119,7 +119,22 @@ class ApiFootballClient(Base):
 
 
 class TheOddsApiClient(Base):
-    name, base, budget = "the_odds_api", "https://api.the-odds-api.com/v4", (480, "month")
+    name, base = "the_odds_api", "https://api.the-odds-api.com/v4"
+
+    def spend(self, path=None, params=None, kind=None):
+        # /sports es gratuito; todas las consultas de mercados comparten el contador global.
+        if str(path or "").strip("/") == "sports":
+            return True
+        from ..ingest.base import SourceError
+        from ..ingest.odds_api import spend_odds_credits
+        params = params or {}
+        markets = [x for x in str(params.get("markets") or "h2h").split(",") if x]
+        regions = [x for x in str(params.get("regions") or "us").split(",") if x]
+        try:
+            spend_odds_credits(len(markets) * len(regions))
+            return True
+        except SourceError:
+            return False
 
     def key(self):
         return self._key if self._key is not None else env("ODDS_API_KEY")
