@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     ttl_stats: int = 6 * 3600
     # Presupuesto diario de créditos de The Odds API (plan gratis = 500/mes ≈ 16/día; 0 = sin tope, para planes de pago)
     odds_daily_credit_budget: int = 16
+    odds_monthly_credit_budget: int = 450  # plan gratuito: 500 créditos/mes; reserva 50 para margen
     top5_hours: int = 36
     top5_interval_hours: int = 2
 
