@@ -192,3 +192,30 @@ The existing API-Sports adapter is not treated as an advanced-statistics source.
 ## Acceptance criteria
 
 The feature is complete only when a second sync of an already complete season makes no unnecessary provider calls; new fixtures are inserted; changed results are reconciled; missing statistics are retried selectively; failed/partial runs resume safely; concurrent runs cannot corrupt watermarks; and historical model queries remain free of future-data leakage.
+
+
+## Soccer shadow-only enrichment entry point (staging)
+
+The callable `enrich_and_generate_soccer_shadow_prediction` in
+`backend/app/engine/soccer_shadow.py` is an explicit, opt-in research entry
+point. It is not scheduled and is not called by `run_cycle`, the live
+prediction pipeline, endpoints, or stake calculation.
+
+Before creating a shadow candidate it invokes the fixture-statistics worker
+with the target match's two internal team IDs, a bounded fixture budget
+(default 10, hard maximum 100), and `before=feature_cutoff`. Only completed
+API-Football fixtures involving either target team and strictly earlier than
+the feature cutoff are eligible. The worker keeps its per-fixture retry ledger,
+provider budget handling, and idempotent paired TeamStat writes. Its result is
+recorded in the shadow prediction's source snapshot as enrichment provenance.
+
+The wrapper does not commit. The caller owns the surrounding transaction and
+must commit both enrichment state and the resulting shadow record together, or
+roll back both. Insufficient verified team or league xG coverage still causes
+abstention; enrichment success is not a guarantee of a prediction. The
+historical loader independently enforces its as-of cutoff.
+
+This is a staging research capability only. It does not authorize live use,
+automatic scheduling, calibration activation, or stake changes. Before any
+operational invocation, confirm the provider's season convention and the
+configured daily API budget for the account.
