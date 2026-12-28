@@ -7,7 +7,7 @@ from ..config import competitions as C, settings
 from ..ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from ..logs import logj
 from . import walters_core as W
-from .calibration import load_params
+from .calibration import load_params_for_sport
 from .walters import SPORT_CFG
 
 ODDS_KEYS = {"NFL": "americanfootball_nfl", "NBA": "basketball_nba", "NHL": "icehockey_nhl", "MLB": "baseball_mlb", "epl": "soccer_epl",
@@ -69,7 +69,7 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
         if db is None or not keys_ok(sport):
             return []
         data = Data(db)
-    params = params if params is not None else load_params()
+    params = params if params is not None else load_params_for_sport(sport)
     res = []
     for fx in data.fixtures(match_date, sport):
         try:
