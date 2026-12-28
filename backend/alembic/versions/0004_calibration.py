@@ -13,7 +13,9 @@ down_revision = "0003"
 def upgrade():
     bind = op.get_bind()
     insp = sa.inspect(bind)
-    if "model_predictions" not in insp.get_table_names():
+    tables = set(insp.get_table_names())
+    # matches is created by Base.metadata.create_all during app startup on a fresh DB.
+    if "model_predictions" not in tables and "matches" in tables:
         op.create_table(
             "model_predictions",
             sa.Column("id", sa.Integer, primary_key=True),
