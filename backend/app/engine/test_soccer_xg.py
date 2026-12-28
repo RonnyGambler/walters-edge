@@ -67,3 +67,12 @@ def test_xg_engine_rejects_invalid_league_average():
     engine = SoccerXGEngine()
     with pytest.raises(ValueError):
         engine.fit([], as_of=AS_OF, league_xg=0)
+
+
+def test_xg_engine_ignores_missing_and_non_finite_observations():
+    engine = SoccerXGEngine(min_matches=5)
+    valid = rows(1, 1.5, 1.2, count=5)
+    missing = XGObservation(1, 101, AS_OF - dt.timedelta(days=1), None, 1.0)
+    non_finite = XGObservation(1, 102, AS_OF - dt.timedelta(days=1), float("nan"), 1.0)
+    fitted = engine.fit(valid + [missing, non_finite], as_of=AS_OF, league_xg=1.4)
+    assert fitted.teams[1].matches == 5
