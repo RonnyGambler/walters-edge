@@ -40,7 +40,7 @@ class SyncScope:
                   ("competition", self.competition, 40), ("data_type", self.data_type, 24),
                   ("season", self.season, 16), ("window_key", self.window_key, 24))
         for name, value, limit in limits:
-            if not isinstance(value, str) or len(value) > limit or (name != "season" and not value.strip()):
+            if not isinstance(value, str) or len(value) > limit or (name not in {"season", "window_key"} and not value.strip()):
                 raise ValueError(f"invalid sync scope field: {name}")
 
 
