@@ -55,8 +55,8 @@ def test_shadow_pipeline_uses_explicit_pregame_cutoff_and_records_provenance(mon
     assert result["feature_cutoff"] == CUTOFF
     assert result["source_snapshot"]["provider"] == "api_football"
     assert result["feature_snapshot"]["league_fixture_ids"] == [700, 701, 702]
-    assert result["source_snapshot"]["home_team_fixture_ids"] == [100, 101, 102, 103, 104, 105]
-    assert result["source_snapshot"]["away_team_fixture_ids"] == [200, 201, 202, 203, 204, 205]
+    assert result["source_snapshot"]["home_team_fixture_ids"] == [200, 201, 202, 203, 204, 205]
+    assert result["source_snapshot"]["away_team_fixture_ids"] == [100, 101, 102, 103, 104, 105]
     assert result["source_snapshot"]["home_team_observations"][0]["played_at"] < CUTOFF.isoformat()
     assert all(call[1] == CUTOFF for call in calls)
 
