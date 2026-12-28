@@ -106,10 +106,13 @@ class ProviderRegistry:
                 errors.append(f"{p.name}: {e}")
         hit = self.store.get_json(key)
         if hit:
-            age = int(time.time() - hit["at"])
-            logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
-            return CallResult(_dec(hit["data"]), hit["provider"], cached=True, stale_seconds=age)
-        raise SourceError(f"{category}: sin proveedor disponible ni caché ({'; '.join(errors) or 'ninguno configurado'})")
+            age = max(0, int(time.time() - hit["at"]))
+            if age <= ttl:
+                logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
+                return CallResult(_dec(hit["data"]), hit["provider"], cached=True, stale_seconds=age)
+            logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
+                 age_s=age, max_age_s=ttl, status="stale_rejected")
+        raise SourceError(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
 
     def health(self) -> dict:
         out = {}
