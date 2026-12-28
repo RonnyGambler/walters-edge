@@ -196,6 +196,25 @@ def test_reconciliation_rejects_changed_date_window():
 
 
 
+def test_team_name_match_with_conflicting_provider_id_is_rejected():
+    import pytest
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        existing = Team(sport="SOC", name="Arsenal", short="ARS", api_id=42)
+        db.add(existing)
+        db.commit()
+
+        with pytest.raises(ValueError, match="team identity conflict"):
+            _team(db, "Arsenal", 99)
+
+        assert db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 42)).id == existing.id
+        assert db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 99)) is None
+    engine.dispose()
+
+
 def test_verified_score_correction_is_audited_once():
     from app.engine.historical_backfill import _upsert_fixture
     from app.models import HistoricalCorrection
