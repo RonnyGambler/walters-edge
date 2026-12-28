@@ -1,6 +1,6 @@
 # Historical data store and incremental synchronization
 
-**Status:** architecture decision / implementation plan (not yet an active ingestion feature).
+**Status:** Phase B foundation added on staging; provider backfill and incremental workers are not yet active.
 **Target branch:** `staging/p0-security`.
 
 ## Decision
@@ -72,15 +72,22 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 
 ## Phased implementation
 
+### Current progress — Phase B foundation
+- Added ORM model `HistoricalSyncState` and migration `0010_historical_sync_state.py`.
+- Added `backend/app/engine/historical_sync.py` with scoped state creation, start/finish transitions, counters, retry/error metadata, pagination cursor, and monotonic completion watermark.
+- Added tests for scope idempotency, partial versus complete windows, failed runs, counters, and watermark monotonicity.
+- This is bookkeeping only: no provider calls, historical backfill, scheduler, or production ingestion path is wired yet. CI is required before calling the foundation validated.
+
 ### Phase A — inventory and contracts
 - Audit the exact API-Football fixture/statistics methods, provider pagination, season identifiers, response limits, and corrections behavior.
 - Confirm production database persistence and provider licensing/retention limits.
 - Define competition/season identifiers and normalized coverage rules.
 
 ### Phase B — durable sync ledger
-- Add a migration-backed sync-state table and service.
-- Add idempotent upsert/reconciliation helpers and transaction-safe watermark advancement.
-- Add tests for retries, partial failures, duplicate pages, provider corrections, and concurrent sync workers.
+- [x] Add a migration-backed sync-state table and service.
+- [x] Add transaction-friendly progress recording and monotonic watermark rules.
+- [x] Add initial tests for idempotent scope creation, partial/complete/failed runs, and counters.
+- [ ] Add ingestion-level idempotent upsert/reconciliation and tests for duplicate pages, provider corrections, and concurrent sync workers.
 
 ### Phase C — historical backfill
 - Implement a bounded, resumable backfill command/task per competition and season.
