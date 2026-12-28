@@ -46,6 +46,14 @@ def sigmoid(z: float) -> float:
     return e / (1.0 + e)
 
 
+def probability_from_delta(delta: float, sd: float) -> float:
+    """Convierte |delta| a probabilidad raw con la misma logística del motor de producción."""
+    delta, sd = abs(float(delta)), float(sd)
+    if not math.isfinite(delta) or not math.isfinite(sd) or sd <= 0:
+        raise ValueError("delta debe ser finito y sd debe ser finito y > 0")
+    return sigmoid(1.702 * delta / sd)
+
+
 def brier(probs: Sequence[float], ys: Sequence[int]) -> float:
     return sum((p - y) ** 2 for p, y in zip(probs, ys)) / max(len(ys), 1)
 
