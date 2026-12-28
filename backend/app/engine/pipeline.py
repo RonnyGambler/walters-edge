@@ -41,7 +41,7 @@ def process(fx, d, params):
     outdoor = bool(out and fx.get("roof") != "D")
     wx = d.weather(fx) if outdoor else None
     m = dict(id=fx["id"], date=fx["kickoff"], sport=sp, lg=fx["lg"], comp=fx.get("comp"), rd=fx.get("rd"), neutral=fx.get("neutral", False), po=fx.get("po", False),
-             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp), xg_ok=False if sp == "SOC" else True, xg_critical=sp == "SOC",  # xG crítico en fútbol hasta verificar fuente real
+             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp, fx["id"]), xg_ok=False if sp == "SOC" else True, xg_critical=sp == "SOC",  # xG crítico en fútbol hasta verificar fuente real
              outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
              temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
     odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
@@ -167,20 +167,34 @@ class Data:
                 o["rest_" + k], o["loss_" + k] = (fx["kickoff"] - pk).days, max(0, -mg)
         return o
 
-    def qb_ok(self, sport):
+    def qb_ok(self, sport, match_id):
+        """NFL/NHL picks require a fresh, explicitly confirmed starter for both teams."""
         if sport not in ("NFL", "NHL"):
             return True
-        from sqlalchemy import select
-        from ..models import InjuryRec, Team
-        t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
-        return self.db.scalar(select(InjuryRec.id).join(Team, Team.id == InjuryRec.team_id).where(Team.sport == sport, InjuryRec.fetched_at > t).limit(1)) is not None
+        from .. import cache
+        status = cache.get_json(f"lineups:match:{match_id}")
+        if not isinstance(status, dict) or status.get("confirmed") is not True:
+            return False
+        starter_key = "home_qb" if sport == "NFL" else "home_goalie"
+        away_key = "away_qb" if sport == "NFL" else "away_goalie"
+        if not status.get(starter_key) or not status.get(away_key) or not status.get("source"):
+            return False
+        try:
+            fetched_at = dt.datetime.fromisoformat(str(status["fetched_at"]).replace("Z", "+00:00"))
+            if fetched_at.tzinfo is None:
+                fetched_at = fetched_at.replace(tzinfo=dt.timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            return False
+        age = (dt.datetime.now(dt.timezone.utc) - fetched_at).total_seconds()
+        return 0 <= age <= 12 * 3600
 
     def players(self, fx):
         from sqlalchemy import select
         from ..models import InjuryRec
         out = []
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
         for t, tid in (("h", fx["hid"]), ("a", fx["aid"])):
-            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid)):
+            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid, InjuryRec.fetched_at > cutoff)):
                 st = next((v for k, v in STMAP if k in (i.status or "").lower()), None)
                 if st:
                     out.append({"t": t, "v": i.value, "bk": i.backup_value if i.backup_value is not None else 0.0, "st": st, "key": bool(i.is_qb)})
