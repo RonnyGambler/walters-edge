@@ -131,7 +131,7 @@ def set_json(key: str, value: Any, ttl: int = 3600) -> None:
 
 
 def try_lock(name: str, ttl: int = 300) -> Optional[str]:
-    """Acquire an owner-token lock atomically. Return the token or None."""
+    """Acquire a distributed owner-token lock. Fail closed if its shared backend is unavailable."""
     key = f"lock:{name}"
     token = secrets.token_urlsafe(24)
     try:
@@ -141,28 +141,32 @@ def try_lock(name: str, ttl: int = 300) -> Optional[str]:
                 _memory_set(key, token, ttl)
                 return token
             return None
+
         from sqlalchemy.dialects.postgresql import insert as pg_insert
-        from sqlalchemy import or_, update
         from .db import SessionLocal
         from .auth.models import TaskLock
+
         now = _now()
         exp = now + dt.timedelta(seconds=ttl)
+        table = TaskLock.__table__
+        stmt = pg_insert(table).values(name=name, owner_token=token, expires_at=exp)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[table.c.name],
+            set_={"owner_token": token, "expires_at": exp},
+            where=table.c.expires_at <= now,
+        ).returning(table.c.name)
         with SessionLocal() as db:
-            stmt = pg_insert(TaskLock).values(name=name, owner_token=token, expires_at=exp)
-            stmt = stmt.on_conflict_do_update(
-                index_elements=[TaskLock.name],
-                set_={"owner_token": token, "expires_at": exp},
-                where=TaskLock.expires_at <= now,
-            )
-            result = db.execute(stmt)
+            acquired_name = db.execute(stmt).scalar_one_or_none()
             db.commit()
-            if result.rowcount == 1:
-                _memory_set(key, token, ttl)
-                return token
+        if acquired_name is None:
             return None
+        _memory_set(key, token, ttl)
+        return token
     except Exception as e:  # noqa: BLE001
-        logj("warn", "cache_lock_failed", name=name, error=str(e))
-        return token if _memory_try_lock(key, ttl, token) else None
+        # Never replace a distributed lock with a process-local lock: another worker
+        # could acquire the same job concurrently on a different instance.
+        logj("error", "cache_lock_failed_closed", name=name, error=str(e))
+        return None
 
 
 def unlock(name: str, owner_token: Optional[str] = None) -> None:
@@ -172,14 +176,18 @@ def unlock(name: str, owner_token: Optional[str] = None) -> None:
     key = f"lock:{name}"
     try:
         if _r is not None:
-            _r.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", 1, key, owner_token)
+            _r.eval(
+                "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+                1, key, owner_token,
+            )
         else:
-            from sqlalchemy import update
+            from sqlalchemy import delete
             from .db import SessionLocal
             from .auth.models import TaskLock
             with SessionLocal() as db:
-                db.execute(update(TaskLock).where(TaskLock.name == name, TaskLock.owner_token == owner_token)
-                           .values(expires_at=_now()))
+                db.execute(delete(TaskLock).where(
+                    TaskLock.name == name, TaskLock.owner_token == owner_token
+                ))
                 db.commit()
     except Exception as e:  # noqa: BLE001
         logj("warn", "cache_unlock_failed", name=name, error=str(e))
