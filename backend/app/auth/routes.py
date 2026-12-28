@@ -176,7 +176,7 @@ def add_user(body: UserIn, admin: AuthorizedUser = Depends(require_admin), db: S
     if body.role not in ("admin", "user"):
         raise HTTPException(422, "role debe ser admin o user")
     if not password_ok(body.password):
-        raise HTTPException(422, "La contraseña debe tener 10–72 caracteres, con letras y números")
+        raise HTTPException(422, "La contraseña debe tener al menos 10 caracteres y máximo 72 bytes UTF-8, con letras y números")
     if db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email)):
         raise HTTPException(409, "Ese email ya existe")
     u = AuthorizedUser(email=email, hashed_password=hash_password(body.password), role=body.role, notes=body.notes)
