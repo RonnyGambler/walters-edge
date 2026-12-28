@@ -1,0 +1,105 @@
+"""Independent offline calibration candidates for each sport.
+
+Candidates are deliberately inactive. Production activation remains a separate,
+reviewed operation after model-version and holdout checks.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from collections.abc import Iterable
+
+from . import calibration as cal
+
+SUPPORTED_SPORTS = {"NBA", "SOC"}
+
+
+def _date(value):
+    if isinstance(value, dt.datetime):
+        return value.date()
+    if isinstance(value, dt.date):
+        return value
+    if isinstance(value, str):
+        return dt.date.fromisoformat(value[:10])
+    raise ValueError("prediction date is required")
+
+
+def prepare_predictions(rows: Iterable[tuple]) -> list[tuple]:
+    """Validate and chronologically sort (date, p_raw, result) observations."""
+    out = []
+    for row in rows:
+        if len(row) != 3:
+            continue
+        try:
+            day, probability, result = _date(row[0]), float(row[1]), int(row[2])
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(probability) or not 0 < probability < 1 or result not in (0, 1):
+            continue
+        out.append((day, probability, result))
+    return sorted(out, key=lambda item: item[0])
+
+
+def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
+                    source: str, min_rows: int = 300, train_fraction: float = 0.60) -> dict:
+    """Fit and evaluate one sport in chronological order; never activate automatically."""
+    sport = str(sport).upper()
+    if sport not in SUPPORTED_SPORTS:
+        raise ValueError("sport must be NBA or SOC")
+    if not engine_version or not source:
+        raise ValueError("engine_version and source are required")
+    if min_rows < 20 or not 0.5 <= train_fraction <= 0.8:
+        raise ValueError("invalid calibration sample/split configuration")
+
+    data = prepare_predictions(rows)
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    provenance = {
+        "source": source,
+        "sport": sport,
+        "engine_version": engine_version,
+        "n_versioned": len(data) if source == "versioned_production_predictions" else 0,
+        "verified": source == "versioned_production_predictions",
+    }
+    inactive = {
+        "sport": sport, "engine_version": engine_version,
+        "A": 1.0, "B": 0.0, "active": False, "n": len(data),
+        "trained_at": now, "metrics": {}, "provenance": provenance,
+        "eligible_for_admin_activation": False,
+    }
+    if len(data) < min_rows:
+        inactive["reason"] = f"datos insuficientes para {sport}: {len(data)} < {min_rows}"
+        return inactive
+
+    cut = int(len(data) * train_fraction)
+    train, holdout = data[:cut], data[cut:]
+    if len(train) < 10 or len(holdout) < 10:
+        inactive["reason"] = "muestra insuficiente en train/holdout"
+        return inactive
+
+    a, b = cal.fit_platt([p for _, p, _ in train], [y for _, _, y in train])
+    raw = [p for _, p, _ in holdout]
+    ys = [y for _, _, y in holdout]
+    calibrated = [cal.sigmoid(a * cal.logit(p) + b) for p in raw]
+    metrics = {
+        "brier_before": cal.brier(raw, ys),
+        "brier_after": cal.brier(calibrated, ys),
+        "logloss_before": cal.log_loss(raw, ys),
+        "logloss_after": cal.log_loss(calibrated, ys),
+        "n_train": len(train),
+        "n_holdout": len(holdout),
+    }
+    improved = cal.should_activate(
+        metrics["brier_before"], metrics["brier_after"],
+        metrics["logloss_before"], metrics["logloss_after"],
+    )
+    # Fit final coefficients on all chronological OOS observations only after
+    # the holdout evaluation has been recorded. Candidate remains inactive.
+    final_a, final_b = cal.fit_platt([p for _, p, _ in data], [y for _, _, y in data])
+    inactive.update({
+        "A": final_a, "B": final_b, "metrics": metrics,
+        "eligible_for_admin_activation": bool(improved and provenance["verified"]
+                                             and provenance["n_versioned"] >= cal.MIN_VERSIONED_CALIBRATION_ROWS),
+        "reason": ("mejora ambas métricas en holdout; requiere revisión y activación manual"
+                   if improved else "no mejora simultáneamente Brier y log-loss en holdout"),
+    })
+    return inactive
