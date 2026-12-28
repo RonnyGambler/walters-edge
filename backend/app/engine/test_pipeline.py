@@ -18,7 +18,7 @@ class Fake:
 
     def fixtures(self, d, s): return [FX]
     def odds(self, fx): return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6, "fetched_at": dt.datetime.now(dt.timezone.utc)} if self.o else None
-    def rating(self, t): return {1: 5.0, 2: 2.0}[t]
+    def rating(self, t, fx=None): return {1: 5.0, 2: 2.0}[t]
     def players(self, fx): return []
     def weather(self, fx): return None
     def rest(self, fx): return {"tz_shift": 0, "rest_h": 2, "rest_a": 2}
@@ -81,7 +81,7 @@ class SocT(unittest.TestCase):
             def rest(self, f): return {"tz_shift": 0, "rest_h": 3, "rest_a": 3}
 
         d = D()
-        d.rating = lambda t: {1: 0.8, 2: 0.2}[t]
+        d.rating = lambda t, fx=None: {1: 0.8, 2: 0.2}[t]
         orig = PL.Data
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertFalse(r["p13"]["data_completeness"])
@@ -126,6 +126,33 @@ class SocT(unittest.TestCase):
             self.assertEqual(spent, [1])
             self.assertEqual(http.calls[0][1]["regions"], region)
             self.assertEqual(http.calls[0][1]["markets"], "spreads")
+
+    def test_rating_rejects_stale_wrong_sport_and_small_samples(self):
+        data = PL.Data.__new__(PL.Data)
+        rec = SimpleNamespace(rating=4.25, sport="NBA", as_of=K - dt.timedelta(days=1))
+
+        class Rows:
+            def __init__(self, n): self.n = n
+            def all(self): return list(range(self.n))
+
+        class DB:
+            count = 5
+            def get(self, model, tid): return rec
+            def scalars(self, statement): return Rows(self.count)
+
+        data.db = DB()
+        fx = dict(FX, kickoff=K)
+        self.assertEqual(data.rating(1, fx), 4.25)
+        data.db.count = 4
+        self.assertIsNone(data.rating(1, fx))
+        data.db.count = 5
+        rec.as_of = K - dt.timedelta(days=8)
+        self.assertIsNone(data.rating(1, fx))
+        rec.as_of = K + dt.timedelta(hours=1)
+        self.assertIsNone(data.rating(1, fx))
+        rec.as_of = K - dt.timedelta(days=1)
+        rec.sport = "SOC"
+        self.assertIsNone(data.rating(1, fx))
 
     def test_active_odds_use_shared_registry_and_normalize_home_line(self):
         data = PL.Data.__new__(PL.Data)
