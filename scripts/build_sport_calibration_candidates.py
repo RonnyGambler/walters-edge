@@ -61,21 +61,20 @@ def main():
     with SessionLocal() as db:
         for sport in SPORTS:
             rows, version = load_rows(db, sport)
-            # This version is currently shared by NBA and SOC. Do not label it
-            # as independently versioned production data or permit activation.
+            # Rows are filtered by sport and the exact production version used by that sport.
             candidate = build_candidate(
                 sport, rows, engine_version=version,
                 source="versioned_production_predictions", min_rows=args.min_rows,
             )
-            candidate["eligible_for_admin_activation"] = False
             candidate["active"] = False
-            candidate["reason"] = (
-                "candidato por deporte; permanece inactivo hasta revisión y activación manual"
-            )
+            if candidate["eligible_for_admin_activation"]:
+                candidate["reason"] = "mejora ambas métricas en holdout; requiere revisión y activación manual"
+
             path = (out_dir / f"calibration_candidate_{sport.lower()}.json") if out_dir else Path(cal.sport_calibration_path(sport))
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(candidate, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-            print(f"{sport}: n={candidate['n']} -> {path} (INACTIVO / NO ELEGIBLE)")
+            status = "ELEGIBLE PARA REVISIÓN MANUAL" if candidate["eligible_for_admin_activation"] else "NO ELEGIBLE"
+            print(f"{sport}: n={candidate['n']} -> {path} (INACTIVO / {status})")
     return 0
 
 
