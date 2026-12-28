@@ -18,8 +18,11 @@ def _state(db: Session) -> dict:
     p = cal.load_params()
     settled = db.scalar(select(func.count()).select_from(ModelPrediction).where(ModelPrediction.result.in_(("win", "loss")))) or 0
     outliers = db.scalar(select(func.count()).select_from(ModelPrediction).where(ModelPrediction.outlier.is_(True))) or 0
+    metrics = p.get("metrics") or {}
+    eligible = bool(metrics) and cal.activation_provenance_ok(p) and cal.should_activate(
+        metrics.get("brier_before", 9), metrics.get("brier_after", 9), metrics.get("logloss_before", 9), metrics.get("logloss_after", 9))
     return {"active": p["active"], "A": p["A"], "B": p["B"], "n_train": p["n"], "trained_at": p["trained_at"], "reason": p["reason"],
-            "metrics": p["metrics"], "provenance": p.get("provenance"), "eligible_for_admin_activation": cal.activation_provenance_ok(p),
+            "metrics": p["metrics"], "provenance": p.get("provenance"), "eligible_for_admin_activation": eligible,
             "file": cal.DEFAULT_PATH, "settled_predictions": settled, "outliers_logged": outliers,
             "note": "Sin calibración activa el backend NO recomienda apuestas (CALIBRATION_REQUIRED=true)."}
 
