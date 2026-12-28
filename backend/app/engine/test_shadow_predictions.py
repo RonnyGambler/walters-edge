@@ -50,3 +50,11 @@ def test_shadow_input_rejects_generation_before_feature_cutoff():
     values["predicted_at"] = values["feature_cutoff"] - dt.timedelta(seconds=1)
     with pytest.raises(ValueError, match="cannot precede"):
         validate_shadow_input(**values)
+
+
+
+def test_shadow_input_rejects_nested_nonfinite_prediction():
+    values = _valid()
+    values["prediction"]["scoreline"] = {"2-1": float("inf")}
+    with pytest.raises(ValueError, match="finite"):
+        validate_shadow_input(**values)
