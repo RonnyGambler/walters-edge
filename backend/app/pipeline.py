@@ -74,14 +74,14 @@ def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_nam
     return m
 
 
-def upsert_odds(db: Session, match_id: int, market: str, vals: dict) -> None:
+def upsert_odds(db: Session, match_id: int, market: str, vals: dict, fetched_at: dt.datetime | None = None) -> None:
     o = db.scalar(select(OddsSnap).where(OddsSnap.match_id == match_id, OddsSnap.market == market))
     if not o:
         o = OddsSnap(match_id=match_id, market=market)
         db.add(o)
     for k, v in vals.items():
         setattr(o, k, v)
-    o.fetched_at = now()
+    o.fetched_at = _utc(fetched_at) if fetched_at else now()
 
 
 # ------------------------------------------------------------------ EXTRAER
@@ -100,9 +100,9 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
                 continue                                # calendario sin cuotas (p. ej. respaldo sin esquema verificado)
             m = upsert_match(db, league, ev["ext_id"], ev["home"], ev["away"], ev["kickoff"])
             for market, vals in ev["markets"].items():
-                upsert_odds(db, m.id, market, dict(vals))
+                upsert_odds(db, m.id, market, dict(vals), fetched_at=ev.get("fetched_at") if res.cached else None)
             n += 1
-        cache.mark_source(f"odds:{league}", True, f"{len(res.data)} eventos vía {res.provider}" + (f" (caché {res.stale_seconds}s)" if res.cached else ""))
+        cache.mark_source(f"odds:{league}", not res.cached, f"{len(res.data)} eventos vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
     db.commit()
     return n
 
