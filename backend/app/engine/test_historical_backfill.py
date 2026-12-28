@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
 from app.db import Base
@@ -122,9 +122,10 @@ def test_reconciliation_refuses_missing_stored_fixture():
         db.commit()
         sync_next_fixture_page(db, league="epl", start_date=START, end_date=END, season=2025, api=api)
         db.commit()
-        db.execute(select(Match))
+        # Simulate an incomplete local write without changing the pinned provider window.
+        db.execute(delete(Match).where(Match.fixture_id == 2))
         result = reconcile_fixture_backfill(
-            db, league="epl", start_date=START, end_date=dt.date(2025, 8, 1), season=2025
+            db, league="epl", start_date=START, end_date=END, season=2025
         )
         assert result["complete"] is False
         assert result["status"] == "partial"
