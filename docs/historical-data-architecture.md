@@ -151,6 +151,28 @@ Worker contract and safeguards:
 - [x] Pass CI on the worker baseline before further hardening (215 tests, including PostgreSQL concurrency).
 - [ ] Pass CI on the current hardened staging head before wiring the worker into scheduled or on-demand paths. A season-wide archive remains optional and deliberate.
 
+### NBA — advanced data source and independent contract
+
+**Status: source evaluation completed; no provider selected, no key configured, and no NBA ingestion implemented.**
+
+The existing API-Sports adapter is not treated as an advanced-statistics source. The candidate review found:
+
+- **SportQuanta — best documented fit for a low-volume pilot, conditional on plan, licensing, and coverage checks.** Its NBA team advanced box-score endpoint documents per-game team rows with possessions, offensive/defensive/net rating, pace, and opponent counterparts; the endpoint requires a paid stats entitlement and its published docs do not establish the production price. Its developer docs describe a 100-request/30-day trial without a credit card, but reads for per-league data require a paid plan.
+- **Sportradar — preferred official-source candidate if commercial terms are viable.** Sportradar identifies itself as the NBA's Official Data Provider and documents team/player statistics, play-by-play, and advanced metrics. API access is authenticated and sold as a B2B service; some feeds require sales approval. Trial availability does not imply production licensing or a suitable price.
+- **BALLDONTLIE — useful supplementary candidate, not a complete team-metrics substitute.** Its GOAT tier lists game advanced stats and documents possessions, pace, offensive/defensive/net rating and many player-level metrics from 2015 onward. The published advanced-stat examples are player/game rows, so do not assume this alone supplies the paired team-game advanced rows required by the first NBA engine.
+- **NBA Stats API via community wrappers — research/fallback only.** The community `nba_api` documentation exposes team and game advanced endpoints, but this is not a supported official developer API contract; rate limiting, endpoint changes, and cloud-hosting access make it unsuitable as the sole production dependency without a resilience and licensing review.
+
+**Independent NBA ingestion contract (not shared with soccer):**
+- Canonical identity: provider + NBA game ID + NBA team ID + season + season type. Store one row per team per completed game and validate the opponent pair before certification.
+- Core fields: possessions, offensive rating, defensive rating, net rating, pace, points, rebounds, offensive/defensive rebounds, assists, turnovers, steals, blocks, fouls, eFG%, turnover rate, offensive-rebound rate, and free-throw rate. Keep source-native values and units; do not silently mix official and estimated variants.
+- Provenance: provider, endpoint/version, source game/team IDs, fetched/observed timestamps, source update time where supplied, payload/schema version, and raw-response fingerprint or retained payload subject to provider terms.
+- Coverage states: complete, partial, provider-unavailable, failed, and ambiguous-identity. Missing values remain null; never convert missing coverage to zero.
+- Retry and budget controls: per-game ledger, bounded batch size, exponential retry for transient errors, slower retry for provider omissions, daily/monthly quota awareness, and transactional pairing of both teams' rows and ledger state.
+- Progressive history: ingest only the games needed for the NBA model's rolling windows and minimum verified sample. Extend seasons/teams only when an analysis requires them; do not bulk-download the entire archive by default.
+- Keep NBA feature engineering, validation, calibration, and shadow predictions isolated from soccer. Require as-of timestamps and chronological out-of-sample evaluation before any model change; no automatic live activation or stake changes.
+
+**Decision gate:** before implementing an adapter, verify a representative set of completed games across regular season and playoffs, paired team coverage, historical depth, corrections policy, rate limits, commercial display/retention rights, and total cost. Then run a read-only pilot and compare returned values with an independent official box-score sample. No provider is currently approved for production.
+
 ### Phase D — incremental maintenance
 - Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
 - Fetch missing statistics selectively and retry provider gaps at a controlled cadence.
