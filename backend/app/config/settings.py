@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     odds_api_rps: float = 1.0
     odds_api_io_rps: float = 1.0
     api_football_rps: float = 1.0
+    api_football_daily_request_budget: int = 85  # deja margen frente al límite gratuito de 100/día
     openfoot_rps: float = 1.0
     rotowire_rps: float = 1.0
     sportsdata_rps: float = 1.0
