@@ -20,7 +20,7 @@ class Fake:
     def players(self, fx): return []
     def weather(self, fx): return None
     def rest(self, fx): return {"tz_shift": 0, "rest_h": 2, "rest_a": 2}
-    def qb_ok(self, s): return True
+    def qb_ok(self, s, match_id=None): return True
     def store(self, fx, o, od): self.rows.append(o["p14"])
 
 
