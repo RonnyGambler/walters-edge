@@ -27,11 +27,15 @@ def load_engine():
 
 
 def jload(path, default):
+    # Missing optional inputs may use a default; an existing corrupt file must stop
+    # the ledger instead of being mistaken for an empty history.
+    if not os.path.exists(path):
+        return default
     try:
         with open(path, encoding='utf-8') as f:
             return json.load(f)
-    except Exception:
-        return default
+    except Exception as ex:
+        raise ValueError('JSON inválido en %s: %s' % (path, ex)) from ex
 
 
 def utcnow():
@@ -292,7 +296,10 @@ def mpath(month, ext='json'):
 
 
 def load_month(month):
-    return jload(mpath(month), {'month': month, 'entries': []})['entries']
+    payload = jload(mpath(month), {'month': month, 'entries': []})
+    if not isinstance(payload, dict) or payload.get('month') != month or not isinstance(payload.get('entries'), list):
+        raise ValueError('Formato de ledger mensual inválido: %s' % mpath(month))
+    return payload['entries']
 
 
 def save_month(month, entries):
