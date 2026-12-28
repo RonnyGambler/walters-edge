@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Build separate, inactive NBA and soccer calibration candidates from settled DB rows.
 
-Current production predictions share one engine version across sports. Therefore
-these candidates are exploratory and explicitly NOT eligible for activation until
-the production engine versions and runtime calibration loading are sport-specific.
+The live pipeline selects calibration files by sport. Candidates remain inactive
+until their own sport/version provenance and chronological holdout both pass.
 """
 from __future__ import annotations
 
@@ -52,11 +51,12 @@ def load_rows(db, sport: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out-dir", default="artifacts/calibration_candidates")
+    parser.add_argument("--out-dir", default=None, help="optional output directory; defaults to runtime calibration directory")
     parser.add_argument("--min-rows", type=int, default=cal.MIN_VERSIONED_CALIBRATION_ROWS)
     args = parser.parse_args()
-    out_dir = Path(args.out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.out_dir) if args.out_dir else None
+    if out_dir:
+        out_dir.mkdir(parents=True, exist_ok=True)
 
     with SessionLocal() as db:
         for sport in SPORTS:
@@ -65,15 +65,15 @@ def main():
             # as independently versioned production data or permit activation.
             candidate = build_candidate(
                 sport, rows, engine_version=version,
-                source="legacy_shared_engine_predictions", min_rows=args.min_rows,
+                source="versioned_production_predictions", min_rows=args.min_rows,
             )
             candidate["eligible_for_admin_activation"] = False
             candidate["active"] = False
             candidate["reason"] = (
-                "candidato exploratorio por deporte; motor de producción aún comparte "
-                "versión y apply_platt no selecciona parámetros por deporte"
+                "candidato por deporte; permanece inactivo hasta revisión y activación manual"
             )
-            path = out_dir / f"calibration_candidate_{sport.lower()}.json"
+            path = (out_dir / f"calibration_candidate_{sport.lower()}.json") if out_dir else Path(cal.sport_calibration_path(sport))
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(candidate, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             print(f"{sport}: n={candidate['n']} -> {path} (INACTIVO / NO ELEGIBLE)")
     return 0
