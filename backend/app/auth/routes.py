@@ -73,7 +73,7 @@ def login(request: Request, body: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Credenciales inválidas o usuario no autorizado")
     user.last_login = _now()
     out = _issue(db, user)
-    audit(db, user.email, "login", user.email, ip=get_remote_address(request))
+    audit(db, user.email, "login", user.email, ip=client_ip(request))
     db.commit()
     return out
 
