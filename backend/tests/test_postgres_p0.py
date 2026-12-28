@@ -88,8 +88,15 @@ def test_websocket_ticket_is_single_use():
 
     class Socket:
         query_params = {"ticket": raw}
+        headers = {"origin": "https://ronnygambler.github.io"}
+
+    class UntrustedOriginSocket:
+        query_params = {"ticket": raw}
+        headers = {"origin": "https://evil.example"}
 
     try:
+        # Un origen no autorizado no debe consumir un ticket válido.
+        assert authenticate_websocket_ticket(UntrustedOriginSocket()) is None
         authenticated = authenticate_websocket_ticket(Socket())
         replay = authenticate_websocket_ticket(Socket())
         assert authenticated is not None
