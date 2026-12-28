@@ -40,7 +40,7 @@ def _valid_xg(value) -> bool:
 
 
 def _valid_count(value) -> bool:
-    return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+    return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0 and float(value).is_integer()
 
 
 def _retry_delay(attempts: int) -> dt.timedelta:
@@ -182,7 +182,7 @@ def sync_fixture_stats(
         .join(AwayTeam, Match.away_id == AwayTeam.id)
         .where(
             Match.sport == "SOC", Match.league == league, Match.status == "final",
-            Match.fixture_id.is_not(None),
+            Match.fixture_id.is_not(None), Match.home_score.is_not(None), Match.away_score.is_not(None),
             Match.kickoff >= dt.datetime(int(season_text), 7, 1, tzinfo=dt.timezone.utc),
             Match.kickoff < dt.datetime(int(season_text) + 1, 7, 1, tzinfo=dt.timezone.utc),
         )
