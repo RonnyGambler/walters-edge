@@ -93,7 +93,7 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 - Added `backend/app/engine/historical_backfill.py`: one API-Football fixture page per caller-owned transaction, idempotent fixture/team upserts, durable page cursor, and a separate reconciliation step. A completed bounded window can now be deliberately reopened for a fresh correction pass; the reset itself makes no provider call, resets per-pass counters, and then uses the same page/transaction/reconciliation safeguards.
 - Added `HistoricalCorrection` and migration `0012_historical_corrections.py`. A changed score on an already-final match now records the prior and corrected score with provider/fixture provenance before updating the canonical match, atomically in the caller's transaction.
 - The worker pins the requested date window on the first page and rejects a changed window on resume/reconciliation. It also refuses to certify an empty provider response as a completed history.
-- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, independent windows, and idempotent score-correction audit.
+- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, independent windows, and idempotent score-correction audit. Provider pages are rejected before writes if they contain missing, invalid, or repeated fixture IDs. PostgreSQL locking coverage now asserts that a competing worker remains blocked until the first transaction commits.
 - This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. CI is validating the latest changes.
 
 ### Phase A — first provider-code audit (API-Football)
@@ -139,7 +139,7 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 - Added `backend/app/engine/soccer_shadow.py`: explicit pregame cutoff, verified league/team xG loaders, xG ratings, Poisson 1X2 probabilities, provenance snapshots, and write-once stake-free shadow persistence.
 - The candidate abstains when the league baseline or either team's verified xG sample is insufficient.
 - The league home effect is now shrunk towards neutral using a documented 30-fixture prior-equivalent weight; raw home/away xG means remain separately recorded.
-- This is a callable research path only: it is not scheduled, not wired to live picks, and does not set stakes. Latest changes are awaiting CI.
+- This is a callable research path only: it is not scheduled, not wired to live picks, and does not set stakes. Latest shadow-path changes were covered by the previously passing CI run; further model validation remains pending.
 
 ### Phase E — model integration
 - Build ratings and xG baselines from the verified local archive.
