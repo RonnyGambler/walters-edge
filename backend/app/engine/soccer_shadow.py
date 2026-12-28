@@ -42,8 +42,8 @@ def generate_soccer_shadow_prediction(
     cutoff = _utc(feature_cutoff)
     generated = _utc(predicted_at or dt.datetime.now(UTC))
     kickoff = _utc(match.kickoff)
-    if match.sport != "SOC" or match.status == "final":
-        raise ValueError("shadow xG pipeline only accepts non-final soccer matches")
+    if match.sport != "SOC" or match.status != "scheduled":
+        raise ValueError("shadow xG pipeline only accepts scheduled soccer matches")
     if cutoff >= kickoff or generated >= kickoff or generated < cutoff:
         raise ValueError("feature cutoff and prediction time must be pregame and ordered")
 
@@ -77,6 +77,7 @@ def generate_soccer_shadow_prediction(
         "league_away_xg": league.away_xg,
         "league_home_multiplier": league.home_multiplier,
         "league_fixtures": league.fixtures,
+        "league_fixture_ids": list(league.fixture_ids),
         "home_team": asdict(ratings.teams[match.home_id]),
         "away_team": asdict(ratings.teams[match.away_id]),
     }
@@ -85,6 +86,18 @@ def generate_soccer_shadow_prediction(
         "league_baseline_fixtures": league.fixtures,
         "home_team_xg_fixtures": len(home_rows),
         "away_team_xg_fixtures": len(away_rows),
+        "home_team_fixture_ids": [row.fixture_id for row in home_rows],
+        "away_team_fixture_ids": [row.fixture_id for row in away_rows],
+        "home_team_observations": [
+            {"fixture_id": row.fixture_id, "played_at": _utc(row.played_at).isoformat(),
+             "xg_for": row.xg_for, "xg_against": row.xg_against}
+            for row in home_rows
+        ],
+        "away_team_observations": [
+            {"fixture_id": row.fixture_id, "played_at": _utc(row.played_at).isoformat(),
+             "xg_for": row.xg_for, "xg_against": row.xg_against}
+            for row in away_rows
+        ],
         "feature_cutoff": cutoff.isoformat(),
         "data_policy": "verified paired team stats; completed matches strictly before cutoff",
     }
