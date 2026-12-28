@@ -77,6 +77,9 @@ def load_params(path: Optional[str] = None) -> dict:
         out = dict(DEFAULT_PARAMS)
         out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation")})
         out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
+        if out["active"] and not activation_provenance_ok(d):
+            out["active"] = False
+            out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
