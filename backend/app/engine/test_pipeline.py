@@ -40,6 +40,16 @@ class T(unittest.TestCase):
             self.assertIn(k, row["flags"])
         self.assertIsNone(row["result"])
 
+    def test_stale_odds_are_rejected(self):
+        class D(Fake):
+            def odds(self, fx):
+                return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6,
+                        "fetched_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)}
+        r = PL.run_pipeline("2026-12-20", "NBA", data=D(), params=PARAMS)[0]
+        self.assertFalse(r["p13"]["data_completeness"])
+        self.assertEqual(r["units"], 0.0)
+        self.assertIn("cuota_real", r["p1"]["missing"])
+
     def test_no_odds_incomplete(self):
         d = Fake(odds=False)
         r = PL.run_pipeline("2026-12-20", "NBA", data=d, params=PARAMS)[0]
@@ -95,6 +105,27 @@ class SocT(unittest.TestCase):
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertNotIn("xg", r["p1"]["missing"])
         self.assertEqual(r["p13"]["confidence"], "ok")
+
+    def test_odds_provider_uses_one_market_and_sport_region(self):
+        from app.providers.odds.the_odds_api import TheOddsApi
+
+        class HTTP:
+            def __init__(self): self.calls = []
+            def get(self, path, params):
+                self.calls.append((path, params))
+                return []
+
+        for league, region, sport_key in (("nba", "us", "basketball_nba"), ("epl", "eu", "soccer_epl")):
+            provider = TheOddsApi()
+            provider._active = lambda: {sport_key}
+            spent = []
+            provider._spend = lambda cost: spent.append(cost)
+            http = HTTP()
+            provider.api.http = http
+            self.assertEqual(provider.fetch(league), [])
+            self.assertEqual(spent, [1])
+            self.assertEqual(http.calls[0][1]["regions"], region)
+            self.assertEqual(http.calls[0][1]["markets"], "spreads")
 
     def test_active_odds_use_shared_registry_and_normalize_home_line(self):
         data = PL.Data.__new__(PL.Data)
