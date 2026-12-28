@@ -184,6 +184,44 @@ def sync_next_fixture_page(
     }
 
 
+def restart_fixture_reconciliation(
+    db: Session,
+    *,
+    league: str,
+    start_date: dt.date,
+    end_date: dt.date,
+    season: int,
+) -> dict:
+    """Re-open a completed bounded window for a deliberate provider correction pass.
+
+    This does not call the provider. The caller commits this reset, then invokes
+    sync_next_fixture_page repeatedly and finally reconcile_fixture_backfill.
+    Per-run counters are reset so reconciliation compares this pass with the
+    local distinct fixture coverage rather than cumulative historical totals.
+    """
+    if end_date < start_date:
+        raise ValueError("end_date cannot precede start_date")
+    scope = _scope(league, season, start_date, end_date)
+    state = get_or_create_sync_state(db, scope)
+    if state.status != "complete" or not (state.cursor or "").startswith("complete:"):
+        raise ValueError("only a completed fixture window can be reopened")
+    if state.window_start is None or state.window_end is None:
+        raise ValueError("completed fixture window has no pinned dates")
+    if state.window_start.date() != start_date or state.window_end.date() != end_date:
+        raise ValueError("reconciliation date window differs from the completed window")
+
+    state.status = "partial"
+    state.cursor = "page:1"
+    state.records_fetched = 0
+    state.records_inserted = 0
+    state.records_updated = 0
+    state.records_skipped = 0
+    state.records_rejected = 0
+    state.error = None
+    state.updated_at = dt.datetime.now(dt.timezone.utc)
+    return {"status": "reopened", "cursor": state.cursor, "provider_calls": 0}
+
+
 def reconcile_fixture_backfill(
     db: Session,
     *,
