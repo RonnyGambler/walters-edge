@@ -64,7 +64,7 @@ class ApiFootball:
         if hit is not None:
             return hit
         budget = max(0, int(settings.api_football_daily_request_budget))
-        day_key = f"api_football:requests:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
+        day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
         used = int(cache.get_json(day_key) or 0)
         if budget and used >= budget:
             raise SourceError(f"API-Football: presupuesto diario agotado ({used}/{budget}); no se realiza la petición")
