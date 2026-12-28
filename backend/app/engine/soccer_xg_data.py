@@ -126,6 +126,7 @@ class LeagueXGBaseline:
     away_xg: float
     league_xg: float
     home_multiplier: float
+    fixture_ids: tuple[int, ...] = ()
 
 
 def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
@@ -167,6 +168,7 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
 
     home_values: list[float] = []
     away_values: list[float] = []
+    fixture_ids: list[int] = []
     for match_id, candidates in by_match.items():
         if len(candidates) != 2:
             continue
@@ -195,6 +197,7 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
             continue
         home_values.append(float(hs.xg_for))
         away_values.append(float(aws.xg_for))
+        fixture_ids.append(int(match.fixture_id))
 
     if len(home_values) < min_fixtures:
         return None
@@ -214,4 +217,5 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
         league=league, as_of=target, fixtures=len(home_values),
         home_xg=home_mean, away_xg=away_mean, league_xg=league_mean,
         home_multiplier=shrunk_home_multiplier,
+        fixture_ids=tuple(fixture_ids),
     )
