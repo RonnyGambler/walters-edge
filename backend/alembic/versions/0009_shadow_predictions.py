@@ -1,7 +1,12 @@
-"""Add immutable shadow predictions for candidate sport engines.
+"""Add immutable shadow predictions when the application match schema exists.
 
 Revision ID: 0009
 Revises: 0008
+
+The legacy application creates its core sports tables from ORM metadata at startup.
+Fresh CI databases therefore have no matches table during the pre-startup Alembic
+pass. Match this repository's existing migration convention: defer this table
+until the core schema exists; Base.metadata.create_all creates it on first boot.
 """
 import sqlalchemy as sa
 from alembic import op
@@ -13,6 +18,14 @@ depends_on = None
 
 
 def upgrade():
+    bind = op.get_bind()
+    tables = set(sa.inspect(bind).get_table_names())
+    # Core tables (including matches) are created by app init_db() on fresh DBs.
+    # If this is a fresh pre-startup migration run, let ORM metadata create the
+    # table later with the full FK and constraints.
+    if "matches" not in tables or "shadow_predictions" in tables:
+        return
+
     op.create_table(
         "shadow_predictions",
         sa.Column("id", sa.Integer(), primary_key=True),
@@ -39,8 +52,17 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_index("ix_shadow_predictions_engine_version", table_name="shadow_predictions")
-    op.drop_index("ix_shadow_predictions_league", table_name="shadow_predictions")
-    op.drop_index("ix_shadow_predictions_sport", table_name="shadow_predictions")
-    op.drop_index("ix_shadow_predictions_match_id", table_name="shadow_predictions")
+    bind = op.get_bind()
+    tables = set(sa.inspect(bind).get_table_names())
+    if "shadow_predictions" not in tables:
+        return
+    indexes = {item["name"] for item in sa.inspect(bind).get_indexes("shadow_predictions")}
+    for name in (
+        "ix_shadow_predictions_engine_version",
+        "ix_shadow_predictions_league",
+        "ix_shadow_predictions_sport",
+        "ix_shadow_predictions_match_id",
+    ):
+        if name in indexes:
+            op.drop_index(name, table_name="shadow_predictions")
     op.drop_table("shadow_predictions")
