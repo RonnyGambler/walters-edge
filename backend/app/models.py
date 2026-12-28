@@ -222,6 +222,19 @@ class ShadowPrediction(Base):
 
 
 
+class HistoricalCorrection(Base):
+    """Audit trail for provider corrections to previously verified match results."""
+    __tablename__ = "historical_corrections"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    provider_fixture_id: Mapped[str] = mapped_column(String(80))
+    field_name: Mapped[str] = mapped_column(String(32))
+    previous_value: Mapped[dict] = mapped_column(JSON)
+    corrected_value: Mapped[dict] = mapped_column(JSON)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class HistoricalSyncState(Base):
     """Durable progress ledger for resumable provider/competition history syncs."""
     __tablename__ = "historical_sync_state"
