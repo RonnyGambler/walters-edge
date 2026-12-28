@@ -33,11 +33,12 @@ class SyncScope:
     competition: str
     data_type: str
     season: str = ""
+    window_key: str = ""
 
     def validate(self) -> None:
         limits = (("provider", self.provider, 40), ("sport", self.sport, 8),
                   ("competition", self.competition, 40), ("data_type", self.data_type, 24),
-                  ("season", self.season, 16))
+                  ("season", self.season, 16), ("window_key", self.window_key, 24))
         for name, value, limit in limits:
             if not isinstance(value, str) or len(value) > limit or (name != "season" and not value.strip()):
                 raise ValueError(f"invalid sync scope field: {name}")
@@ -47,7 +48,7 @@ def get_or_create_sync_state(db: Session, scope: SyncScope) -> HistoricalSyncSta
     scope.validate()
     filters = dict(provider=scope.provider, sport=scope.sport,
                    competition=scope.competition, data_type=scope.data_type,
-                   season=scope.season)
+                   season=scope.season, window_key=scope.window_key)
     row = db.scalar(select(HistoricalSyncState).where(
         *(getattr(HistoricalSyncState, key) == value for key, value in filters.items())
     ).with_for_update())
