@@ -1,4 +1,4 @@
-"""Tests for the cache's in-process fallback when its remote store is unavailable."""
+"""Tests for cache fallback and distributed-lock safety."""
 import time
 import unittest
 from unittest.mock import patch
@@ -34,17 +34,10 @@ class CacheFallbackTests(unittest.TestCase):
         with patch.object(cache, "_db_get", side_effect=ConnectionError("database down")):
             self.assertIsNone(cache.get_json("short-lived"))
 
-    def test_lock_uses_memory_if_database_is_unavailable(self):
+    def test_lock_fails_closed_if_database_is_unavailable(self):
         with patch("sqlalchemy.dialects.postgresql.insert", side_effect=ConnectionError("database down")):
-            owner = cache.try_lock("refresh")
-            self.assertTrue(owner)
             self.assertIsNone(cache.try_lock("refresh"))
-            cache.unlock("refresh", "not-the-owner")
-            self.assertIsNone(cache.try_lock("refresh"))
-            cache.unlock("refresh", owner)
-            next_owner = cache.try_lock("refresh")
-            self.assertTrue(next_owner)
-            self.assertNotEqual(owner, next_owner)
+        self.assertIsNone(cache._memory_get("lock:refresh"))
 
 
 if __name__ == "__main__":
