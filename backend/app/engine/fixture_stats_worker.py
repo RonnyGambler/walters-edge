@@ -153,6 +153,7 @@ def sync_fixture_stats(
     max_fixtures: int = 10,
     api: ApiFootball | None = None,
     at: dt.datetime | None = None,
+    before: dt.datetime | None = None,
 ) -> dict:
     """Enrich up to max_fixtures eligible final fixtures, once per provider fixture ID.
 
@@ -172,7 +173,7 @@ def sync_fixture_stats(
 
     HomeTeam = aliased(Team)
     AwayTeam = aliased(Team)
-    candidates = db.execute(
+    stmt = (
         select(Match, HomeTeam, AwayTeam)
         .join(HomeTeam, Match.home_id == HomeTeam.id)
         .join(AwayTeam, Match.away_id == AwayTeam.id)
@@ -183,7 +184,11 @@ def sync_fixture_stats(
             Match.kickoff >= dt.datetime(int(season_text), 7, 1, tzinfo=dt.timezone.utc),
             Match.kickoff < dt.datetime(int(season_text) + 1, 7, 1, tzinfo=dt.timezone.utc),
         )
-        .order_by(Match.kickoff, Match.fixture_id)
+    )
+    if before is not None:
+        stmt = stmt.where(Match.kickoff < _utc(before))
+    candidates = db.execute(
+        stmt.order_by(Match.kickoff.desc(), Match.fixture_id.desc())
     ).all()
 
     # A provider fixture ID must resolve to exactly one canonical local Match.
