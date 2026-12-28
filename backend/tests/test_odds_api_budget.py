@@ -1,4 +1,6 @@
 """All The Odds API adapters must share one daily and monthly credit budget."""
+import asyncio
+import datetime as dt
 import pytest
 import tests._shims  # noqa: F401
 
@@ -40,3 +42,37 @@ def test_odds_api_daily_budget_blocks_overspend(monkeypatch):
     with pytest.raises(SourceError, match="presupuesto diario agotado"):
         spend_odds_credits(6)
     assert store == {}
+
+
+def test_active_odds_client_preserves_oldest_bookmaker_update(monkeypatch):
+    client = TheOddsApiClient(key="test-key")
+    payload = [{
+        "home_team": "Home",
+        "away_team": "Away",
+        "commence_time": "2026-12-29T01:00:00Z",
+        "bookmakers": [
+            {"markets": [{
+                "key": "spreads",
+                "last_update": "2026-12-28T12:10:00Z",
+                "outcomes": [
+                    {"name": "Home", "point": -3.5, "price": 1.91},
+                    {"name": "Away", "point": 3.5, "price": 1.91},
+                ],
+            }]},
+            {"markets": [{
+                "key": "spreads",
+                "last_update": "2026-12-28T12:05:00Z",
+                "outcomes": [
+                    {"name": "Home", "point": -3.5, "price": 1.90},
+                    {"name": "Away", "point": 3.5, "price": 1.92},
+                ],
+            }]},
+        ],
+    }]
+
+    async def fake_get(path, params, kind, url=None):
+        return payload
+
+    monkeypatch.setattr(client, "get", fake_get)
+    result = asyncio.run(client.spreads("basketball_nba", "us"))
+    assert result["data"][0]["fetched_at"] == dt.datetime(2026, 12, 28, 12, 5, tzinfo=dt.timezone.utc)
