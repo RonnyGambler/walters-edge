@@ -10,7 +10,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from slowapi import Limiter
-from slowapi.util import get_remote_address
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
@@ -20,11 +19,11 @@ from ..logs import logj
 from .dependencies import require_admin, require_auth
 from .jwt_handler import RefreshView, create_access_token, decide_refresh, hash_token, new_refresh_token
 from .models import AuditLog, AuthorizedUser, RefreshToken, WsTicket
-from .security import hash_password, password_ok, verify_password
+from .security import client_ip, hash_password, password_ok, verify_password
 
 # 5 intentos por IP cada 15 min. Redis configurado = límite compartido; si falla, no degradar silenciosamente a memoria.
 # Sin REDIS_URL se usa memoria local (válido para una sola instancia; no escalar horizontalmente así).
-limiter = Limiter(key_func=get_remote_address, storage_uri=settings.redis_url or "memory://", swallow_errors=False, in_memory_fallback_enabled=False)
+limiter = Limiter(key_func=client_ip, storage_uri=settings.redis_url or "memory://", swallow_errors=False, in_memory_fallback_enabled=False)
 router = APIRouter()
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -69,7 +68,7 @@ def login(request: Request, body: LoginIn, db: Session = Depends(get_db)):
     ok = verify_password(body.password, user.hashed_password if user else None)
     # rechaza si no está en authorized_users con status='active', aunque las credenciales sean válidas
     if not (user and ok and user.status == "active"):
-        audit(db, email[:254], "login_failed", ip=get_remote_address(request), reason="credenciales" if not ok else "estado:" + (user.status if user else "?"))
+        audit(db, email[:254], "login_failed", ip=client_ip(request), reason="credenciales" if not ok else "estado:" + (user.status if user else "?"))
         db.commit()
         raise HTTPException(401, "Credenciales inválidas o usuario no autorizado")
     user.last_login = _now()
