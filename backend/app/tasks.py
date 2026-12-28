@@ -49,7 +49,7 @@ def run_pipeline_job():
 
 @_guard("live_odds")
 def refresh_live_odds():
-    """Cada 5 min: cuotas de partidos que empiezan en < 2 h (consumo de créditos acotado por ODDS_DAILY_CREDIT_BUDGET)."""
+    """Cada 5 min: reutiliza el snapshot común de 72 h; el proveedor se refresca como máximo cada 12 h."""
     with session_scope() as db:
         n = pipeline.ingest_odds(db, hours=72)
         _decide(db)
@@ -59,7 +59,7 @@ def refresh_live_odds():
 
 @_guard("prematch_odds")
 def refresh_prematch_odds():
-    """Cada 15 min: cuotas pre-partido (próximas 48 h) + fixtures + xG + decisión."""
+    """Cada 15 min: reutiliza el mismo snapshot de cuotas (72 h) + fixtures + xG + decisión."""
     with session_scope() as db:
         n = pipeline.ingest_odds(db, hours=72)
         pipeline.attach_fixtures(db)
