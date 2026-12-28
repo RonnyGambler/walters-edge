@@ -76,6 +76,15 @@ class Platt(unittest.TestCase):
     def test_missing_file_is_inactive(self):
         self.assertFalse(cal.load_params("/no/existe.json")["active"])
 
+    def test_active_file_without_holdout_improvement_is_forced_inactive(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "bad_metrics.json")
+            provenance = {"verified": True, "source": "versioned_production_predictions",
+                          "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 300}
+            metrics = {"brier_before": 0.2, "brier_after": 0.2, "logloss_before": 0.6, "logloss_after": 0.5}
+            cal.save_params({"A": 0.8, "B": 0.1, "active": True, "provenance": provenance, "metrics": metrics}, f)
+            self.assertFalse(cal.load_params(f)["active"])
+
     def test_legacy_active_file_without_provenance_is_forced_inactive(self):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "legacy.json")
