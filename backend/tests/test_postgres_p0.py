@@ -1,0 +1,74 @@
+"""PostgreSQL integration coverage for the P0 distributed lock and refresh rotation."""
+import concurrent.futures
+import datetime as dt
+import os
+import unittest
+import uuid
+
+import pytest
+
+if not os.getenv("DATABASE_URL", "").startswith(("postgresql://", "postgresql+psycopg://")):
+    pytest.skip("requires PostgreSQL DATABASE_URL", allow_module_level=True)
+
+import tests._shims  # noqa: F401
+from fastapi import HTTPException
+from sqlalchemy import select, update
+
+from app import cache
+from app.auth.jwt_handler import hash_token, new_refresh_token
+from app.auth.models import AuthorizedUser, RefreshToken, TaskLock
+from app.auth.routes import RefreshIn, refresh
+from app.db import SessionLocal, init_db
+
+
+@pytest.fixture(scope="module", autouse=True)
+def schema():
+    init_db()
+
+
+def test_postgres_lock_is_atomic_and_owner_safe():
+    name = "pytest-" + uuid.uuid4().hex
+    first = cache.try_lock(name, ttl=300)
+    assert first
+    assert cache.try_lock(name, ttl=300) is None
+    with SessionLocal() as db:
+        db.execute(update(TaskLock).where(TaskLock.name == name).values(expires_at=dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=1)))
+        db.commit()
+    second = cache.try_lock(name, ttl=300)
+    assert second and second != first
+    cache.unlock(name, first)
+    assert cache.try_lock(name, ttl=300) is None
+    cache.unlock(name, second)
+    third = cache.try_lock(name, ttl=300)
+    assert third
+    cache.unlock(name, third)
+
+
+def test_refresh_token_rotation_allows_only_one_winner():
+    user_id = uuid.uuid4()
+    family_id = uuid.uuid4()
+    raw = new_refresh_token()
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as db:
+        db.add(AuthorizedUser(id=user_id, email=f"{user_id.hex}@example.test", hashed_password="unused", role="user", status="active"))
+        db.add(RefreshToken(user_id=user_id, token_hash=hash_token(raw), family_id=family_id, rotation_counter=0, expires_at=now + dt.timedelta(days=1), revoked=False))
+        db.commit()
+
+    def attempt():
+        with SessionLocal() as db:
+            try:
+                return refresh(RefreshIn(refresh_token=raw), db)
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: attempt(), range(2)))
+        assert sum(isinstance(item, dict) for item in results) == 1
+        assert sum(item == 401 for item in results) == 1
+    finally:
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            if user:
+                db.delete(user)
+                db.commit()
