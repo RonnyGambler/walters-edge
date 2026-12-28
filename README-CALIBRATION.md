@@ -14,24 +14,29 @@ alembic upgrade head
 
 # 3a) CSV legado: análisis exploratorio, no elegible para activar apuestas
 python ../scripts/walkforward_calibrate.py --csv partidos.csv --block-days 14
-# 3b) predicciones liquidadas de la BD, filtradas por versión exacta del motor
-#     salida exploratoria agrupada: NO elegible para activación hasta calibración runtime por deporte
-python ../scripts/walkforward_calibrate.py --from-db
-# (prueba sintética: --synthetic; solo pruebas, nunca elegible)
+# 3b) generar candidatos separados NBA y SOC desde predicciones liquidadas/versionadas
+python ../scripts/build_sport_calibration_candidates.py
+# (prueba sintética: python ../scripts/walkforward_calibrate.py --synthetic; nunca elegible)
 
-# 4) revisar calibration_candidate.json: métricas, tamaño de hold-out y provenance.
-#    Solo >=300 predicciones liquidadas y versionadas del motor vigente pueden optar; el runtime actual aún comparte calibración NBA/SOC, por lo que el pool mixto no es elegible. La activación por deporte requiere primero selector runtime independiente.
-#    Copiar el candidato revisado a calibration.json en el almacenamiento persistente.
-#    Después, activar explícitamente con POST /api/admin/calibration/activate.
+# 4) revisar calibration_nba.json y calibration_soc.json:
+#    deporte, versión, procedencia, >=300 filas, train/holdout cronológico,
+#    Brier y log-loss. Los candidatos siempre se escriben active=false.
+# 5) consultar estado y activar manualmente solo el deporte elegible:
+#    GET  /api/admin/calibration/sports/NBA
+#    POST /api/admin/calibration/sports/NBA/activate
+#    GET  /api/admin/calibration/sports/SOC
+#    POST /api/admin/calibration/sports/SOC/activate
+#    Para desactivar: POST /api/admin/calibration/sports/{NBA|SOC}/deactivate
 ```
-`ModelPrediction.engine_version` identifica la versión del motor que generó cada probabilidad. Las filas históricas anteriores a la migración quedan sin versión y no sirven para activar Platt. El archivo candidato no sobrescribe `calibration.json`. En Render el disco es efímero: guarda el archivo activo en un disco persistente. La activación administrativa comprueba de nuevo la procedencia, el número de predicciones y las métricas hold-out.
+`ModelPrediction.engine_version` identifica la versión que generó cada probabilidad. El runtime carga `calibration_nba.json` o `calibration_soc.json` según el deporte; nunca usa la calibración del otro. La versión actual del pipeline WaltersCore es compartida (`walters-core-v2`), pero los parámetros Platt ya se almacenan y validan por deporte. Los modelos experimentales `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` aún no están conectados a la ruta live. Las filas anteriores a la migración, sin versión, no sirven para activar Platt. `SPORT_CALIBRATION_DIR` puede señalar un directorio persistente; por defecto se usa el directorio de `CALIBRATION_FILE`. En Render el disco es efímero: configura un disco persistente. La activación administrativa comprueba deporte, versión, procedencia, al menos 300 predicciones y métricas hold-out.
 
 ## Guardrails
 | Edge | Stake |
 |---|---|
 | < 5.5 % | no apostar |
 | 5.5–7 % | 0.5u · 7–9 % → 1u · 9–11 % → 1.5u · 11–12 % → 2u |
-| ≥ 12 % | **outlier / posible error de datos**: 0u, queda registrado en `model_predictions` |
+| 12–13 % | 2u |
+| ≥ 13 % | **outlier / posible error de datos**: 0u, queda registrado en `model_predictions` |
 Techo 3u; copas/supercopas máx. 1u; `rotation_risk` resta 0.5u; Kelly 15 % solo referencia, nunca sobre el techo.
 Dato crítico ausente (clima al aire libre, xG en fútbol, línea real, cuotas) ⇒ `data_completeness=False` ⇒ fuera de Top 5 y Combinada.
 
@@ -48,7 +53,7 @@ Calibrar no crea ventaja: si el modelo no tiene valor real, la calibración lo m
 
 ## Motor `walters_core.py` (14 piezas) y parche de `cron`
 `evaluate(m, market, odds, rl, rv, players, params)` devuelve p1…p14 (+ `p14` = fila lista para `model_predictions`). Umbrales únicos en `calibration.py` (outlier ≥ 13 %).
-`p_raw = sigmoid(1.702·Delta/sd_deporte)` (aproximación logística de la normal; el Delta NO es probabilidad). Sin Platt activo `p_cal = p_raw` pero **no se apuesta** (`sin_calibracion`).
+`p_raw = sigmoid(1.702·|Delta|/sd_deporte)` (aproximación logística de la normal; el Delta NO es probabilidad). Sin Platt activo `p_cal = p_raw` pero **no se apuesta** (`sin_calibracion`).
 Fuentes: `walters_core.SRC` fija el orden primario→respaldo; `cascade()` aplica fallo→caché→`data_completeness=False`. No incluye clientes HTTP nuevos.
 ```python
 from app.engine import walters_core as W
