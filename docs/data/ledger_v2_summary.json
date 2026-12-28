@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-28T12:54:28Z",
+ "generated": "2026-12-28T14:00:54Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -8,9 +8,9 @@
   "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
- "sellados": 1096,
+ "sellados": 1157,
  "nuevos_en_esta_ejecucion": 0,
- "pendientes_apostaria": 154,
+ "pendientes_apostaria": 159,
  "apostaria": {
   "liquidados": 8,
   "ganadas": 3,
