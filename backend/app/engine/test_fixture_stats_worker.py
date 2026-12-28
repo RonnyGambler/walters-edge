@@ -168,3 +168,102 @@ def test_worker_does_not_overwrite_identity_conflicting_team_stat():
         assert state.status == "failed"
         assert "identity conflicts" in state.error
     engine.dispose()
+
+
+def test_stats_rows_and_retry_state_rollback_together():
+    engine = _setup()
+    api = FakeStatsApi([{101: {"xg": 1.3}, 202: {"xg": 0.7}}])
+    with Session(engine) as db:
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["complete"] == 1
+        db.rollback()
+        assert db.scalar(select(TeamStat).where(TeamStat.fixture_id == 9001)) is None
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001)) is None
+        retry = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert retry["complete"] == 1
+        db.commit()
+        assert len(db.scalars(select(TeamStat).where(TeamStat.fixture_id == 9001)).all()) == 2
+    engine.dispose()
+
+
+def test_postgres_concurrent_workers_fetch_one_fixture_once():
+    import os
+    import threading
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+    import pytest
+    from sqlalchemy import create_engine, delete
+    from app.models import FixtureStatsSync
+
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url.startswith(("postgresql://", "postgresql+")):
+        pytest.skip("requires PostgreSQL row-level locking")
+    engine = create_engine(database_url, pool_size=3, max_overflow=0)
+    tag = uuid.uuid4().hex[:8]
+    fixture_id = (int(tag, 16) % 20_000_000) + 30_000_000
+    home_api_id = (int(tag, 16) % 100_000_000) * 2 + 1
+    away_api_id = home_api_id + 1
+    league = f"ci-{tag}"
+    entered = threading.Event()
+    release = threading.Event()
+    second_started = threading.Event()
+    calls = []
+
+    class BlockingApi:
+        def fixture_stats(self, requested_fixture_id):
+            calls.append(requested_fixture_id)
+            entered.set()
+            assert release.wait(timeout=10)
+            return {
+                home_api_id: {"xg": 1.4, "corners": 5},
+                away_api_id: {"xg": 0.8, "corners": 3},
+            }
+
+    api = BlockingApi()
+    try:
+        with Session(engine) as db:
+            home = Team(sport="SOC", name=f"Home {tag}", short="H", api_id=home_api_id)
+            away = Team(sport="SOC", name=f"Away {tag}", short="A", api_id=away_api_id)
+            db.add_all([home, away])
+            db.flush()
+            match = Match(
+                sport="SOC", league=league, ext_id=f"af-{fixture_id}",
+                fixture_id=fixture_id, home_id=home.id, away_id=away.id,
+                kickoff=KICKOFF, status="final", home_score=2, away_score=1,
+            )
+            db.add(match)
+            db.commit()
+
+        def worker(mark_started=False):
+            if mark_started:
+                second_started.set()
+            with Session(engine) as db:
+                result = sync_fixture_stats(
+                    db, league=league, season=2025, api=api, at=KICKOFF
+                )
+                db.commit()
+                return result
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(worker)
+            assert entered.wait(timeout=5)
+            second = pool.submit(worker, True)
+            assert second_started.wait(timeout=2)
+            with pytest.raises(TimeoutError):
+                second.result(timeout=0.2)
+            release.set()
+            first_result = first.result(timeout=10)
+            second_result = second.result(timeout=10)
+
+        assert first_result["complete"] == 1
+        assert second_result["skipped"] == 1
+        assert calls == [fixture_id]
+    finally:
+        release.set()
+        with Session(engine) as cleanup:
+            cleanup.execute(delete(TeamStat).where(TeamStat.fixture_id == fixture_id))
+            cleanup.execute(delete(FixtureStatsSync).where(FixtureStatsSync.fixture_id == fixture_id))
+            cleanup.execute(delete(Match).where(Match.league == league))
+            cleanup.execute(delete(Team).where(Team.name.in_([f"Home {tag}", f"Away {tag}"])))
+            cleanup.commit()
+        engine.dispose()
