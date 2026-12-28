@@ -1,5 +1,6 @@
 """Password policy tests, including bcrypt's 72-byte UTF-8 limit."""
 import tests._shims  # noqa: F401
+from types import SimpleNamespace
 
 from app.auth.security import client_ip, hash_password, password_ok, verify_password
 
