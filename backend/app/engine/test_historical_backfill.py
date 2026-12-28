@@ -302,3 +302,19 @@ def test_only_completed_fixture_windows_can_be_reopened():
                 db, league="epl", start_date=START, end_date=END, season=2025
             )
     engine.dispose()
+
+
+def test_duplicate_fixture_ids_in_provider_page_are_rejected_before_upserts():
+    import pytest
+
+    engine = _db()
+    duplicate_page = [_fixture(1), _fixture(1, home_goals=4, away_goals=0)]
+    with Session(engine) as db:
+        with pytest.raises(ValueError, match="duplicate fixture IDs"):
+            sync_next_fixture_page(
+                db, league="epl", start_date=START, end_date=END,
+                season=2025, api=FakeApi([duplicate_page]),
+            )
+        db.rollback()
+        assert db.scalar(select(Match).where(Match.fixture_id == 1)) is None
+    engine.dispose()
