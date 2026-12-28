@@ -207,21 +207,12 @@ class Data:
         return r.rating if len(recent) >= 5 else None
 
     def xg_ok(self, fx):
-        """Soccer solo es completo si ambos equipos tienen >=5 partidos previos con xG válido."""
+        """Soccer requiere >=5 observaciones emparejadas con partidos finales verificados."""
         if fx.get("sport") != "SOC":
             return True
-        from sqlalchemy import select
-        from ..models import TeamStat
+        from .soccer_xg_data import load_verified_team_xg
         for tid in (fx["hid"], fx["aid"]):
-            rows = self.db.scalars(
-                select(TeamStat).where(
-                    TeamStat.team_id == tid,
-                    TeamStat.date >= fx["kickoff"] - dt.timedelta(days=420),
-                    TeamStat.date < fx["kickoff"],
-                    TeamStat.xg_for.is_not(None),
-                    TeamStat.xg_against.is_not(None),
-                ).order_by(TeamStat.date.desc()).limit(10)
-            ).all()
+            rows = load_verified_team_xg(self.db, tid, fx["kickoff"], lookback_days=420, limit=10)
             if len(rows) < 5:
                 return False
         return True
