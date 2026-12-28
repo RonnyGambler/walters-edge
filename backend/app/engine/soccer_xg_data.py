@@ -203,8 +203,15 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
     league_mean = (home_mean + away_mean) / 2.0
     if not all(math.isfinite(v) and v > 0 for v in (home_mean, away_mean, league_mean)):
         return None
+    # Shrink the home effect towards neutral until a larger league sample exists.
+    # Thirty prior-equivalent fixtures is an explicit conservative prior, not a
+    # claim that the observed raw ratio is already stable.
+    home_effect_weight = len(home_values) / (len(home_values) + 30.0)
+    shrunk_home_multiplier = math.exp(
+        home_effect_weight * math.log(home_mean / away_mean)
+    )
     return LeagueXGBaseline(
         league=league, as_of=target, fixtures=len(home_values),
-        home_xg=home_mean, away_xg=away_mean, league_xg=league_mean,
-        home_multiplier=home_mean / away_mean,
+        home_xg=league_mean, away_xg=league_mean, league_xg=league_mean,
+        home_multiplier=shrunk_home_multiplier,
     )
