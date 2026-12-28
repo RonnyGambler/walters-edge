@@ -296,11 +296,11 @@ def test_daily_api_budget_exhaustion_stops_the_batch():
         ])
         result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
         assert result["failed"] == 1
-        assert api.calls == [9001]
+        assert api.calls == [9002]
         db.commit()
-        first = db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001))
+        first = db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002))
         assert first.next_retry_at.replace(tzinfo=UTC) == KICKOFF + dt.timedelta(days=1)
-        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002)) is None
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001)) is None
     engine.dispose()
 
 
