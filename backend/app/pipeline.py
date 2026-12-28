@@ -290,7 +290,7 @@ def recompute_ratings(db: Session) -> None:
     since = now() - dt.timedelta(days=420)
     for sport in SPORT_CFG:
         rows = db.execute(select(Match).where(Match.sport == sport, Match.status == "final", Match.kickoff >= since,
-                                              Match.home_score.is_not(None))).scalars().all()
+                                              Match.home_score.is_not(None), Match.away_score.is_not(None))).scalars().all()
         t_now = now()
         games = [(m.home_id, m.away_id, m.home_score - m.away_score, m.neutral, _utc(m.kickoff)) for m in rows]
         ratings, hfa = ENGINE.power_ratings(games, sport, as_of=t_now)      # solo partidos anteriores a "ahora": sin fuga de datos
