@@ -320,6 +320,14 @@ class SportCalibrationIsolation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 cal.save_params_for_sport(self.candidate("NBA"), "SOC", path)
 
+    def test_activation_requires_candidate_count_to_match_provenance(self):
+        params = self.candidate("NBA")
+        params["n"] = 299
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
+        params = self.candidate("NBA")
+        params["provenance"]["n_versioned"] = 351
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
+
     def test_unsupported_sport_fails_closed(self):
         with self.assertRaises(ValueError):
             cal.load_params_for_sport("TENNIS")
