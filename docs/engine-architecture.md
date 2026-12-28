@@ -87,3 +87,27 @@ Before wiring the xG baseline into predictions:
 
 Until those checks are implemented, `Data.xg_ok` must be treated as a preliminary
 coverage check, not a verified data-integrity gate. No live engine integration is approved.
+
+## Player-level injury impact audit (2026-12-28)
+
+The repository has a partial injury-impact mechanism, but it is not currently data-backed for the priority sports:
+
+- `InjuryRec` stores player name, position, status, `value`, and optional `backup_value`.
+- The legacy `WaltersEngine.adjustments()` gives quarterbacks a starter-minus-backup adjustment and gives other players a capped adjustment based on `value`. The newer `walters_core.players_adj()` also calculates an injury penalty from the difference between player and backup values, weighted by injury status and sport scale.
+- The ingestion layer reads those values from `backend/app/data/player_values.json`. At the audited staging revision, the NBA and SOC maps are empty (as are the other sport maps). API-Football injuries default to value 0 when a player's exact name is not present. RotoWire also defaults to 0 for an unmapped player.
+- Consequently, the formula can represent different player importance, but the priority sports do not currently have a populated, evidence-based player-value dataset. Missing values become zero-impact rather than a measured replacement-level adjustment.
+- The current injury records do not contain stable provider player IDs, expected minutes/starts, role, or a verified replacement identity. The NBA provider path is a licensed/manual integration point; the checked-in local injuries file is empty. Soccer injury ingestion identifies player and team names, but the player-value map is empty and does not provide role or replacement context.
+- The active engine reads recent InjuryRec values (36-hour freshness in the newer path); this freshness filter does not solve the missing player-value or availability-probability problem.
+
+### Required design before injury impact can influence live probabilities
+
+1. Use stable player identifiers and team identifiers wherever the provider supports them; name matching alone must not silently attach a value to the wrong player.
+2. Estimate player contribution separately by sport. NBA candidates include expected minutes, on/off or adjusted plus-minus style impact, usage, offensive/defensive contribution, and replacement-level minutes. Soccer candidates include expected minutes/starting probability, position/role, xG+xA or chance creation, defensive contribution, and replacement availability.
+3. Estimate the replacement effect, not a generic star label: the relevant quantity is the expected team-strength difference between the absent player and the actual likely replacement/rotation.
+4. Model availability probabilistically for questionable/doubtful players, and use confirmed-out status only when supported by a fresh source. Avoid treating all status labels as equally certain.
+5. Cap and shrink noisy player estimates toward a sport/position prior, account for correlated absences and lineup interactions, and prevent double counting with team ratings or market information.
+6. Backtest injury adjustments chronologically against a no-injury baseline and a market baseline. Keep separate NBA and SOC coefficients and require out-of-sample improvement before enabling them.
+7. Until stable IDs, usable player-impact data, and validation exist, missing or unmapped player values must be surfaced as missing data; they must not be interpreted as evidence that the absence has zero impact.
+
+This is an audit finding and design requirement, not an implementation claim. No injury-weighting coefficients or player values were activated by this documentation change.
+
