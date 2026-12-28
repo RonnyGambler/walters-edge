@@ -94,7 +94,7 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 - Added `HistoricalCorrection` and migration `0012_historical_corrections.py`. A changed score on an already-final match now records the prior and corrected score with provider/fixture provenance before updating the canonical match, atomically in the caller's transaction.
 - The worker pins the requested date window on the first page and rejects a changed window on resume/reconciliation. It also refuses to certify an empty provider response as a completed history.
 - Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, independent windows, and idempotent score-correction audit. Provider pages are rejected before writes if they contain missing, invalid, or repeated fixture IDs; duplicates repeated across separate pages are caught by reconciliation. Reconciliation counts only this worker's API-Football fixture IDs, so another provider's records cannot inflate its coverage. PostgreSQL locking coverage now asserts that a competing worker remains blocked until the first transaction commits.
-- This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. CI is validating the latest changes.
+- This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. CI passed on the current staging head: migrations, ledger-script validation, and the backend/engine test suite (205 passed, including PostgreSQL concurrency coverage).
 
 ### Phase A — first provider-code audit (API-Football)
 Confirmed directly in the current adapter:
@@ -123,7 +123,9 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 - [x] Add an initial page-at-a-time fixture upsert/reconciliation worker with transaction-coupled cursors and resume-window validation.
 - [x] Add an audit record when a provider changes a previously verified final score; preserve old/new score and provider fixture identity in the same transaction.
 - [x] Add an explicit reopen operation for bounded correction passes over previously completed fixture windows.
-- [x] Add PostgreSQL row-lock integration coverage for concurrent sync-ledger workers.\n- [ ] Add duplicate-page and full fixture-worker concurrency tests.
+- [x] Add PostgreSQL row-lock integration coverage for concurrent sync-ledger workers.
+- [x] Reject duplicate fixture IDs within a page and prevent cross-page duplicates from being certified complete.
+- [x] Add PostgreSQL fixture-worker concurrency coverage proving two workers claim distinct pages under the same sync-state lock.
 
 ### Phase C — historical backfill and on-demand enrichment
 - Add a bounded, resumable task per competition/season and an on-demand coverage check for the teams in a candidate fixture.
