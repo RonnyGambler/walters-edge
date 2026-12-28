@@ -91,8 +91,9 @@ Therefore the Premier League example is only partially supported today: WolfEdge
 - The ledger key now includes a bounded date-window identifier, allowing multiple independent slices of the same competition season to be loaded progressively.
 - Added `backend/app/engine/historical_sync.py` with scoped state creation, start/finish transitions, counters, retry/error metadata, pagination cursor, timezone-safe watermark comparisons, and monotonic completion watermark.
 - Added `backend/app/engine/historical_backfill.py`: one API-Football fixture page per caller-owned transaction, idempotent fixture/team upserts, durable page cursor, and a separate reconciliation step.
+- Added `HistoricalCorrection` and migration `0012_historical_corrections.py`. A changed score on an already-final match now records the prior and corrected score with provider/fixture provenance before updating the canonical match, atomically in the caller's transaction.
 - The worker pins the requested date window on the first page and rejects a changed window on resume/reconciliation. It also refuses to certify an empty provider response as a completed history.
-- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, and independent windows.
+- Tests cover page/cursor atomicity, rollback/retry, preserving final scores against incomplete responses, missing stored fixtures, changed windows, empty-history safeguards, independent windows, and idempotent score-correction audit.
 - This is still a callable staging foundation: no scheduler, on-demand match-analysis hook, production ingestion path, or real Premier League backfill is wired. CI is validating the latest changes.
 
 ### Phase A — first provider-code audit (API-Football)
@@ -120,7 +121,8 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 - [x] Add transaction-friendly progress recording and monotonic watermark rules.
 - [x] Add initial tests for idempotent scope creation, partial/complete/failed runs, and counters.
 - [x] Add an initial page-at-a-time fixture upsert/reconciliation worker with transaction-coupled cursors and resume-window validation.
-- [ ] Add audit history for provider corrections, duplicate-page/concurrent-worker integration tests, and safe worker locking.
+- [x] Add an audit record when a provider changes a previously verified final score; preserve old/new score and provider fixture identity in the same transaction.
+- [ ] Add duplicate-page/concurrent-worker integration tests and safe worker locking.
 
 ### Phase C — historical backfill and on-demand enrichment
 - Add a bounded, resumable task per competition/season and an on-demand coverage check for the teams in a candidate fixture.
