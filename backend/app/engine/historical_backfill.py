@@ -166,6 +166,12 @@ def sync_next_fixture_page(
     if current != page:
         raise RuntimeError("API-Football page iterator returned an unexpected page")
 
+    fixture_ids = [fixture.get("fixture_id") for fixture in fixtures]
+    if any(not isinstance(value, int) or value <= 0 for value in fixture_ids):
+        raise ValueError("provider page contains a missing or invalid fixture ID")
+    if len(fixture_ids) != len(set(fixture_ids)):
+        raise ValueError("provider page contains duplicate fixture IDs")
+
     counts = {"inserted": 0, "updated": 0, "skipped": 0}
     for fixture in fixtures:
         counts[_upsert_fixture(db, league, fixture)] += 1
