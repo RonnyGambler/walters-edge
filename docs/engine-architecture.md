@@ -160,3 +160,21 @@ This is intentionally not yet connected to `walters_core.evaluate` or the live p
 **Shared activation rule**
 - Neither candidate is connected to `walters_core.evaluate`, the live prediction pipeline, stake sizing, or production calibration.
 - Next work is data adapters and immutable shadow prediction logging, then chronological walk-forward evaluation against the current model and no-vig market baseline. No coefficient or stake change is permitted from in-sample fit alone.
+
+
+## Immutable shadow prediction ledger (2026-12-28)
+
+A separate `shadow_predictions` table now stores candidate model outputs without
+reusing the active `model_predictions` uniqueness key or touching active picks.
+Rows are keyed by match, market, and engine version, and retain a strict
+pre-kickoff feature cutoff, prediction timestamp, feature snapshot, source
+provenance, and optional market snapshot. The writer rejects missing provenance,
+non-finite numeric outputs, and feature cutoffs at or after kickoff.
+
+Repeated identical writes are idempotent. A changed prediction under the same
+engine version is rejected; model changes require a new version. The ledger has
+no stake field and is not consumed by the active selection or staking path.
+This step establishes safe storage and auditability only; it does not yet connect
+the soccer xG or NBA efficiency model to production data or create real shadow
+forecasts. The next stage is a strictly as-of data adapter for soccer first,
+followed by a verified NBA box-score/possession data source.
