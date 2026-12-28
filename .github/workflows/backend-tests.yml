@@ -1,0 +1,50 @@
+name: Backend P0 tests
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-tests.yml"
+  push:
+    branches: ["staging/p0-security"]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-tests.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: wolfedge
+          POSTGRES_PASSWORD: wolfedge
+          POSTGRES_DB: wolfedge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wolfedge -d wolfedge_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: postgresql+psycopg://wolfedge:wolfedge@localhost:5432/wolfedge_test
+      JWT_SECRET: ci-only-secret-that-is-long-enough-for-testing-1234567890
+      JWT_ISSUER: wolfedge-ci
+      JWT_AUDIENCE: wolfedge-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Run backend tests (including PostgreSQL concurrency)
+        run: python -m pytest -q tests
