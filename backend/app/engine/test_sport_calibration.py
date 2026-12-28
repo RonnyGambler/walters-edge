@@ -1,7 +1,7 @@
 import datetime as dt
 import unittest
 
-from app.engine.sport_calibration import build_candidate, prepare_predictions
+from app.engine.sport_calibration import build_candidate, prepare_predictions, split_by_date
 
 
 class SportCalibrationTests(unittest.TestCase):
@@ -24,6 +24,17 @@ class SportCalibrationTests(unittest.TestCase):
             ("2026-01-04", 0.6, 1),
         ])
         self.assertEqual(clean, [(dt.date(2026, 1, 4), 0.6, 1)])
+
+    def test_split_by_date_never_divides_same_day_observations(self):
+        rows = []
+        start = dt.date(2026, 1, 1)
+        for day in range(10):
+            for index in range(5):
+                rows.append((start + dt.timedelta(days=day), 0.5 + index / 20, index % 2))
+        train, holdout = split_by_date(rows, 0.6)
+        self.assertEqual({r[0] for r in train}, {start + dt.timedelta(days=i) for i in range(6)})
+        self.assertEqual({r[0] for r in holdout}, {start + dt.timedelta(days=i) for i in range(6, 10)})
+        self.assertFalse({r[0] for r in train} & {r[0] for r in holdout})
 
     def test_train_holdout_split_keeps_each_calendar_date_intact(self):
         start = dt.date(2025, 1, 1)
