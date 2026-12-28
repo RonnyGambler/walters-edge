@@ -1,0 +1,261 @@
+"""Selective, bounded API-Football statistics enrichment.
+
+The worker is deliberately callable-only: it does not schedule itself or alter
+the live prediction cycle. The caller owns and commits the DB transaction.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..ingest.api_football import ApiFootball
+from ..ingest.base import SourceError
+from ..models import FixtureStatsSync, Match, Team, TeamStat, now
+
+PROVIDER = "api_football"
+COMPLETE = "complete"
+PROVIDER_OMITTED = "provider_omitted"
+FAILED = "failed"
+PARTIAL = "partial"
+OMISSION_RETRY = dt.timedelta(days=7)
+MAX_RETRY = dt.timedelta(hours=24)
+
+
+def _utc(value: dt.datetime) -> dt.datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=dt.timezone.utc)
+    return value.astimezone(dt.timezone.utc)
+
+
+def _season(kickoff: dt.datetime) -> str:
+    return str(kickoff.year if kickoff.month >= 7 else kickoff.year - 1)
+
+
+def _valid_xg(value) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+
+
+def _valid_count(value) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value) and value >= 0
+
+
+def _retry_delay(attempts: int) -> dt.timedelta:
+    # 1h, 2h, 4h ... capped at one day; provider-confirmed omissions are slower.
+    return min(dt.timedelta(hours=2 ** max(0, attempts - 1)), MAX_RETRY)
+
+
+def _state(db: Session, match: Match, league: str, season: str) -> FixtureStatsSync:
+    row = db.scalar(
+        select(FixtureStatsSync)
+        .where(FixtureStatsSync.provider == PROVIDER, FixtureStatsSync.fixture_id == match.fixture_id)
+        .with_for_update()
+    )
+    if row is None:
+        row = FixtureStatsSync(
+            provider=PROVIDER, fixture_id=match.fixture_id, match_id=match.id,
+            league=league, season=season, status="pending",
+        )
+        try:
+            with db.begin_nested():
+                db.add(row)
+                db.flush()
+        except Exception:
+            row = db.scalar(
+                select(FixtureStatsSync)
+                .where(FixtureStatsSync.provider == PROVIDER, FixtureStatsSync.fixture_id == match.fixture_id)
+                .with_for_update()
+            )
+            if row is None:
+                raise
+    elif row.match_id != match.id or row.league != league:
+        raise ValueError("fixture statistics state conflicts with canonical match identity")
+    return row
+
+
+def _identity_matches(row: TeamStat, match: Match, *, team_id: int, opponent: str, venue: str) -> bool:
+    return (
+        row.team_id == team_id
+        and row.fixture_id == match.fixture_id
+        and row.date == match.kickoff
+        and row.venue == venue
+        and row.opponent == opponent
+        and row.gf == (match.home_score if venue == "H" else match.away_score)
+        and row.ga == (match.away_score if venue == "H" else match.home_score)
+        and row.source == PROVIDER
+    )
+
+
+def _upsert_pair(db: Session, match: Match, home: Team, away: Team, stats: dict, observed_at: dt.datetime) -> tuple[bool, bool]:
+    if not isinstance(stats, dict):
+        raise ValueError("provider statistics payload must be a team-ID mapping")
+    if home.api_id is None or away.api_id is None or home.api_id == away.api_id:
+        raise ValueError("canonical fixture is missing distinct provider team IDs")
+    home_data, away_data = stats.get(home.api_id), stats.get(away.api_id)
+    omitted = not isinstance(home_data, dict) or not isinstance(away_data, dict)
+    home_data = home_data if isinstance(home_data, dict) else {}
+    away_data = away_data if isinstance(away_data, dict) else {}
+
+    rows = {
+        home.id: db.scalar(select(TeamStat).where(TeamStat.team_id == home.id, TeamStat.fixture_id == match.fixture_id)),
+        away.id: db.scalar(select(TeamStat).where(TeamStat.team_id == away.id, TeamStat.fixture_id == match.fixture_id)),
+    }
+    specs = (
+        (home, away, "H", home_data, away_data),
+        (away, home, "A", away_data, home_data),
+    )
+    xg_available = True
+    for team, opponent, venue, mine, theirs in specs:
+        row = rows[team.id]
+        if row is not None and not _identity_matches(
+            row, match, team_id=team.id, opponent=opponent.name, venue=venue
+        ):
+            raise ValueError("stored TeamStat identity conflicts with canonical fixture")
+        if row is None:
+            row = TeamStat(
+                team_id=team.id, fixture_id=match.fixture_id, date=match.kickoff,
+                venue=venue, opponent=opponent.name,
+                gf=match.home_score if venue == "H" else match.away_score,
+                ga=match.away_score if venue == "H" else match.home_score,
+                source=PROVIDER, updated_at=observed_at,
+            )
+            db.add(row)
+            rows[team.id] = row
+
+        own_xg, opp_xg = mine.get("xg"), theirs.get("xg")
+        if _valid_xg(own_xg):
+            row.xg_for = float(own_xg)
+        else:
+            xg_available = False
+        if _valid_xg(opp_xg):
+            row.xg_against = float(opp_xg)
+        else:
+            xg_available = False
+        for field in ("corners", "cards"):
+            value = mine.get(field)
+            if _valid_count(value):
+                setattr(row, field, int(value))
+        row.source = PROVIDER
+        row.updated_at = observed_at
+
+    db.flush()
+    complete = all(
+        row is not None and _valid_xg(row.xg_for) and _valid_xg(row.xg_against)
+        for row in rows.values()
+    )
+    return complete, omitted or not xg_available
+
+
+def sync_fixture_stats(
+    db: Session,
+    *,
+    league: str,
+    season: int | str,
+    max_fixtures: int = 10,
+    api: ApiFootball | None = None,
+    at: dt.datetime | None = None,
+) -> dict:
+    """Enrich up to max_fixtures eligible final fixtures, once per provider fixture ID.
+
+    The caller must commit after return. A rollback undoes both TeamStat writes
+    and retry-state transitions. Failed calls use bounded exponential backoff;
+    confirmed provider omissions are retried after seven days, not every cycle.
+    """
+    if not isinstance(max_fixtures, int) or max_fixtures < 1 or max_fixtures > 100:
+        raise ValueError("max_fixtures must be between 1 and 100")
+    stamp = at or now()
+    season_text = str(season)
+    provider = api or ApiFootball()
+    counts = {
+        "checked": 0, "fetched": 0, "complete": 0, "provider_omitted": 0,
+        "failed": 0, "skipped": 0,
+    }
+
+    candidates = db.execute(
+        select(Match, Team, Team)
+        .join(Team, Match.home_id == Team.id)
+        .join(Team, Match.away_id == Team.id)
+        .where(
+            Match.sport == "SOC", Match.league == league, Match.status == "final",
+            Match.fixture_id.is_not(None),
+            Match.kickoff >= dt.datetime(int(season_text), 7, 1, tzinfo=dt.timezone.utc),
+            Match.kickoff < dt.datetime(int(season_text) + 1, 7, 1, tzinfo=dt.timezone.utc),
+        )
+        .order_by(Match.kickoff, Match.fixture_id)
+    ).all()
+
+    seen_fixture_ids = set()
+    processed = 0
+    for match, _home_join, _away_join in candidates:
+        if match.fixture_id in seen_fixture_ids:
+            continue
+        seen_fixture_ids.add(match.fixture_id)
+        if processed >= max_fixtures:
+            break
+        # Lock the canonical match row before claiming its per-fixture state.
+        match = db.scalar(select(Match).where(Match.id == match.id).with_for_update())
+        if match is None:
+            continue
+        home, away = db.get(Team, match.home_id), db.get(Team, match.away_id)
+        if home is None or away is None:
+            continue
+        state = _state(db, match, league, season_text)
+        if state.status == COMPLETE:
+            counts["skipped"] += 1
+            continue
+        if state.next_retry_at is not None and _utc(state.next_retry_at) > _utc(stamp):
+            counts["skipped"] += 1
+            continue
+
+        # Existing paired xG is authoritative; do not spend a provider call.
+        existing = [
+            db.scalar(select(TeamStat).where(TeamStat.team_id == team.id, TeamStat.fixture_id == match.fixture_id))
+            for team in (home, away)
+        ]
+        if all(row is not None and _valid_xg(row.xg_for) and _valid_xg(row.xg_against) for row in existing):
+            state.status = COMPLETE
+            state.provider_omitted = False
+            state.last_success_at = stamp
+            state.next_retry_at = None
+            state.error = None
+            state.updated_at = stamp
+            counts["skipped"] += 1
+            continue
+
+        processed += 1
+        counts["checked"] += 1
+        state.attempts += 1
+        state.last_attempt_at = stamp
+        state.updated_at = stamp
+        try:
+            payload = provider.fixture_stats(match.fixture_id)
+            complete, omitted = _upsert_pair(db, match, home, away, payload, stamp)
+            counts["fetched"] += 1
+            state.provider_omitted = omitted
+            state.error = None
+            if complete:
+                state.status = COMPLETE
+                state.last_success_at = stamp
+                state.next_retry_at = None
+                counts["complete"] += 1
+            else:
+                state.status = PROVIDER_OMITTED if omitted else PARTIAL
+                state.next_retry_at = stamp + (OMISSION_RETRY if omitted else dt.timedelta(hours=1))
+                counts["provider_omitted" if omitted else "failed"] += 1
+        except SourceError as exc:
+            state.status = FAILED
+            state.provider_omitted = False
+            state.error = str(exc)[:500]
+            state.next_retry_at = stamp + _retry_delay(state.attempts)
+            counts["failed"] += 1
+        except ValueError as exc:
+            state.status = FAILED
+            state.provider_omitted = False
+            state.error = str(exc)[:500]
+            state.next_retry_at = stamp + _retry_delay(state.attempts)
+            counts["failed"] += 1
+        state.updated_at = stamp
+
+    return {**counts, "provider": PROVIDER, "league": league, "season": season_text}
