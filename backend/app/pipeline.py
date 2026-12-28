@@ -15,6 +15,7 @@ from .engine import calibration as cal
 from .engine.walters import SPORT_CFG
 from .config import competitions as comps
 from .ingest import ApiFootball, ApiSports, OddsApi, OpenMeteo, SourceError
+from .ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from .providers import registry
 from .ingest.names import best_match, us_meta, us_short
 from .ingest.news import NewsApi, sentiment_points
@@ -88,7 +89,7 @@ def upsert_odds(db: Session, match_id: int, market: str, vals: dict, fetched_at:
 def ingest_odds(db: Session, hours: int | None = None) -> int:
     """Cuotas vía registro (primario -> respaldo -> caché). `hours` limita la ventana (p. ej. 2 h para 'en vivo')."""
     n = 0
-    for league in LEAGUE_SPORT:
+    for league in ODDS_PRIORITY_LEAGUES:
         try:
             res = registry.call("odds", league=league, hours=hours or settings.window_hours)
         except SourceError as e:
@@ -112,7 +113,8 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
 def ingest_results(db: Session, bootstrap: bool = False) -> None:
     """Resultados finales: Odds API (3 días), API-Football (fútbol) y API-Sports (histórico NFL/NBA/MLB si es arranque)."""
     odds = OddsApi()
-    for league in LEAGUE_SPORT:
+    # Los resultados de fútbol se obtienen por API-Football; reservamos Odds API scores para NBA.
+    for league in ("nba",):
         try:
             for r in odds.scores(league):
                 upsert_match(db, league, r["ext_id"], r["home"], r["away"], r["kickoff"], status="final",
