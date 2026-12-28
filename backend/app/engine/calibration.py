@@ -81,9 +81,12 @@ def load_params(path: Optional[str] = None) -> dict:
         out = dict(DEFAULT_PARAMS)
         out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation", "sport", "engine_version")})
         out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
-        if out["active"] and not activation_provenance_ok(d):
-            out["active"] = False
-            out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
+        if out["active"]:
+            valid_provenance = (activation_provenance_ok_for_sport(d, d.get("sport"))
+                                if d.get("sport") else activation_provenance_ok(d))
+            if not valid_provenance:
+                out["active"] = False
+                out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
         elif out["active"]:
             metrics = out.get("metrics") or {}
             if not metrics or not should_activate(metrics.get("brier_before", 9), metrics.get("brier_after", 9),
@@ -121,7 +124,11 @@ def activation_provenance_ok_for_sport(params: dict, sport: str) -> bool:
         and isinstance(provenance, dict)
         and provenance.get("sport") == key
         and provenance.get("engine_version") == version
-        and activation_provenance_ok(params)
+        and provenance.get("verified") is True
+        and provenance.get("source") == "versioned_production_predictions"
+        and isinstance(provenance.get("n_versioned"), int)
+        and not isinstance(provenance.get("n_versioned"), bool)
+        and provenance.get("n_versioned") >= MIN_VERSIONED_CALIBRATION_ROWS
     )
 
 
