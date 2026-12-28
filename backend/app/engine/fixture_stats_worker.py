@@ -156,13 +156,13 @@ def sync_fixture_stats(
     before: dt.datetime | None = None,
     team_ids: tuple[int, ...] | list[int] | None = None,
 ) -> dict:
-    """Enrich up to max_fixtures eligible final fixtures, once per provider fixture ID.
+    """Enrich up to max_fixtures eligible final fixtures, optionally scoped to target teams.
 
     The caller must commit after return. A rollback undoes both TeamStat writes
     and retry-state transitions. Failed calls use bounded exponential backoff;
     confirmed provider omissions are retried after seven days, not every cycle.
     """
-    if not isinstance(max_fixtures, int) or max_fixtures < 1 or max_fixtures > 100:
+    if not isinstance(max_fixtures, int) or isinstance(max_fixtures, bool) or max_fixtures < 1 or max_fixtures > 100:
         raise ValueError("max_fixtures must be between 1 and 100")
     stamp = _utc(at) if at is not None else now()
     season_text = str(season)
