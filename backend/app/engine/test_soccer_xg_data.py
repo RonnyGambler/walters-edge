@@ -4,7 +4,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.engine.soccer_xg_data import load_verified_team_xg
+from app.engine.soccer_xg_data import load_verified_team_xg, load_verified_league_xg
 from app.models import Match, Team, TeamStat
 
 
@@ -73,3 +73,29 @@ def test_loader_rejects_future_matches_and_invalid_xg():
         _fixture(db, home, away, 401, days_ago=-1)
         _fixture(db, home, away, 402, home_xg=float("nan"))
         assert load_verified_team_xg(db, home.id, TARGET) == []
+
+
+
+def test_league_baseline_uses_only_verified_pre_kickoff_fixtures():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        for i in range(30):
+            _fixture(db, home, away, 500 + i, days_ago=10 + i, home_xg=1.5, away_xg=0.9)
+        _fixture(db, home, away, 900, days_ago=-1, home_xg=4.0, away_xg=0.2)
+        baseline = load_verified_league_xg(db, "epl", TARGET, min_fixtures=30)
+        assert baseline is not None
+        assert baseline.fixtures == 30
+        assert baseline.home_xg == 1.5
+        assert baseline.away_xg == 0.9
+        assert baseline.league_xg == 1.2
+        assert round(baseline.home_multiplier, 6) == round(1.5 / 0.9, 6)
+        assert baseline.as_of == TARGET
+
+
+def test_league_baseline_fails_closed_on_small_or_wrong_league_sample():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        for i in range(29):
+            _fixture(db, home, away, 1000 + i, days_ago=10 + i)
+        assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=30) is None
+        assert load_verified_league_xg(db, "la_liga", TARGET, min_fixtures=1) is None
