@@ -16,6 +16,10 @@ T0 = dt.datetime(2026, 1, 1, tzinfo=UTC)
 SCOPE = SyncScope("api_football", "SOC", "epl", "fixtures", "2025")
 
 
+def _utc(value):
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def _db():
     return create_engine("sqlite:///:memory:")
 
@@ -43,8 +47,8 @@ def test_only_completed_window_advances_watermark_and_counters_accumulate():
         finish_sync(db, row, status="complete", fetched=5, inserted=4,
                     skipped=1, window_start=T0, window_end=T0 + dt.timedelta(days=7),
                     at=T0 + dt.timedelta(days=1))
-        assert row.window_end == T0 + dt.timedelta(days=7)
-        assert row.last_success_at == T0 + dt.timedelta(days=1)
+        assert _utc(row.window_end) == T0 + dt.timedelta(days=7)
+        assert _utc(row.last_success_at) == T0 + dt.timedelta(days=1)
         assert row.records_fetched == 25
         assert row.records_inserted == 22
         assert row.records_skipped == 1
