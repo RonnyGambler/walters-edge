@@ -1,0 +1,54 @@
+import datetime as dt
+import unittest
+
+from app.engine.sport_calibration import build_candidate, prepare_predictions
+
+
+class SportCalibrationTests(unittest.TestCase):
+    def test_predictions_are_validated_and_sorted(self):
+        rows = [
+            ("2026-01-02", 0.7, 1),
+            ("2026-01-01", 0.4, 0),
+            ("2026-01-03", float("nan"), 1),
+            ("2026-01-04", 1.2, 1),
+            ("2026-01-05", 0.6, 3),
+        ]
+        clean = prepare_predictions(rows)
+        self.assertEqual([r[0] for r in clean], [dt.date(2026, 1, 1), dt.date(2026, 1, 2)])
+
+    def test_candidates_are_sport_specific_and_never_auto_activate(self):
+        rows = []
+        start = dt.date(2024, 1, 1)
+        for i in range(400):
+            # Deterministic, balanced data with varying probabilities.
+            p = 0.35 if i % 4 in (0, 1) else 0.65
+            y = int((i % 7) < (2 if p < 0.5 else 5))
+            rows.append((start + dt.timedelta(days=i), p, y))
+        nba = build_candidate("NBA", rows, engine_version="nba-v1",
+                              source="versioned_production_predictions")
+        soc = build_candidate("SOC", rows, engine_version="soccer-v1",
+                              source="versioned_production_predictions")
+        self.assertEqual(nba["sport"], "NBA")
+        self.assertEqual(soc["sport"], "SOC")
+        self.assertEqual(nba["engine_version"], "nba-v1")
+        self.assertEqual(soc["engine_version"], "soccer-v1")
+        self.assertFalse(nba["active"])
+        self.assertFalse(soc["active"])
+
+    def test_insufficient_sample_stays_inactive(self):
+        candidate = build_candidate(
+            "SOC", [("2026-01-01", 0.55, 1)] * 30,
+            engine_version="soccer-v1", source="versioned_production_predictions",
+        )
+        self.assertFalse(candidate["active"])
+        self.assertFalse(candidate["eligible_for_admin_activation"])
+        self.assertEqual(candidate["A"], 1.0)
+        self.assertIn("insuficientes", candidate["reason"])
+
+    def test_rejects_unsupported_sport(self):
+        with self.assertRaises(ValueError):
+            build_candidate("NFL", [], engine_version="v1", source="test")
+
+
+if __name__ == "__main__":
+    unittest.main()
