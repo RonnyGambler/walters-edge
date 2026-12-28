@@ -90,6 +90,8 @@ def test_league_baseline_uses_only_verified_pre_kickoff_fixtures():
         assert baseline.league_xg == 1.2
         assert round(baseline.home_multiplier, 6) == round((1.5 / 0.9) ** 0.5, 6)
         assert baseline.as_of == TARGET
+        assert set(baseline.fixture_ids) == set(range(500, 530))
+        assert len(baseline.fixture_ids) == baseline.fixtures
 
 
 def test_league_baseline_fails_closed_on_small_or_wrong_league_sample():
