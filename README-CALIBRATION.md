@@ -1,7 +1,7 @@
 # Calibración de WolfEdge (Platt + guardrails)
 
 **Qué cambió:** el Delta de Walters ya NO se interpreta como probabilidad. `p_raw = sigmoid(1.702·|Delta|/sd)` se calibra con Platt
-(`p_cal = sigmoid(A·logit(p_raw) + B)`, parámetros en `backend/app/engine/calibration.json`) y `edge = p_cal − p_implícita sin margen`.
+(`p_cal = sigmoid(A·logit(p_raw) + B)`, parámetros en `calibration_nba.json` o `calibration_soc.json`) y `edge = p_cal − p_implícita sin margen`.
 **Sin calibración activa el backend no recomienda apuestas** (`CALIBRATION_REQUIRED=true` por defecto). Es intencional.
 
 ## Pasos exactos
@@ -28,7 +28,7 @@ python ../scripts/build_sport_calibration_candidates.py
 #    POST /api/admin/calibration/sports/SOC/activate
 #    Para desactivar: POST /api/admin/calibration/sports/{NBA|SOC}/deactivate
 ```
-`ModelPrediction.engine_version` identifica la versión que generó cada probabilidad. El runtime carga `calibration_nba.json` o `calibration_soc.json` según el deporte; nunca usa la calibración del otro. La versión actual del pipeline WaltersCore es compartida (`walters-core-v2`), pero los parámetros Platt ya se almacenan y validan por deporte. Los modelos experimentales `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` aún no están conectados a la ruta live. Las filas anteriores a la migración, sin versión, no sirven para activar Platt. `SPORT_CALIBRATION_DIR` puede señalar un directorio persistente; por defecto se usa el directorio de `CALIBRATION_FILE`. En Render el disco es efímero: configura un disco persistente. La activación administrativa comprueba deporte, versión, procedencia, al menos 300 predicciones y métricas hold-out.
+`ModelPrediction.engine_version` identifica la versión que generó cada probabilidad. El runtime carga `calibration_nba.json` o `calibration_soc.json` según el deporte; nunca usa la calibración del otro. La versión actual del pipeline WaltersCore es compartida (`walters-core-v2`), pero los parámetros Platt ya se almacenan y validan por deporte. NFL, MLB y NHL permanecen sin calibración aislada y no deben recomendar apuestas hasta que se preparen y validen sus propios candidatos. Los modelos experimentales `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` aún no están conectados a la ruta live. Las filas anteriores a la migración, sin versión, no sirven para activar Platt. `SPORT_CALIBRATION_DIR` puede señalar un directorio persistente; por defecto se usa el directorio de `CALIBRATION_FILE`. En Render el disco es efímero: configura un disco persistente. La activación administrativa comprueba deporte, versión, procedencia, al menos 300 predicciones y métricas hold-out.
 
 ## Guardrails
 | Edge | Stake |
