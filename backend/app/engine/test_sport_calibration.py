@@ -45,6 +45,15 @@ class SportCalibrationTests(unittest.TestCase):
         self.assertEqual(candidate["A"], 1.0)
         self.assertIn("insuficientes", candidate["reason"])
 
+    def test_one_class_training_sample_stays_inactive(self):
+        rows = [(dt.date(2025, 1, 1) + dt.timedelta(days=i), 0.6, 1) for i in range(400)]
+        candidate = build_candidate("NBA", rows, engine_version="shared-v2",
+                                    source="legacy_shared_engine_predictions")
+        self.assertFalse(candidate["active"])
+        self.assertFalse(candidate["eligible_for_admin_activation"])
+        self.assertEqual(candidate["A"], 1.0)
+        self.assertIn("no calibrable", candidate["reason"])
+
     def test_rejects_unsupported_sport(self):
         with self.assertRaises(ValueError):
             build_candidate("NFL", [], engine_version="v1", source="test")
