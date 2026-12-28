@@ -32,7 +32,7 @@ No completar campos ausentes con estimaciones disfrazadas de datos reales. Cada 
 
 ## Restricción real de The Odds API
 
-La configuración actual solicita `h2h,spreads,totals` en `us,eu`: hasta 6 créditos por competición. WolfEdge recorre nueve competiciones, por lo que un pase completo puede consumir hasta 54 créditos. El presupuesto diario de 16 créditos permite solo dos consultas completas de ese tipo antes de detenerse; además, el job de resultados consulta hasta nueve competiciones con `daysFrom=3` (2 créditos por llamada cuando hay cobertura). La frecuencia de cron actual (cuotas cada 5 y 15 minutos) no es sostenible con el plan gratuito.
+La configuración actual solicita `h2h,spreads,totals` en `us,eu`: hasta 6 créditos por competición. WolfEdge recorre nueve competiciones, por lo que un pase completo puede consumir hasta 54 créditos. El presupuesto diario de 16 créditos permite solo dos consultas completas de ese tipo antes de detenerse; además, el job de resultados consulta hasta nueve competiciones con `daysFrom=3` (2 créditos por llamada cuando hay cobertura). La frecuencia de cron actual (cuotas cada 5 y 15 minutos) no es sostenible con el plan gratuito. El código de staging ahora unifica el contador diario (16 créditos) y el mensual (450 créditos, dejando 50 de reserva) entre los dos clientes de cuotas y el endpoint de resultados, para no contabilizar cada adaptador por separado.
 
 **Conclusión:** no se puede prometer cuotas frescas en nueve competiciones, varios mercados y varias regiones con 500 créditos/mes. La solución honesta es reducir mercados/regiones y/o limitar las ligas de cuotas prioritarias. No se deben reutilizar cuotas caducadas como si fueran actuales.
 
