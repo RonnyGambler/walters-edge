@@ -151,7 +151,7 @@ def test_new_date_window_gets_independent_cursor_without_mutating_existing_windo
         states = db.scalars(select(HistoricalSyncState).order_by(HistoricalSyncState.id)).all()
         assert len(states) == 2
         assert states[0].cursor == first_cursor
-        assert states[1].cursor == "reconcile:2"
+        assert states[1].cursor == "page:2;total:2"
     engine.dispose()
 
 
