@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Calibración Platt OFFLINE con validación walk-forward. Escribe backend/app/engine/calibration.json.
+"""Crea un candidato Platt OFFLINE; nunca activa apuestas automáticamente.
 
-Walk-forward: para cada bloque de N días se calculan los power ratings SOLO con partidos anteriores al bloque
-(WaltersEngine.power_ratings(as_of=...)), se predice el bloque, y se avanza. Las predicciones son out-of-sample por construcción.
-Luego, de forma cronológica: primer 60 % ajusta Platt (A, B); último 40 % (hold-out) mide Brier y log-loss ANTES y DESPUÉS.
-Solo se activa si mejoran AMBAS métricas en el hold-out. Si no, calibration.json queda con active=false y se dice claramente.
+El modo --from-db usa exclusivamente predicciones liquidadas con engine_version
+igual al motor vigente. El CSV usa un motor histórico y --synthetic solo sirve
+para pruebas: ambos son exploratorios y no pueden habilitar apuestas.
+El candidato se escribe en calibration_candidate.json; la activación requiere
+procedencia versionada, al menos 300 filas y aprobación administrativa.
+"""
+from __future__ import annotations
 
-Entradas (elige una):
-  --csv partidos.csv   columnas: date(YYYY-MM-DD),sport(NFL|NBA|MLB|SOC|NHL),home,away,home_score,away_score,neutral(0/1),house_margin
-                       house_margin = margen esperado del LOCAL según la casa (spread −3.5 => 3.5). Sin línea real no hay fila válida.
-  --from-db            usa model_predictions liquidadas (p_raw vs resultado) de la BD en producción
-  --synthetic          datos sintéticos sobreconfiados para probar el script
-sklearn solo se usa aquí (LogisticRegression sobre logit(p_raw), equivalente a Platt); si no está instalado se usa el ajuste puro.
+import argparse
+import csv
+import datetime as dt
+import math
+import os
+import random
+import sys
+from collections import defaultdict
 """
 from __future__ import annotations
 
