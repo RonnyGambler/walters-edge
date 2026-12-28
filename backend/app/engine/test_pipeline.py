@@ -101,7 +101,7 @@ class SocT(unittest.TestCase):
             def xg_ok(self, f): return True
 
         d = D()
-        d.rating = lambda t: {1: 0.8, 2: 0.2}[t]
+        d.rating = lambda t, fx=None: {1: 0.8, 2: 0.2}[t]
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertNotIn("xg", r["p1"]["missing"])
         self.assertEqual(r["p13"]["confidence"], "ok")
@@ -160,7 +160,7 @@ class SocT(unittest.TestCase):
         event = {"home": "Celtics", "away": "Knicks", "fetched_at": K,
                  "markets": {"spread": {"line": -3.5, "price_home": 1.91,
                                         "price_away": 1.91, "n_books": 8, "fetched_at": K}}}
-        with patch("app.providers.registry.call", return_value=SimpleNamespace(data=[event])) as call:
+        with patch("app.providers.registry.registry.call", return_value=SimpleNamespace(data=[event])) as call:
             rows = data._events(dict(FX, lg="nba"))
         call.assert_called_once_with("odds", league="nba", hours=72)
         self.assertEqual(rows[0]["line"], 3.5)
