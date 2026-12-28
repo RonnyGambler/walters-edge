@@ -97,6 +97,21 @@ def sync_next_fixture_page(
     state = get_or_create_sync_state(db, scope)
     if state.status == "complete":
         return {"status": "complete", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
+
+    requested_start = dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.timezone.utc)
+    requested_end = dt.datetime.combine(end_date, dt.time.max, tzinfo=dt.timezone.utc)
+    if (state.window_start is None) != (state.window_end is None):
+        raise ValueError("stored historical sync window is incomplete")
+    if state.window_start is not None:
+        if state.window_start.date() != start_date or state.window_end.date() != end_date:
+            raise ValueError("historical sync date window cannot change while resuming")
+    else:
+        # Pin the exact requested range on the first page, in the same transaction
+        # as the cursor and fixture writes. A retry after rollback starts cleanly.
+        state.window_start = requested_start
+        state.window_end = requested_end
+        db.flush()
+
     cursor = state.cursor or "page:1"
     if cursor.startswith("reconcile:"):
         return {"status": "awaiting_reconciliation", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
@@ -154,6 +169,12 @@ def reconcile_fixture_backfill(
     if not state.cursor or not state.cursor.startswith("reconcile:"):
         raise ValueError("fixture pages have not all been processed")
     expected_pages = int(state.cursor.split(":", 1)[1])
+    if expected_pages < 1:
+        raise ValueError("a completed backfill must contain at least one provider page")
+    if state.window_start is None or state.window_end is None:
+        raise ValueError("historical sync window was not pinned")
+    if state.window_start.date() != start_date or state.window_end.date() != end_date:
+        raise ValueError("reconciliation date window differs from the original backfill window")
     stored = db.scalar(
         select(func.count(func.distinct(Match.fixture_id))).where(
             Match.sport == "SOC", Match.league == league,
@@ -163,9 +184,13 @@ def reconcile_fixture_backfill(
         )
     ) or 0
     fetched = state.records_fetched
-    if stored != fetched:
+    if fetched <= 0 or stored <= 0 or stored != fetched:
         state.status = "partial"
-        state.error = f"coverage mismatch: fetched={fetched}, stored_distinct={stored}, pages={expected_pages}"
+        state.error = (
+            "empty provider history cannot be certified"
+            if fetched <= 0 or stored <= 0
+            else f"coverage mismatch: fetched={fetched}, stored_distinct={stored}, pages={expected_pages}"
+        )
         state.updated_at = dt.datetime.now(dt.timezone.utc)
         return {"status": "partial", "complete": False, "fetched": fetched, "stored": stored}
     finish_sync(
