@@ -318,3 +318,59 @@ def test_duplicate_fixture_ids_in_provider_page_are_rejected_before_upserts():
         db.rollback()
         assert db.scalar(select(Match).where(Match.fixture_id == 1)) is None
     engine.dispose()
+
+    
+def test_reconciliation_ignores_fixture_ids_owned_by_another_provider():
+    from app.models import Team
+
+    engine = _db()
+    api = FakeApi([[_fixture(1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+
+        home = Team(sport="SOC", name="Other Home", short="OH")
+        away = Team(sport="SOC", name="Other Away", short="OA")
+        db.add_all([home, away])
+        db.flush()
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="other-provider-999",
+            fixture_id=999, home_id=home.id, away_id=away.id,
+            kickoff=dt.datetime(2025, 8, 3, 15, tzinfo=UTC),
+        ))
+        db.commit()
+
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert result == {"status": "complete", "complete": True, "fetched": 1, "stored": 1}
+    engine.dispose()
+
+
+def test_duplicate_fixture_across_provider_pages_cannot_be_certified_complete():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(1, home_goals=3, away_goals=0)]])
+    with Session(engine) as db:
+        first = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert first["status"] == "partial"
+        db.commit()
+
+        second = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert second["status"] == "awaiting_reconciliation"
+        db.commit()
+
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert result == {"status": "partial", "complete": False, "fetched": 2, "stored": 1}
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.status == "partial"
+        assert "coverage mismatch" in state.error
+    engine.dispose()
