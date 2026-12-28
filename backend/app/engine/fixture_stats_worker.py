@@ -9,7 +9,8 @@ import datetime as dt
 import math
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, aliased
 
 from ..ingest.api_football import ApiFootball
 from ..ingest.base import SourceError
@@ -62,7 +63,7 @@ def _state(db: Session, match: Match, league: str, season: str) -> FixtureStatsS
             with db.begin_nested():
                 db.add(row)
                 db.flush()
-        except Exception:
+        except IntegrityError:
             row = db.scalar(
                 select(FixtureStatsSync)
                 .where(FixtureStatsSync.provider == PROVIDER, FixtureStatsSync.fixture_id == match.fixture_id)
@@ -173,10 +174,12 @@ def sync_fixture_stats(
         "failed": 0, "skipped": 0,
     }
 
+    HomeTeam = aliased(Team)
+    AwayTeam = aliased(Team)
     candidates = db.execute(
-        select(Match, Team, Team)
-        .join(Team, Match.home_id == Team.id)
-        .join(Team, Match.away_id == Team.id)
+        select(Match, HomeTeam, AwayTeam)
+        .join(HomeTeam, Match.home_id == HomeTeam.id)
+        .join(AwayTeam, Match.away_id == AwayTeam.id)
         .where(
             Match.sport == "SOC", Match.league == league, Match.status == "final",
             Match.fixture_id.is_not(None),
