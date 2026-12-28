@@ -131,7 +131,7 @@ Audit conclusion: the adapter now has explicit season selection and strict pagin
 
 **Status: first selective soccer statistics worker implemented as a callable staging component; automated scheduling and match-analysis hook remain intentionally disconnected pending full validation.**
 
-The first implementation now exists in `backend/app/engine/fixture_stats_worker.py` with a migration-backed `FixtureStatsSync` table. It selects final local soccer fixtures by competition/season, deduplicates provider fixture IDs, requests each fixture once for both teams, preserves valid existing values when the provider returns nulls, validates stored fixture/team/score identity, and records complete, provider-omitted, partial, or failed outcomes. Confirmed provider omissions are retried on a slower seven-day cadence; transient failures use bounded exponential backoff. The worker is callable-only and is not connected to `run_cycle`, a scheduler, or match analysis. SQLite and PostgreSQL validation is still pending; no live backfill has been started.
+The first implementation now exists in `backend/app/engine/fixture_stats_worker.py` with a migration-backed `FixtureStatsSync` table. It selects final local soccer fixtures by competition/season, deduplicates provider fixture IDs, requests each fixture once for both teams, preserves valid existing values when the provider returns nulls, validates stored fixture/team/score identity, and records complete, provider-omitted, partial, or failed outcomes. Confirmed provider omissions are retried on a slower seven-day cadence; transient failures use bounded exponential backoff. The worker is callable-only and is not connected to `run_cycle`, a scheduler, or match analysis. SQLite unit tests and a PostgreSQL row-lock contention test have been added; CI validation is pending. No live backfill has been started.
 
 The code audit found that `refresh_team_stats` in `backend/app/pipeline.py` currently:
 - requests each relevant team's last ten fixtures on every pipeline cycle;
@@ -146,8 +146,9 @@ Implementation contract for the next worker:
 - Use a separate per-fixture `fixture_stats_sync` ledger with attempts, last/next retry, status, provider-omission marker, and error summary. Commit both TeamStat rows and retry state in the caller-owned transaction. Respect the shared API request budget and bound each invocation.
 - Expose a coverage report (fixtures checked, paired xG complete, missing, provider-omitted, failed) to the on-demand analysis path. Insufficient verified samples must still cause abstention.
 - Start with the priority soccer competitions and expand history only to satisfy each model's minimum sample. NBA remains a separate provider/data contract.
-- [x] Add the callable per-fixture soccer statistics worker and migration-backed retry/omission state; initial SQLite tests cover paired upserts, null preservation, omission cadence, transient backoff, and identity conflicts.
-- [ ] Complete CI validation, including PostgreSQL transaction/concurrency coverage, before wiring the worker into scheduled or on-demand production paths. A season-wide archive remains optional and deliberate.
+- [x] Add the callable per-fixture soccer statistics worker and migration-backed retry/omission state; SQLite tests cover paired upserts, null preservation, omission cadence, transient backoff, identity conflicts, and transaction rollback.
+- [x] Add PostgreSQL row-lock contention coverage proving two workers do not fetch the same fixture concurrently.
+- [ ] Pass CI on the current staging head before wiring the worker into scheduled or on-demand production paths. A season-wide archive remains optional and deliberate.
 
 ### Phase D — incremental maintenance
 - Replace repeated broad history requests with watermark-based fixture updates and a bounded correction window.
