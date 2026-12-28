@@ -24,6 +24,22 @@ def _utc(value: dt.datetime) -> dt.datetime:
     return value.astimezone(UTC)
 
 
+def _validate_finite(value: Any, path: str = "prediction") -> None:
+    if isinstance(value, bool) or value is None or isinstance(value, str):
+        return
+    if isinstance(value, (int, float)):
+        if not math.isfinite(float(value)):
+            raise ValueError(f"{path} must contain only finite numbers")
+        return
+    if isinstance(value, dict):
+        for key, item in value.items():
+            _validate_finite(item, f"{path}.{key}")
+        return
+    if isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            _validate_finite(item, f"{path}[{index}]")
+
+
 def validate_shadow_input(*, kickoff: dt.datetime, feature_cutoff: dt.datetime,
                           predicted_at: dt.datetime, prediction: dict[str, Any],
                           feature_snapshot: dict[str, Any],
@@ -40,11 +56,7 @@ def validate_shadow_input(*, kickoff: dt.datetime, feature_cutoff: dt.datetime,
         raise ValueError("feature_cutoff must be strictly before kickoff")
     if generated < cutoff:
         raise ValueError("predicted_at cannot precede feature_cutoff")
-    for key, value in prediction.items():
-        if isinstance(value, bool):
-            continue
-        if isinstance(value, (int, float)) and not math.isfinite(float(value)):
-            raise ValueError(f"prediction[{key}] must be finite")
+    _validate_finite(prediction)
 
 
 def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: str,
@@ -53,7 +65,7 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
                              feature_snapshot: dict[str, Any],
                              source_snapshot: dict[str, Any],
                              market_snapshot: dict[str, Any] | None = None) -> ShadowPrediction:
-    """Persist once; repeated identical calls are idempotent, changed calls fail."""
+    """Persist once; identical retries are idempotent and changed calls fail."""
     match = db.get(Match, match_id)
     if match is None:
         raise ValueError("match does not exist")
@@ -64,11 +76,12 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
     )
     if not market or len(market) > 24 or not engine_version or len(engine_version) > 64:
         raise ValueError("market and engine_version are required and bounded")
-    existing = db.scalar(select(ShadowPrediction).where(
+
+    key = (
         ShadowPrediction.match_id == match_id,
         ShadowPrediction.market == market,
         ShadowPrediction.engine_version == engine_version,
-    ))
+    )
     expected = {
         "prediction": prediction,
         "feature_snapshot": feature_snapshot,
@@ -76,7 +89,11 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
         "market_snapshot": market_snapshot,
         "feature_cutoff": _utc(feature_cutoff),
     }
-    if existing is not None:
+
+    def existing_or_conflict():
+        existing = db.scalar(select(ShadowPrediction).where(*key))
+        if existing is None:
+            return None
         actual = {
             "prediction": existing.prediction,
             "feature_snapshot": existing.feature_snapshot,
@@ -85,7 +102,13 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
             "feature_cutoff": _utc(existing.feature_cutoff),
         }
         if actual != expected:
-            raise ShadowPredictionConflict("shadow prediction is immutable; use a new engine version")
+            raise ShadowPredictionConflict(
+                "shadow prediction is immutable; use a new engine version"
+            )
+        return existing
+
+    existing = existing_or_conflict()
+    if existing is not None:
         return existing
 
     row = ShadowPrediction(
@@ -95,10 +118,16 @@ def record_shadow_prediction(db, *, match_id: int, market: str, engine_version: 
         prediction=prediction, feature_snapshot=feature_snapshot,
         source_snapshot=source_snapshot, market_snapshot=market_snapshot,
     )
-    db.add(row)
     try:
-        db.flush()
+        # A savepoint prevents a uniqueness race from rolling back unrelated caller work.
+        with db.begin_nested():
+            db.add(row)
+            db.flush()
+        return row
     except IntegrityError as exc:
-        db.rollback()
-        raise ShadowPredictionConflict("concurrent shadow prediction already recorded") from exc
-    return row
+        existing = existing_or_conflict()
+        if existing is not None:
+            return existing
+        raise ShadowPredictionConflict(
+            "concurrent shadow prediction already recorded"
+        ) from exc
