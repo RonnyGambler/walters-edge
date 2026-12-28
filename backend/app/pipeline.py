@@ -105,7 +105,7 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
                 market_fetched_at = odds_values.pop("fetched_at", None)
                 upsert_odds(db, m.id, market, odds_values, fetched_at=market_fetched_at or ev.get("fetched_at"))
             n += 1
-        cache.mark_source(f"odds:{league}", not res.cached, f"{len(res.data)} eventos vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
+        cache.mark_source(f"odds:{league}", True, f"{len(res.data)} eventos vía {res.provider}" + (f" (snapshot en caché {res.stale_seconds}s)" if res.cached else ""))
     db.commit()
     return n
 
