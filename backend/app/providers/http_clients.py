@@ -5,6 +5,8 @@ import os
 import statistics as st
 from collections import Counter
 
+from ..config import settings
+
 TTL = {"fixtures": 600, "leagues": 30 * 86400, "injuries": 7200, "players": 86400, "odds": 300, "sports": 86400, "weather": 21600, "geo": 90 * 86400, "xg": 86400}
 
 
