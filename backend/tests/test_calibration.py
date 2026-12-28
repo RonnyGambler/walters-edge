@@ -288,6 +288,38 @@ class SportCalibrationIsolation(unittest.TestCase):
         params["provenance"]["sport"] = "SOC"
         self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
 
+
+    def test_sport_loader_never_falls_back_to_global_calibration(self):
+        with tempfile.TemporaryDirectory() as d:
+            global_path = os.path.join(d, "calibration.json")
+            missing_sport_path = os.path.join(d, "calibration_nba.json")
+            global_params = {
+                "A": 0.8, "B": 0.1, "active": True,
+                "provenance": {"verified": True, "source": "versioned_production_predictions",
+                               "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 350},
+                "metrics": {"brier_before": 0.30, "brier_after": 0.25,
+                            "logloss_before": 0.80, "logloss_after": 0.70},
+            }
+            cal.save_params(global_params, global_path)
+            loaded = cal.load_params_for_sport("NBA", missing_sport_path)
+            self.assertFalse(loaded["active"])
+
+    def test_sport_loader_rejects_candidate_without_holdout_improvement(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "nba.json")
+            params = self.candidate("NBA")
+            params["metrics"] = {"brier_before": 0.20, "brier_after": 0.20,
+                                 "logloss_before": 0.60, "logloss_after": 0.50}
+            cal.save_params(params, path)
+            loaded = cal.load_params_for_sport("NBA", path)
+            self.assertFalse(loaded["active"])
+
+    def test_sport_save_rejects_cross_sport_candidate(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "soc.json")
+            with self.assertRaises(ValueError):
+                cal.save_params_for_sport(self.candidate("NBA"), "SOC", path)
+
     def test_unsupported_sport_fails_closed(self):
         with self.assertRaises(ValueError):
             cal.load_params_for_sport("TENNIS")
