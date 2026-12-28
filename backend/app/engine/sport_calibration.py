@@ -76,7 +76,11 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         inactive["reason"] = "muestra insuficiente en train/holdout"
         return inactive
 
-    a, b = cal.fit_platt([p for _, p, _ in train], [y for _, _, y in train])
+    try:
+        a, b = cal.fit_platt([p for _, p, _ in train], [y for _, _, y in train])
+    except ValueError as exc:
+        inactive["reason"] = f"train no calibrable para {sport}: {exc}"
+        return inactive
     raw = [p for _, p, _ in holdout]
     ys = [y for _, _, y in holdout]
     calibrated = [cal.sigmoid(a * cal.logit(p) + b) for p in raw]
@@ -94,7 +98,11 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
     )
     # Fit final coefficients on all chronological OOS observations only after
     # the holdout evaluation has been recorded. Candidate remains inactive.
-    final_a, final_b = cal.fit_platt([p for _, p, _ in data], [y for _, _, y in data])
+    try:
+        final_a, final_b = cal.fit_platt([p for _, p, _ in data], [y for _, _, y in data])
+    except ValueError as exc:
+        inactive["reason"] = f"muestra completa no calibrable para {sport}: {exc}"
+        return inactive
     inactive.update({
         "A": final_a, "B": final_b, "metrics": metrics,
         "eligible_for_admin_activation": bool(improved and provenance["verified"]
