@@ -18,5 +18,9 @@ def verify_password(pw: str, hashed: str | None) -> bool:
 
 
 def password_ok(pw: str) -> bool:
-    """Política mínima: 10+ caracteres, con letras y números (bcrypt trunca a 72 bytes)."""
-    return 10 <= len(pw) <= 72 and any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw)
+    """Política mínima: 10+ caracteres, letras y números; nunca superar el límite bcrypt de 72 bytes UTF-8."""
+    try:
+        byte_length = len(pw.encode("utf-8"))
+    except UnicodeEncodeError:
+        return False
+    return 10 <= len(pw) <= 72 and byte_length <= 72 and any(c.isalpha() for c in pw) and any(c.isdigit() for c in pw)
