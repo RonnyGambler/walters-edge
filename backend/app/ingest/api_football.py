@@ -117,7 +117,7 @@ class ApiFootball:
             raise ValueError("d2 must be on or after d1")
         if not isinstance(start_page, int) or start_page < 1:
             raise ValueError("start_page must be a positive integer")
-        if expected_total_pages is not None and (
+        if start_page > 1 and expected_total_pages is None:\n            raise ValueError("resuming after page 1 requires expected_total_pages")\n        if expected_total_pages is not None and (
             not isinstance(expected_total_pages, int) or expected_total_pages < start_page
         ):
             raise ValueError("expected_total_pages must be >= start_page")
