@@ -148,3 +148,38 @@ def test_fixtures_between_rejects_duplicate_fixture_ids_across_pages(monkeypatch
     })
     with pytest.raises(SourceError, match="página repetida|duplicados"):
         api.fixtures_between("epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31), season=2025)
+
+
+def test_fixture_page_iterator_can_resume_from_checkpoint(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    store = {}
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: store.get(key))
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json",
+                        lambda key, value, ttl: store.__setitem__(key, value))
+    api = ApiFootball()
+    calls = []
+
+    def get(path, params):
+        calls.append(params["page"])
+        return {
+            "paging": {"current": params["page"], "total": 2},
+            "response": [_api_fixture(100 + params["page"])],
+        }
+
+    monkeypatch.setattr(api.http, "get", get)
+    pages = list(api.iter_fixture_pages(
+        "epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31),
+        season=2025, start_page=2, expected_total_pages=2,
+    ))
+    assert calls == [2]
+    assert pages == [(2, 2, [api._fixture(_api_fixture(102))])]
+
+
+def test_fixture_page_iterator_requires_total_when_resuming(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    api = ApiFootball()
+    with pytest.raises(ValueError, match="expected_total_pages"):
+        list(api.iter_fixture_pages(
+            "epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31),
+            season=2025, start_page=2,
+        ))
