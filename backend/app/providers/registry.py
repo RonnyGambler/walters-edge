@@ -86,6 +86,14 @@ class ProviderRegistry:
         sport = params.get("sport")
         key = self._key(category, params)
         ttl = int(getattr(settings, self.TTL.get(category, "ttl_stats"), 3600))
+        # La caché vigente se consulta antes de llamar al proveedor. Así el TTL
+        # también limita el gasto real de API, no solo el fallback tras un error.
+        hit = self.store.get_json(key)
+        if hit:
+            age = max(0, int(time.time() - hit["at"]))
+            if age <= ttl:
+                logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
+                return CallResult(_dec(hit["data"]), hit["provider"], cached=True, stale_seconds=age)
         errors = []
         for p in self.providers(category, sport):
             if not p.configured():
