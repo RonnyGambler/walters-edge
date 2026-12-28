@@ -18,7 +18,6 @@ const ENGINE_VERSION = '2.0.0';
 const FRESH_MIN = 20;                       // un CLV es "fresco" si la última línea guardada es de ≤20 min antes del inicio
 const FRAC = { ganada: 1, media_ganada: 0.5, nula: 0, media_perdida: -0.5, perdida: -1 };
 
-const jload = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return d; } };
 const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
 const rnd = (x, k) => (x == null || !isFinite(x) ? null : Math.round(x * Math.pow(10, k)) / Math.pow(10, k));
 
