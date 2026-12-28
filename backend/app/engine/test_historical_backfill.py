@@ -1,0 +1,131 @@
+import datetime as dt
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.engine.historical_backfill import (
+    reconcile_fixture_backfill, sync_next_fixture_page,
+)
+from app.models import HistoricalSyncState, Match
+
+
+UTC = dt.timezone.utc
+START = dt.date(2025, 8, 1)
+END = dt.date(2026, 5, 31)
+
+
+def _fixture(fid, *, status="FT", home_goals=2, away_goals=1):
+    return {
+        "fixture_id": fid,
+        "date": dt.datetime(2025, 8, fid, 15, tzinfo=UTC),
+        "status": status,
+        "home": f"Home {fid}",
+        "home_api_id": 1000 + fid,
+        "away": f"Away {fid}",
+        "away_api_id": 2000 + fid,
+        "home_goals": home_goals,
+        "away_goals": away_goals,
+    }
+
+
+class FakeApi:
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def iter_fixture_pages(self, league, start_date, end_date, *, season, start_page, expected_total_pages):
+        self.calls.append((start_page, expected_total_pages))
+        total = len(self.pages)
+        assert expected_total_pages in (None, total)
+        for page in range(start_page, total + 1):
+            yield page, total, self.pages[page - 1]
+
+
+def _db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def test_backfill_saves_each_page_and_cursor_in_same_transaction():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(2)]])
+    with Session(engine) as db:
+        first = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert first["status"] == "partial"
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.cursor == "page:2;total:2"
+        assert db.scalar(select(Match).where(Match.fixture_id == 1)) is not None
+
+        second = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert second["status"] == "awaiting_reconciliation"
+        db.commit()
+        assert api.calls == [(1, None), (2, 2)]
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert result == {"status": "complete", "complete": True, "fetched": 2, "stored": 2}
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.status == "complete"
+        assert state.cursor == "complete:2"
+    engine.dispose()
+
+
+def test_backfill_rollback_retries_same_page_without_duplicate_rows():
+    engine = _db()
+    api = FakeApi([[_fixture(1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.rollback()
+        assert db.scalar(select(Match)) is None
+        retry = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        assert retry["page"] == 1
+        db.commit()
+        assert len(db.scalars(select(Match)).all()) == 1
+    engine.dispose()
+
+
+def test_incomplete_provider_response_does_not_erase_final_score():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(1, status="NS", home_goals=None, away_goals=None)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        assert (match.status, match.home_score, match.away_score) == ("final", 2, 1)
+        # A new sync scope is not simulated here: directly test the normalizer on the same fixture.
+        from app.engine.historical_backfill import _upsert_fixture
+        outcome = _upsert_fixture(db, "epl", _fixture(1, status="NS", home_goals=None, away_goals=None))
+        assert outcome in {"updated", "skipped"}
+        assert (match.status, match.home_score, match.away_score) == ("final", 2, 1)
+    engine.dispose()
+
+
+def test_reconciliation_refuses_missing_stored_fixture():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(2)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(db, league="epl", start_date=START, end_date=END, season=2025, api=api)
+        db.commit()
+        sync_next_fixture_page(db, league="epl", start_date=START, end_date=END, season=2025, api=api)
+        db.commit()
+        db.execute(select(Match))
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=dt.date(2025, 8, 1), season=2025
+        )
+        assert result["complete"] is False
+        assert result["status"] == "partial"
+    engine.dispose()
