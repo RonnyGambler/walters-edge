@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.db import Base
 from app.engine.historical_backfill import (
-    reconcile_fixture_backfill, sync_next_fixture_page,
+    reconcile_fixture_backfill, restart_fixture_reconciliation, sync_next_fixture_page,
 )
 from app.models import HistoricalSyncState, Match
 
@@ -245,4 +245,60 @@ def test_verified_score_correction_is_audited_once():
         db.commit()
         assert len(db.scalars(select(HistoricalCorrection)).all()) == 1
         assert (match.home_score, match.away_score) == (3, 1)
+    engine.dispose()
+
+
+def test_completed_window_can_be_reopened_for_bounded_score_corrections():
+    from app.models import HistoricalCorrection
+
+    engine = _db()
+    api = FakeApi([[_fixture(1, home_goals=2, away_goals=1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        db.commit()
+
+        reopened = restart_fixture_reconciliation(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert reopened == {"status": "reopened", "cursor": "page:1", "provider_calls": 0}
+        db.commit()
+
+        correction_api = FakeApi([[_fixture(1, home_goals=3, away_goals=1)]])
+        page = sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025,
+            api=correction_api,
+        )
+        assert page["updated"] == 1
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        assert (match.home_score, match.away_score) == (3, 1)
+        audits = db.scalars(select(HistoricalCorrection)).all()
+        assert len(audits) == 1
+        assert audits[0].previous_value == {"home_score": 2, "away_score": 1}
+        assert audits[0].corrected_value == {"home_score": 3, "away_score": 1}
+
+        completed = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert completed["complete"] is True
+        assert completed["fetched"] == completed["stored"] == 1
+        db.commit()
+    engine.dispose()
+
+
+def test_only_completed_fixture_windows_can_be_reopened():
+    import pytest
+
+    engine = _db()
+    with Session(engine) as db:
+        with pytest.raises(ValueError, match="only a completed fixture window"):
+            restart_fixture_reconciliation(
+                db, league="epl", start_date=START, end_date=END, season=2025
+            )
     engine.dispose()
