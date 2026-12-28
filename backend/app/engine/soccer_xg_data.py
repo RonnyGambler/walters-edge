@@ -114,3 +114,99 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
 
     observations.sort(key=lambda item: item.played_at, reverse=True)
     return observations[:limit]
+
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class LeagueXGBaseline:
+    league: str
+    as_of: dt.datetime
+    fixtures: int
+    home_xg: float
+    away_xg: float
+    league_xg: float
+    home_multiplier: float
+
+
+def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
+                            lookback_days: int = 420, min_fixtures: int = 30) -> LeagueXGBaseline | None:
+    """Estimate league scoring baseline and home effect from paired, verified prior fixtures.
+
+    Returns None when the league lacks enough trustworthy observations. It never
+    falls back to a global league average or a hard-coded home advantage.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.orm import aliased
+    from ..models import Match, TeamStat, Team
+
+    if not league or min_fixtures < 1 or lookback_days < 1:
+        raise ValueError("invalid league baseline configuration")
+    target = _utc(kickoff)
+    since = target - dt.timedelta(days=lookback_days)
+    home_team, away_team = aliased(Team), aliased(Team)
+    stmt = (
+        select(TeamStat, Match, home_team, away_team)
+        .join(Match, TeamStat.fixture_id == Match.fixture_id)
+        .join(home_team, home_team.id == Match.home_id)
+        .join(away_team, away_team.id == Match.away_id)
+        .where(
+            Match.sport == "SOC", Match.league == league,
+            Match.status == "final", Match.fixture_id.is_not(None),
+            Match.home_score.is_not(None), Match.away_score.is_not(None),
+            Match.kickoff >= since, Match.kickoff < target,
+            TeamStat.date >= since, TeamStat.date < target,
+        )
+        .order_by(Match.kickoff.desc())
+    )
+    rows = db.execute(stmt).all()
+    by_match: dict[int, list[tuple]] = {}
+    fixture_matches: dict[int, set[int]] = {}
+    for stat, match, home, away in rows:
+        by_match.setdefault(match.id, []).append((stat, match, home, away))
+        fixture_matches.setdefault(match.fixture_id, set()).add(match.id)
+
+    home_values: list[float] = []
+    away_values: list[float] = []
+    for match_id, candidates in by_match.items():
+        if len(candidates) != 2:
+            continue
+        stat_a, match, home, away = candidates[0]
+        stat_b = candidates[1][0]
+        if fixture_matches.get(match.fixture_id) != {match_id}:
+            continue
+        stats = {stat_a.team_id: stat_a, stat_b.team_id: stat_b}
+        hs, aws = stats.get(match.home_id), stats.get(match.away_id)
+        if hs is None or aws is None:
+            continue
+        played = _utc(match.kickoff)
+        if abs((_utc(hs.date) - played).total_seconds()) > 86400:
+            continue
+        if abs((_utc(aws.date) - played).total_seconds()) > 86400:
+            continue
+        if hs.venue != "H" or aws.venue != "A":
+            continue
+        if not _same_name(hs.opponent, away.name, away.short):
+            continue
+        if not _same_name(aws.opponent, home.name, home.short):
+            continue
+        if hs.source != "api_football" or aws.source != "api_football":
+            continue
+        if not all(_valid_xg(v) for v in (hs.xg_for, hs.xg_against, aws.xg_for, aws.xg_against)):
+            continue
+        home_values.append(float(hs.xg_for))
+        away_values.append(float(aws.xg_for))
+
+    if len(home_values) < min_fixtures:
+        return None
+    home_mean = sum(home_values) / len(home_values)
+    away_mean = sum(away_values) / len(away_values)
+    league_mean = (home_mean + away_mean) / 2.0
+    if not all(math.isfinite(v) and v > 0 for v in (home_mean, away_mean, league_mean)):
+        return None
+    return LeagueXGBaseline(
+        league=league, as_of=target, fixtures=len(home_values),
+        home_xg=home_mean, away_xg=away_mean, league_xg=league_mean,
+        home_multiplier=home_mean / away_mean,
+    )
