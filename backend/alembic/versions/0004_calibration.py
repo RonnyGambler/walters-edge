@@ -46,4 +46,9 @@ def upgrade():
 
 def downgrade():
     op.drop_table("model_predictions")
-    op.alter_column("predictions", "units", type_=sa.Integer, existing_type=sa.Float)
+    bind = op.get_bind()
+    insp = sa.inspect(bind)
+    if "predictions" in insp.get_table_names():
+        columns = {column["name"]: column["type"] for column in insp.get_columns("predictions")}
+        if "units" in columns and isinstance(columns["units"], sa.Float):
+            op.alter_column("predictions", "units", type_=sa.Integer, existing_type=columns["units"])
