@@ -13,7 +13,7 @@ from ..config import settings
 from .. import cache
 from .base import HttpClient, SourceError
 
-ODDS_PRIORITY_LEAGUES = ("nba", "epl", "la_liga", "champions_league", "serie_a", "bundesliga")
+ODDS_PRIORITY_LEAGUES = ("nba", "epl", "la_liga", "serie_a", "bundesliga", "champions_league")
 
 SPORT_KEYS = {
     "nfl": "americanfootball_nfl",
