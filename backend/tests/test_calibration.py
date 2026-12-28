@@ -98,7 +98,7 @@ class Platt(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "c.json")
             cal.save_params({"A": 0.7, "B": 0.1, "active": True, "n": 10}, f)
-            self.assertTrue(cal.load_params(f)["active"])
+            self.assertFalse(cal.load_params(f)["active"])  # sin provenance versionada, fail closed
             open(f, "w").write(json.dumps({"A": -1, "B": 0, "active": True}))
             self.assertFalse(cal.load_params(f)["active"])                     # A <= 0 => inválido => inactivo
 
