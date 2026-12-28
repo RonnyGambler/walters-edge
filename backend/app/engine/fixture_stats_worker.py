@@ -9,7 +9,6 @@ import datetime as dt
 import math
 
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from ..ingest.api_football import ApiFootball
@@ -55,22 +54,15 @@ def _state(db: Session, match: Match, league: str, season: str) -> FixtureStatsS
         .with_for_update()
     )
     if row is None:
+        # The caller already holds the canonical Match row lock. Insert directly
+        # into its transaction: a nested SAVEPOINT can become SQLite's outermost
+        # transaction and survive a later Session.rollback() in legacy mode.
         row = FixtureStatsSync(
             provider=PROVIDER, fixture_id=match.fixture_id, match_id=match.id,
             league=league, season=season, status="pending",
         )
-        try:
-            with db.begin_nested():
-                db.add(row)
-                db.flush()
-        except IntegrityError:
-            row = db.scalar(
-                select(FixtureStatsSync)
-                .where(FixtureStatsSync.provider == PROVIDER, FixtureStatsSync.fixture_id == match.fixture_id)
-                .with_for_update()
-            )
-            if row is None:
-                raise
+        db.add(row)
+        db.flush()
     elif row.match_id != match.id or row.league != league:
         raise ValueError("fixture statistics state conflicts with canonical match identity")
     return row
