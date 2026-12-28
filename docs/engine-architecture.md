@@ -144,3 +144,19 @@ This is intentionally not yet connected to `walters_core.evaluate` or the live p
 - Current records still share `walters-core-v2`; therefore the script labels them `legacy_shared_engine_predictions`, forcibly marks both candidates inactive/ineligible, and explains that runtime `apply_platt` still loads one global calibration file.
 - A sport-specific candidate is not a production calibration. Before activation, production needs independently versioned NBA/SOC engines, sport-aware calibration loading and persistence, a holdout review, and explicit administrator approval.
 - Calibration fitting now fails closed when a training or full sample contains only one result class; it leaves the candidate at identity coefficients and inactive rather than crashing or emitting invalid parameters.
+
+### Independent sport-model foundations (2026-12-28)
+
+**Soccer — `soccer-poisson-xg-v1`**
+- `soccer_score_model.py` converts pregame expected goals into a normalized scoreline distribution and derives 1X2, over/under 2.5, and both-teams-to-score probabilities.
+- It is an independent Poisson baseline. Dixon-Coles low-score correction is deliberately omitted until its parameter can be estimated and evaluated on chronological holdouts.
+- The existing verified xG loader can supply team observations, but a production adapter must still compute a competition-specific league xG baseline, construct each fixture's pre-kickoff ratings, persist model-versioned shadow predictions, and compare against market and existing engine. It is not wired into picks.
+
+**NBA — `nba-efficiency-pace-v1`**
+- `nba_model.py` projects possessions and team points from pregame offensive/defensive ratings, pace, league efficiency, and explicit point adjustments.
+- It does not manufacture team efficiency, pace, home-court, rest, or player values. Those inputs must come from verified, timestamped box-score/player data and be calculated strictly before tipoff.
+- Current core Match records contain final scores but do not provide possessions or box-score-derived ORtg/DRtg/pace. The model therefore remains a pure candidate until a reliable NBA data ingestion path and historical as-of dataset exist.
+
+**Shared activation rule**
+- Neither candidate is connected to `walters_core.evaluate`, the live prediction pipeline, stake sizing, or production calibration.
+- Next work is data adapters and immutable shadow prediction logging, then chronological walk-forward evaluation against the current model and no-vig market baseline. No coefficient or stake change is permitted from in-sample fit alone.
