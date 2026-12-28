@@ -16,6 +16,7 @@ import math
 import os
 import random
 import sys
+from statistics import NormalDist
 from collections import defaultdict
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
@@ -23,7 +24,6 @@ sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT); import tests._shims  # noqa: E402,F401
 from app.engine import calibration as cal                       # noqa: E402
 from app.engine.sport_calibration import split_by_date             # noqa: E402
-from app.providers.http_clients import get_sd                     # noqa: E402
 from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
 
 OUT = os.path.join(ROOT, "app", "engine", "calibration_candidate.json")
@@ -49,7 +49,8 @@ def walk_forward(rows, block_days=14, min_train=150):
     for r in rows:
         by_sport[r["sport"]].append(r)
     for sport, gs in by_sport.items():
-        if sport not in SPORT_CFG:
+        # Proyecto: calibración independiente solo para fútbol y NBA.
+        if sport not in {"NBA", "SOC"}:
             continue
         start = gs[0]["date"]
         cur = start + dt.timedelta(days=block_days * 3)
@@ -73,7 +74,10 @@ def walk_forward(rows, block_days=14, min_train=150):
                     if actual == 0:
                         continue                                         # push
                     y = int((actual > 0) == side_home)
-                    out.append((g["date"], cal.probability_from_delta(abs(delta), get_sd(sport)), y))
+                    # Reproducir exactamente p_raw de WaltersEngine.evaluate:
+                    # NormalDist.cdf(|delta| / SPORT_CFG[sport]["sd"]).
+                    p_raw = NormalDist().cdf(abs(delta) / SPORT_CFG[sport]["sd"])
+                    out.append((g["date"], p_raw, y))
             cur = nxt
     return sorted(out)
 
