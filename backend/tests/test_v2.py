@@ -9,7 +9,8 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
 from app.providers.base import BaseProvider                                      # noqa: E402
-from app.providers.registry import ProviderRegistry                              # noqa: E402
+from app.providers.registry import ProviderRegistry
+from app.config.settings import settings                              # noqa: E402
 
 NOW = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -78,7 +79,7 @@ class RegistryTests(unittest.TestCase):
         key = "prov:odds:hours=48,league=x"
         st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "stale"}]}
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
-        with patch("app.providers.registry.time.time", return_value=1000 + 301):
+        with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds + 1):
             with self.assertRaises(SourceError):
                 r.call("odds", league="x", hours=48)
 
@@ -87,11 +88,11 @@ class RegistryTests(unittest.TestCase):
         key = "prov:odds:hours=48,league=x"
         st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "recent"}]}
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
-        with patch("app.providers.registry.time.time", return_value=1000 + 299):
+        with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds - 1):
             result = r.call("odds", league="x", hours=48)
         self.assertTrue(result.cached)
         self.assertEqual(result.data[0]["v"], "recent")
-        self.assertEqual(result.stale_seconds, 299)
+        self.assertEqual(result.stale_seconds, settings.ttl_odds - 1)
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
