@@ -175,7 +175,10 @@ def test_worker_does_not_overwrite_identity_conflicting_team_stat():
 
 def test_stats_rows_and_retry_state_rollback_together():
     engine = _setup()
-    api = FakeStatsApi([{101: {"xg": 1.3}, 202: {"xg": 0.7}}])
+    api = FakeStatsApi([
+        {101: {"xg": 1.3}, 202: {"xg": 0.7}},
+        {101: {"xg": 1.3}, 202: {"xg": 0.7}},
+    ])
     with Session(engine) as db:
         result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
         assert result["complete"] == 1
