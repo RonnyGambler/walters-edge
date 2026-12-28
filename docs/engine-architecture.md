@@ -48,3 +48,42 @@ Also, TeamStat is keyed by (team_id, fixture_id) while Match carries fixture_id 
 - Require chronological out-of-sample evaluation and a no-vig market baseline.
 - Keep stakes disabled until the sport's calibration and provenance gates pass.
 - Keep the current engine available as a comparison baseline during shadow evaluation.
+
+
+## Data-path audit findings (2026-12-28)
+
+The ORM defines `TeamStat` with a unique constraint on `(team_id, fixture_id)`; it stores
+`date`, `venue`, `opponent`, goals, xG for/against, and source. `Match` separately
+stores an optional API-Football `fixture_id`. The ingestion search results show
+`refresh_team_stats` creating TeamStat rows with the API fixture ID and fetching fixture
+statistics using that same ID. This is a promising join key, but it is not a declared
+foreign key to Match and must be verified in the full function and with persisted samples.
+
+The active engine's `Data.xg_ok` currently filters TeamStat by team ID, date before
+kickoff, 420-day lookback, and non-null xG values. It does not currently join each
+TeamStat row back to a completed Match or verify the row's fixture ID, venue, opponent,
+source, or agreement with Match status and score. Therefore it is not yet sufficient
+evidence that every xG row is a valid completed historical fixture for the team.
+
+The existing xG gate uses the latest ten eligible rows and requires at least five, but
+does not check for implausible values or enforce the expected home/away counterpart
+row for each fixture. The new baseline module independently rejects duplicate
+(team, fixture) observations within its input, but its caller must still construct
+that input from verified database joins.
+
+### Required next data-integrity change
+
+Before wiring the xG baseline into predictions:
+1. Build historical observations by joining TeamStat.fixture_id to Match.fixture_id,
+   TeamStat.team_id to Match.home_id/away_id, and requiring Match.sport='SOC',
+   Match.status='final', both scores present, and Match.kickoff < target kickoff.
+2. Verify TeamStat.venue agrees with the team's home/away role and the opponent ID/name
+   agrees with the opposing team; reject inconsistent rows rather than guessing.
+3. Require both xG fields to be finite, nonnegative, source-verified values. Set sensible
+   competition/season bounds only after inspecting provider semantics.
+4. Confirm fixture IDs are populated consistently by attach_fixtures and refresh jobs.
+5. Add database-backed tests for correct joins, missing counterpart rows, wrong venue,
+   wrong opponent, duplicate data, and strict temporal cutoff.
+
+Until those checks are implemented, `Data.xg_ok` must be treated as a preliminary
+coverage check, not a verified data-integrity gate. No live engine integration is approved.
