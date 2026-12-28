@@ -14,7 +14,6 @@ from pathlib import Path
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, ROOT)
-sys.path.insert(0, ROOT)
 import tests._shims  # noqa: E402,F401
 
 from sqlalchemy import select  # noqa: E402
@@ -36,7 +35,7 @@ def load_rows(db, sport: str):
             ModelPrediction.market == "spread",
             ModelPrediction.result.in_(("win", "loss")),
             ModelPrediction.p_raw.is_not(None),
-            ModelPrediction.engine_version == cal.PRODUCTION_ENGINE_VERSION,
+            ModelPrediction.engine_version == cal.production_engine_version(sport),
         )
         .order_by(ModelPrediction.match_date, ModelPrediction.id)
     )
@@ -45,7 +44,7 @@ def load_rows(db, sport: str):
     if len(versions) > 1:
         raise RuntimeError(f"{sport}: se encontraron varias versiones de motor: {sorted(versions)}")
     return [(row.match_date, row.p_raw, int(row.result == "win")) for row in rows], (
-        next(iter(versions)) if versions else cal.PRODUCTION_ENGINE_VERSION
+        next(iter(versions)) if versions else cal.production_engine_version(sport)
     )
 
 
