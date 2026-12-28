@@ -226,10 +226,14 @@ def refresh_weather(db: Session, matches: list) -> None:
                 home.tz = om.utc_offset_hours(home.lat, home.lon)
             if home.lat is None or (_utc(m.kickoff) - dt.datetime.now(dt.timezone.utc)).days > 7:
                 continue
-            w = registry.call("weather", lat=round(home.lat, 3), lon=round(home.lon, 3), when=_utc(m.kickoff).replace(minute=0, second=0, microsecond=0)).data
+            weather_result = registry.call("weather", lat=round(home.lat, 3), lon=round(home.lon, 3), when=_utc(m.kickoff).replace(minute=0, second=0, microsecond=0))
+            w = weather_result.data
             snap = db.get(WeatherSnap, m.id) or WeatherSnap(match_id=m.id)
-            snap.temp_f, snap.wind_mph, snap.precip_mm, snap.fetched_at = w["temp_f"], w["wind_mph"], w["precip_mm"], now()
+            source_at = now() - dt.timedelta(seconds=weather_result.stale_seconds or 0) if weather_result.cached else now()
+            snap.temp_f, snap.wind_mph, snap.precip_mm, snap.fetched_at = w["temp_f"], w["wind_mph"], w["precip_mm"], source_at
             db.merge(snap)
+            if weather_result.cached:
+                cache.mark_source("weather", False, f"caché de {weather_result.stale_seconds}s; proveedor no disponible")
         except SourceError as e:
             cache.mark_source("open_meteo", False, str(e))
     db.commit()
@@ -244,6 +248,7 @@ def refresh_injuries(db: Session) -> None:
             cache.mark_source(f"injuries:{sport}", False, str(e))
             continue
         rows = [r for r in res.data if r.get("sport") == sport]
+        source_at = now() - dt.timedelta(seconds=res.stale_seconds or 0) if res.cached else now()
         team_ids = db.scalars(select(Team.id).where(Team.sport == sport)).all()
         if team_ids:
             db.execute(delete(InjuryRec).where(InjuryRec.team_id.in_(team_ids)))
@@ -251,10 +256,11 @@ def refresh_injuries(db: Session) -> None:
             team = team_for(db, sport, r["team"])
             db.add(InjuryRec(team_id=team.id, player=r["player"], position=r.get("position"), status=r["status"],
                              is_qb=bool(r.get("is_qb")), value=float(r.get("value") or 0), backup_value=r.get("backup_value"),
-                             source=res.provider))
+                             source=res.provider, fetched_at=source_at))
         cache.set_json(f"injuries_status:{sport}", {"provider": res.provider, "rows": len(rows), "cached": res.cached,
-                                                     "at": now().isoformat()}, 24 * 3600)
-        cache.mark_source(f"injuries:{sport}", True, f"{len(rows)} registros vía {res.provider}")
+                                                     "at": source_at.isoformat()}, 24 * 3600)
+        cache.mark_source(f"injuries:{sport}", not res.cached,
+                          f"{len(rows)} registros vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
     db.commit()
 
 
