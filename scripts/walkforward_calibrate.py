@@ -23,12 +23,12 @@ import os
 import random
 import sys
 from collections import defaultdict
-from statistics import NormalDist
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, ROOT)
 sys.path.insert(0, ROOT); import tests._shims  # noqa: E402,F401
 from app.engine import calibration as cal                       # noqa: E402
+from app.providers.http_clients import get_sd                     # noqa: E402
 from app.engine.walters import SPORT_CFG, WaltersEngine          # noqa: E402
 
 OUT = os.path.join(ROOT, "app", "engine", "calibration.json")
@@ -56,7 +56,6 @@ def walk_forward(rows, block_days=14, min_train=150):
     for sport, gs in by_sport.items():
         if sport not in SPORT_CFG:
             continue
-        sd, cfg = SPORT_CFG[sport]["sd"], SPORT_CFG[sport]
         start = gs[0]["date"]
         cur = start + dt.timedelta(days=block_days * 3)
         end = gs[-1]["date"]
@@ -79,7 +78,7 @@ def walk_forward(rows, block_days=14, min_train=150):
                     if actual == 0:
                         continue                                         # push
                     y = int((actual > 0) == side_home)
-                    out.append((g["date"], NormalDist().cdf(abs(delta) / sd), y))
+                    out.append((g["date"], cal.probability_from_delta(abs(delta), get_sd(sport)), y))
             cur = nxt
     return sorted(out)
 
