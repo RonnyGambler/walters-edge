@@ -10,6 +10,7 @@ from statistics import median
 from typing import Optional
 
 from ..config import settings
+from .. import cache
 from .base import HttpClient, SourceError
 
 SPORT_KEYS = {
@@ -23,6 +24,27 @@ SPORT_KEYS = {
     "ligue_1": "soccer_france_ligue_one",
     "champions_league": "soccer_uefa_champs_league",
 }
+
+
+def spend_odds_credits(cost: int) -> None:
+    """Shared daily/monthly budget for every Odds API adapter and endpoint."""
+    cost = max(0, int(cost))
+    if not cost:
+        return
+    now = dt.datetime.now(dt.timezone.utc)
+    month_key = f"budget:the_odds_api:{now:%Y%m}"
+    day_key = f"odds_daily:the_odds_api:{now:%Y%m%d}"
+    monthly_limit = max(1, int(settings.odds_monthly_credit_budget))
+    daily_limit = max(1, int(settings.odds_daily_credit_budget))
+    month_used = int(cache.get_json(month_key) or 0)
+    day_used = int(cache.get_json(day_key) or 0)
+    if month_used + cost > monthly_limit:
+        raise SourceError(f"The Odds API: presupuesto mensual agotado ({month_used}+{cost}/{monthly_limit})")
+    if day_used + cost > daily_limit:
+        raise SourceError(f"The Odds API: presupuesto diario agotado ({day_used}+{cost}/{daily_limit})")
+    # Cuenta antes de llamar: si el proveedor falla, el presupuesto reservado no se reutiliza a ciegas.
+    cache.set_json(month_key, month_used + cost, 40 * 86400)
+    cache.set_json(day_key, day_used + cost, 2 * 86400)
 
 
 def _parse_dt(s: str) -> dt.datetime:
@@ -49,12 +71,14 @@ class OddsApi:
             "commenceTimeFrom": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "commenceTimeTo": (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+        spend_odds_credits(3 * len(settings.odds_regions.split(",")))
         data = self.http.get(f"sports/{SPORT_KEYS[league]}/odds", params)
         return [self._normalize(ev) for ev in data]
 
     def scores(self, league: str, days: int = 3) -> list:
         """Resultados recientes (máximo 3 días hacia atrás)."""
         self._need_key()
+        spend_odds_credits(2 if days else 1)
         data = self.http.get(f"sports/{SPORT_KEYS[league]}/scores", {"apiKey": settings.odds_api_key, "daysFrom": min(days, 3), "dateFormat": "iso"})
         out = []
         for ev in data:
