@@ -186,12 +186,21 @@ def sync_fixture_stats(
         .order_by(Match.kickoff, Match.fixture_id)
     ).all()
 
+    # A provider fixture ID must resolve to exactly one canonical local Match.
+    # Do not silently enrich whichever duplicate happens to sort first.
+    fixture_counts: dict[int, int] = {}
+    for candidate, _home_join, _away_join in candidates:
+        fixture_counts[candidate.fixture_id] = fixture_counts.get(candidate.fixture_id, 0) + 1
+
     seen_fixture_ids = set()
     processed = 0
     for match, _home_join, _away_join in candidates:
         if match.fixture_id in seen_fixture_ids:
             continue
         seen_fixture_ids.add(match.fixture_id)
+        if fixture_counts[match.fixture_id] > 1:
+            counts["skipped"] += 1
+            continue
         if processed >= max_fixtures:
             break
         # Lock the canonical match row before claiming its per-fixture state.
