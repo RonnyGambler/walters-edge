@@ -408,10 +408,11 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
                 page_one_entered.set()
                 assert release_page_one.wait(timeout=10)
             total = 2
-            pages = [
-                [_fixture(fixture_ids[0])],
-                [_fixture(fixture_ids[1])],
-            ]
+            first_fixture = _fixture(10)
+            first_fixture["fixture_id"] = fixture_ids[0]
+            second_fixture = _fixture(11)
+            second_fixture["fixture_id"] = fixture_ids[1]
+            pages = [[first_fixture], [second_fixture]]
             for page in range(start_page, total + 1):
                 yield page, total, pages[page - 1]
 
