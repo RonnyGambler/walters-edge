@@ -51,7 +51,7 @@ def run_pipeline_job():
 def refresh_live_odds():
     """Cada 5 min: cuotas de partidos que empiezan en < 2 h (consumo de créditos acotado por ODDS_DAILY_CREDIT_BUDGET)."""
     with session_scope() as db:
-        n = pipeline.ingest_odds(db, hours=2)
+        n = pipeline.ingest_odds(db, hours=72)
         _decide(db)
     cache.mark_source("task:live_odds", True, f"{n} eventos")
     cache.set_json("last_odds_refresh", {"at": pipeline.now().isoformat(), "events": n}, 86400)
@@ -61,7 +61,7 @@ def refresh_live_odds():
 def refresh_prematch_odds():
     """Cada 15 min: cuotas pre-partido (próximas 48 h) + fixtures + xG + decisión."""
     with session_scope() as db:
-        n = pipeline.ingest_odds(db, hours=48)
+        n = pipeline.ingest_odds(db, hours=72)
         pipeline.attach_fixtures(db)
         ms = pipeline.upcoming_matches(db, 48)
         pipeline.refresh_team_stats(db, ms)
