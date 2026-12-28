@@ -127,9 +127,12 @@ def main():
     preds = synthetic() if a.synthetic else from_db() if a.from_db else walk_forward(read_csv(a.csv), a.block_days)
     n = len(preds)
     print(f"Predicciones out-of-sample: {n}")
-    source = "versioned_production_predictions" if a.from_db else ("legacy_csv_walkforward" if a.csv else "synthetic_test_data")
-    provenance = {"source": source, "verified": bool(a.from_db), "engine_version": cal.PRODUCTION_ENGINE_VERSION if a.from_db else None,
-                  "n_versioned": n if a.from_db else 0}
+    # El runtime actual comparte una única calibración entre NBA y SOC.
+    # Hasta que el runtime cargue parámetros por deporte, el pool mixto de DB
+    # es útil para análisis, pero NO puede habilitar activación administrativa.
+    source = "shared_engine_multi_sport_predictions" if a.from_db else ("legacy_csv_walkforward" if a.csv else "synthetic_test_data")
+    provenance = {"source": source, "verified": False, "engine_version": cal.PRODUCTION_ENGINE_VERSION if a.from_db else None,
+                  "n_versioned": 0}
     if n < a.min_oos:
         cal.save_params({"A": 1.0, "B": 0.0, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(), "metrics": {},
                          "provenance": provenance, "reason": f"datos insuficientes ({n} < {a.min_oos})"}, a.out)
