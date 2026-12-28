@@ -421,3 +421,49 @@ def test_worker_can_enrich_only_before_cutoff_and_prefers_recent_fixtures():
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002))
         assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9003)) is None
     engine.dispose()
+
+
+
+def test_worker_can_limit_history_enrichment_to_target_teams():
+    engine = _setup()
+    api = FakeStatsApi([
+        {101: {"xg": 1.4}, 202: {"xg": 0.8}},
+    ])
+    with Session(engine) as db:
+        target_home = db.scalar(select(Team).where(Team.api_id == 101))
+        target_away = db.scalar(select(Team).where(Team.api_id == 202))
+        unrelated_home = Team(sport="SOC", name="Unrelated Home", short="UH", api_id=303)
+        unrelated_away = Team(sport="SOC", name="Unrelated Away", short="UA", api_id=404)
+        db.add_all([unrelated_home, unrelated_away])
+        db.flush()
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="af-9010",
+            fixture_id=9010, home_id=unrelated_home.id, away_id=unrelated_away.id,
+            kickoff=KICKOFF + dt.timedelta(days=1), status="final",
+            home_score=1, away_score=0,
+        ))
+        db.commit()
+
+        result = sync_fixture_stats(
+            db, league="epl", season=2025, max_fixtures=10, api=api,
+            at=KICKOFF, before=KICKOFF + dt.timedelta(days=2),
+            team_ids=(target_home.id, target_away.id),
+        )
+        assert result["complete"] == 1
+        assert api.calls == [9001]
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9010)) is None
+    engine.dispose()
+
+
+def test_worker_rejects_invalid_target_team_ids():
+    import pytest
+
+    engine = _setup()
+    with Session(engine) as db:
+        for invalid in ((), (1, 1), (0,), (True,), "1"):
+            with pytest.raises(ValueError, match="team_ids"):
+                sync_fixture_stats(
+                    db, league="epl", season=2025, api=FakeStatsApi([]),
+                    team_ids=invalid,
+                )
+    engine.dispose()
