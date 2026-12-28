@@ -21,6 +21,8 @@ def upgrade():
             sa.Column("id", sa.Integer, primary_key=True),
             sa.Column("match_id", sa.Integer, sa.ForeignKey("matches.id"), index=True),
             sa.Column("match_date", sa.DateTime(timezone=True), index=True),
+            sa.Column("sport", sa.String(4), nullable=True),
+            sa.Column("league", sa.String(24), nullable=True),
             sa.Column("market", sa.String(12)),
             sa.Column("side", sa.String(8)),
             sa.Column("line", sa.Float, nullable=True),
@@ -47,9 +49,10 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_table("model_predictions")
     bind = op.get_bind()
     insp = sa.inspect(bind)
+    if "model_predictions" in insp.get_table_names():
+        op.drop_table("model_predictions")
     if "predictions" in insp.get_table_names():
         columns = {column["name"]: column["type"] for column in insp.get_columns("predictions")}
         if "units" in columns and isinstance(columns["units"], sa.Float):
