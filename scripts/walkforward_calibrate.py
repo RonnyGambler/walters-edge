@@ -155,8 +155,12 @@ def main():
     provenance_ok = cal.activation_provenance_ok({"provenance": provenance})
     A2, B2, _ = fit([p for _, p, _ in preds], [y for _, _, y in preds])           # candidato final con todo el OOS
     eligible = bool(metrics_ok and provenance_ok)
-    reason = ("hold-out mejora ambas métricas; requiere activación manual" if eligible else
-              "no elegible: requiere métricas mejores y >=300 predicciones versionadas del motor vigente")
+    if eligible:
+        reason = "hold-out mejora ambas métricas; requiere activación manual"
+    elif a.from_db:
+        reason = "no elegible: NBA y SOC comparten calibración runtime; requiere selector y parámetros independientes por deporte"
+    else:
+        reason = "no elegible: requiere métricas mejores y procedencia de producción compatible"
     params = {"A": A2, "B": B2, "active": False, "n": n, "trained_at": dt.datetime.now(dt.timezone.utc).isoformat(),
               "metrics": m, "provenance": provenance, "eligible_for_admin_activation": eligible, "reason": reason}
     cal.save_params(params, a.out)
