@@ -76,6 +76,14 @@ class Platt(unittest.TestCase):
     def test_missing_file_is_inactive(self):
         self.assertFalse(cal.load_params("/no/existe.json")["active"])
 
+    def test_legacy_active_file_without_provenance_is_forced_inactive(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = os.path.join(d, "legacy.json")
+            cal.save_params({"A": 0.8, "B": 0.1, "active": True}, f)
+            loaded = cal.load_params(f)
+            self.assertFalse(loaded["active"])
+            self.assertIn("procedencia", loaded["reason"])
+
     def test_roundtrip_preserves_activation_provenance(self):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "candidate.json")
