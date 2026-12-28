@@ -46,5 +46,7 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: pip install -r requirements.txt pytest
+      - name: Apply database migrations
+        run: alembic upgrade head
       - name: Run backend tests (including PostgreSQL concurrency)
         run: python -m pytest -q tests
