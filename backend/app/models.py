@@ -196,3 +196,26 @@ class KvCache(Base):
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
     value: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     expires_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+
+class ShadowPrediction(Base):
+    """Immutable, stake-free candidate prediction for offline/shadow evaluation."""
+    __tablename__ = "shadow_predictions"
+    __table_args__ = (
+        UniqueConstraint("match_id", "market", "engine_version", name="uq_shadow_match_market_engine"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    sport: Mapped[str] = mapped_column(String(4), index=True)
+    league: Mapped[str] = mapped_column(String(24), index=True)
+    market: Mapped[str] = mapped_column(String(24))
+    engine_version: Mapped[str] = mapped_column(String(64), index=True)
+    feature_cutoff: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    predicted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    prediction: Mapped[dict] = mapped_column(JSON)
+    feature_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    source_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    market_snapshot: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    settled_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
