@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 
 from app import cache
+cache._r = None  # force the PostgreSQL path; CI intentionally has no Redis service
 from app.auth.jwt_handler import hash_token, new_refresh_token
 from app.auth.models import AuthorizedUser, RefreshToken, TaskLock, WsTicket
 from app.auth.routes import RefreshIn, refresh
