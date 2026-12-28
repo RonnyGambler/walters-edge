@@ -267,3 +267,32 @@ def test_postgres_concurrent_workers_fetch_one_fixture_once():
             cleanup.execute(delete(Team).where(Team.name.in_([f"Home {tag}", f"Away {tag}"])))
             cleanup.commit()
         engine.dispose()
+
+
+def test_daily_api_budget_exhaustion_stops_the_batch():
+    from app.ingest.base import SourceError
+
+    engine = _setup()
+    with Session(engine) as db:
+        home = db.scalar(select(Team).where(Team.api_id == 101))
+        away = db.scalar(select(Team).where(Team.api_id == 202))
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="af-9002",
+            fixture_id=9002, home_id=home.id, away_id=away.id,
+            kickoff=KICKOFF + dt.timedelta(days=1), status="final",
+            home_score=1, away_score=0,
+        ))
+        db.commit()
+
+        api = FakeStatsApi([
+            SourceError("API-Football: presupuesto diario agotado (85/85)"),
+            AssertionError("worker must stop after the shared API budget is exhausted"),
+        ])
+        result = sync_fixture_stats(db, league="epl", season=2025, api=api, at=KICKOFF)
+        assert result["failed"] == 1
+        assert api.calls == [9001]
+        db.commit()
+        first = db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9001))
+        assert first.next_retry_at.replace(tzinfo=UTC) == KICKOFF + dt.timedelta(days=1)
+        assert db.scalar(select(FixtureStatsSync).where(FixtureStatsSync.fixture_id == 9002)) is None
+    engine.dispose()
