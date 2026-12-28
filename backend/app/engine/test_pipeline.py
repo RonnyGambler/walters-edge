@@ -15,7 +15,7 @@ class Fake:
         self.o, self.rows = odds, []
 
     def fixtures(self, d, s): return [FX]
-    def odds(self, fx): return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6} if self.o else None
+    def odds(self, fx): return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6, "fetched_at": dt.datetime.now(dt.timezone.utc)} if self.o else None
     def rating(self, t): return {1: 5.0, 2: 2.0}[t]
     def players(self, fx): return []
     def weather(self, fx): return None
@@ -93,6 +93,19 @@ class SocT(unittest.TestCase):
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertNotIn("xg", r["p1"]["missing"])
         self.assertEqual(r["p13"]["confidence"], "ok")
+
+    def test_active_odds_use_shared_registry_and_normalize_home_line(self):
+        data = PL.Data.__new__(PL.Data)
+        data._ev = {}
+        event = {"home": "Celtics", "away": "Knicks", "fetched_at": K,
+                 "markets": {"spread": {"line": -3.5, "price_home": 1.91,
+                                        "price_away": 1.91, "n_books": 8, "fetched_at": K}}}
+        with patch("app.providers.registry.call", return_value=SimpleNamespace(data=[event])) as call:
+            rows = data._events(dict(FX, lg="nba"))
+        call.assert_called_once_with("odds", league="nba", hours=72)
+        self.assertEqual(rows[0]["line"], 3.5)
+        self.assertEqual(rows[0]["books"], 8)
+        self.assertEqual(rows[0]["fetched_at"], K)
 
     def test_xg_gate_rejects_history_older_than_420_days(self):
         class Rows:
