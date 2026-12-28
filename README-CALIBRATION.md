@@ -9,20 +9,21 @@
 # 1) dependencias SOLO para entrenar (offline)
 cd backend && pip install -r requirements.txt
 
-# 2a) CSV legado: solo análisis exploratorio; no puede habilitar apuestas
+# 2) aplicar migraciones; nuevas predicciones guardan la versión del motor
+alembic upgrade head
+
+# 3a) CSV legado: análisis exploratorio, no elegible para activar apuestas
 python ../scripts/walkforward_calibrate.py --csv partidos.csv --block-days 14
-# 2b) predicciones liquidadas de la BD, filtradas por versión exacta del motor
+# 3b) predicciones liquidadas de la BD, filtradas por versión exacta del motor
 python ../scripts/walkforward_calibrate.py --from-db
 # (prueba sintética: --synthetic; solo pruebas, nunca elegible)
 
-# 3) se crea calibration_candidate.json (inactivo); revisa Brier, log-loss y provenance.
-#    Solo >=300 predicciones liquidadas de la versión vigente pueden optar a activación.
-#    La activación final requiere revisión y POST /api/admin/calibration/activate.
-# 4) migración (tabla model_predictions + predictions.units a Float)
-alembic upgrade head
-# 5) activar/desactivar desde la API (admin): GET /api/admin/calibration · POST /api/admin/calibration/activate · /deactivate
+# 4) revisar calibration_candidate.json: métricas, tamaño de hold-out y provenance.
+#    Solo >=300 predicciones liquidadas y versionadas del motor vigente pueden optar.
+#    Copiar el candidato revisado a calibration.json en el almacenamiento persistente.
+#    Después, activar explícitamente con POST /api/admin/calibration/activate.
 ```
-`ModelPrediction.engine_version` identifica la versión del motor que generó cada probabilidad. Las filas históricas anteriores a esta migración quedan sin versión y no sirven para activar Platt. El archivo candidato no sobrescribe `calibration.json`. En Render el disco es efímero: tras revisar y activar, guarda `calibration.json` en un disco persistente.
+`ModelPrediction.engine_version` identifica la versión del motor que generó cada probabilidad. Las filas históricas anteriores a la migración quedan sin versión y no sirven para activar Platt. El archivo candidato no sobrescribe `calibration.json`. En Render el disco es efímero: guarda el archivo activo en un disco persistente. La activación administrativa comprueba de nuevo la procedencia, el número de predicciones y las métricas hold-out.
 
 ## Guardrails
 | Edge | Stake |
