@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from slowapi import Limiter
 from slowapi.util import get_remote_address
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -83,6 +83,7 @@ def create_ws_ticket(user: AuthorizedUser = Depends(require_auth), db: Session =
     """Emite un ticket aleatorio de un solo uso; vence en 60 segundos."""
     token = secrets.token_urlsafe(32)
     expires = _now() + dt.timedelta(seconds=60)
+    db.execute(delete(WsTicket).where(WsTicket.expires_at <= _now()))
     db.add(WsTicket(token_hash=hash_token(token), user_id=user.id, expires_at=expires))
     db.commit()
     return {"ticket": token, "expires_at": expires.isoformat()}
