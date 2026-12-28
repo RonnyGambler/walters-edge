@@ -167,23 +167,16 @@ class SocT(unittest.TestCase):
         self.assertEqual(rows[0]["books"], 8)
         self.assertEqual(rows[0]["fetched_at"], K)
 
-    def test_xg_gate_rejects_history_older_than_420_days(self):
-        class Rows:
-            def all(self): return [object()] * 5
-
-        class DB:
-            def __init__(self): self.statements = []
-            def scalars(self, statement):
-                self.statements.append(statement)
-                return Rows()
-
-        db = DB()
+    def test_xg_gate_requires_five_verified_paired_fixtures_per_team(self):
         data = PL.Data.__new__(PL.Data)
-        data.db = db
+        data.db = object()
         fx = dict(FX, sport="SOC", kickoff=K)
-        self.assertTrue(data.xg_ok(fx))
-        self.assertEqual(len(db.statements), 2)
-        for statement in db.statements:
-            compiled = statement.compile()
-            self.assertIn(K - dt.timedelta(days=420), compiled.params.values())
-            self.assertIn(K, compiled.params.values())
+        with patch("app.engine.soccer_xg_data.load_verified_team_xg",
+                   side_effect=[[object()] * 5, [object()] * 5]) as loader:
+            self.assertTrue(data.xg_ok(fx))
+        self.assertEqual(loader.call_count, 2)
+        self.assertEqual([call.args[1] for call in loader.call_args_list], [1, 2])
+        self.assertEqual(loader.call_args.kwargs["lookback_days"], 420)
+        with patch("app.engine.soccer_xg_data.load_verified_team_xg",
+                   side_effect=[[object()] * 5, [object()] * 4]):
+            self.assertFalse(data.xg_ok(fx))
