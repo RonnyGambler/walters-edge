@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..ingest.api_football import ApiFootball
-from ..models import HistoricalSyncState, Match, Team
+from ..models import HistoricalCorrection, HistoricalSyncState, Match, Team
 from .historical_sync import SyncScope, begin_sync, finish_sync, get_or_create_sync_state
 
 
@@ -59,6 +59,24 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
     home_score, away_score = fixture.get("home_goals"), fixture.get("away_goals")
     # Never erase a verified result with an incomplete or non-final provider response.
     if status in FINAL_STATUSES and home_score is not None and away_score is not None:
+        if match.status == "final" and (
+            match.home_score != home_score or match.away_score != away_score
+        ):
+            # Preserve the verified prior result before applying a provider correction.
+            db.add(HistoricalCorrection(
+                match_id=match.id,
+                provider=PROVIDER,
+                provider_fixture_id=str(fixture_id),
+                field_name="final_score",
+                previous_value={
+                    "home_score": match.home_score,
+                    "away_score": match.away_score,
+                },
+                corrected_value={
+                    "home_score": home_score,
+                    "away_score": away_score,
+                },
+            ))
         if match.status != "final" or match.home_score != home_score or match.away_score != away_score:
             if outcome == "skipped":
                 outcome = "updated"
