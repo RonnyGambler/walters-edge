@@ -17,15 +17,24 @@ FINAL_STATUSES = {"FT", "AET", "PEN"}
 
 
 def _team(db: Session, name: str, api_id: int) -> Team:
+    # The provider ID is the canonical identity. Never attach a fixture to a
+    # same-name local team that is already mapped to a different provider ID.
     team = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == api_id))
-    if team is None:
-        team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == name))
+    if team is not None:
+        return team
+
+    team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == name))
     if team is None:
         team = Team(sport="SOC", name=name, short=name, api_id=api_id)
         db.add(team)
         db.flush()
     elif team.api_id is None:
         team.api_id = api_id
+    elif team.api_id != api_id:
+        raise ValueError(
+            f"team identity conflict for {name!r}: stored API-Football ID "
+            f"{team.api_id}, received {api_id}"
+        )
     return team
 
 
