@@ -193,3 +193,37 @@ def test_reconciliation_rejects_changed_date_window():
         else:
             raise AssertionError("reconciliation with a different date window must fail")
     engine.dispose()
+
+
+
+def test_verified_score_correction_is_audited_once():
+    from app.engine.historical_backfill import _upsert_fixture
+    from app.models import HistoricalCorrection
+
+    engine = _db()
+    with Session(engine) as db:
+        _upsert_fixture(db, "epl", _fixture(1, home_goals=2, away_goals=1))
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        assert (match.status, match.home_score, match.away_score) == ("final", 2, 1)
+
+        outcome = _upsert_fixture(
+            db, "epl", _fixture(1, home_goals=3, away_goals=1)
+        )
+        assert outcome == "updated"
+        db.commit()
+        audits = db.scalars(select(HistoricalCorrection)).all()
+        assert len(audits) == 1
+        assert audits[0].match_id == match.id
+        assert audits[0].provider == "api_football"
+        assert audits[0].provider_fixture_id == "1"
+        assert audits[0].field_name == "final_score"
+        assert audits[0].previous_value == {"home_score": 2, "away_score": 1}
+        assert audits[0].corrected_value == {"home_score": 3, "away_score": 1}
+
+        # Reprocessing the same corrected provider record must not create another event.
+        _upsert_fixture(db, "epl", _fixture(1, home_goals=3, away_goals=1))
+        db.commit()
+        assert len(db.scalars(select(HistoricalCorrection)).all()) == 1
+        assert (match.home_score, match.away_score) == (3, 1)
+    engine.dispose()
