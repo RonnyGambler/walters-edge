@@ -201,14 +201,8 @@ def sync_fixture_stats(
         if home is None or away is None:
             continue
         state = _state(db, match, league, season_text)
-        if state.status == COMPLETE:
-            counts["skipped"] += 1
-            continue
-        if state.next_retry_at is not None and _utc(state.next_retry_at) > _utc(stamp):
-            counts["skipped"] += 1
-            continue
-
-        # Existing paired xG is authoritative; do not spend a provider call.
+        # Existing paired xG is authoritative; validate it before retry gating
+        # so externally repaired/deleted rows can recover from stale ledger state.
         existing = [
             db.scalar(select(TeamStat).where(TeamStat.team_id == team.id, TeamStat.fixture_id == match.fixture_id))
             for team in (home, away)
@@ -230,12 +224,22 @@ def sync_fixture_stats(
             state.updated_at = stamp
             counts["skipped"] += 1
             continue
+        if state.next_retry_at is not None and _utc(state.next_retry_at) > _utc(stamp):
+            counts["skipped"] += 1
+            continue
 
         processed += 1
         counts["checked"] += 1
         state.attempts += 1
         state.last_attempt_at = stamp
         state.updated_at = stamp
+        if home.api_id is None or away.api_id is None or home.api_id == away.api_id:
+            state.status = FAILED
+            state.provider_omitted = False
+            state.error = "canonical fixture is missing distinct provider team IDs"
+            state.next_retry_at = stamp + _retry_delay(state.attempts)
+            counts["failed"] += 1
+            continue
         try:
             payload = provider.fixture_stats(match.fixture_id)
             complete, omitted = _upsert_pair(db, match, home, away, payload, stamp)
