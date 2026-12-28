@@ -135,3 +135,12 @@ Automation is appropriate for data refresh, rating updates, prediction logging, 
 
 This is intentionally not yet connected to `walters_core.evaluate` or the live prediction pipeline. The current production calibration loader remains shared/inactive by default; separate live parameter loading, independent engine versions, sport-specific minimum samples, and a shadow evaluation path are subsequent integration work. Existing production prediction rows currently carry the shared engine version, so they must not be misrepresented as already having independent NBA and soccer engine provenance.
 
+
+### Per-sport calibration candidate pipeline (2026-12-28)
+
+- `scripts/build_sport_calibration_candidates.py` reads settled spread predictions from `ModelPrediction` and partitions NBA and SOC before fitting/evaluation.
+- It writes separate `calibration_candidate_nba.json` and `calibration_candidate_soc.json` artifacts under `artifacts/calibration_candidates/` by default.
+- Pushes and unsettled rows are excluded. Each sport receives its own chronological train/holdout evaluation and Platt coefficients.
+- Current records still share `walters-core-v2`; therefore the script labels them `legacy_shared_engine_predictions`, forcibly marks both candidates inactive/ineligible, and explains that runtime `apply_platt` still loads one global calibration file.
+- A sport-specific candidate is not a production calibration. Before activation, production needs independently versioned NBA/SOC engines, sport-aware calibration loading and persistence, a holdout review, and explicit administrator approval.
+- Calibration fitting now fails closed when a training or full sample contains only one result class; it leaves the candidate at identity coefficients and inactive rather than crashing or emitting invalid parameters.
