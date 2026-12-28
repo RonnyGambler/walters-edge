@@ -177,12 +177,16 @@ def reconcile_fixture_backfill(
         raise ValueError("historical sync window was not pinned")
     if state.window_start.date() != start_date or state.window_end.date() != end_date:
         raise ValueError("reconciliation date window differs from the original backfill window")
+    window_start = dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.timezone.utc)
+    window_end_exclusive = dt.datetime.combine(
+        end_date + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc
+    )
     stored = db.scalar(
         select(func.count(func.distinct(Match.fixture_id))).where(
             Match.sport == "SOC", Match.league == league,
             Match.fixture_id.is_not(None),
-            func.date(Match.kickoff) >= start_date.isoformat(),
-            func.date(Match.kickoff) <= end_date.isoformat(),
+            Match.kickoff >= window_start,
+            Match.kickoff < window_end_exclusive,
         )
     ) or 0
     fetched = state.records_fetched
