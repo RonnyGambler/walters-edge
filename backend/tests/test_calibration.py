@@ -98,10 +98,12 @@ class Platt(unittest.TestCase):
             f = os.path.join(d, "candidate.json")
             provenance = {"verified": True, "source": "versioned_production_predictions",
                           "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 300}
-            cal.save_params({"A": 0.8, "B": 0.1, "active": False, "provenance": provenance}, f)
+            metrics = {"brier_before": 0.3, "brier_after": 0.25, "logloss_before": 0.8, "logloss_after": 0.7}
+            cal.save_params({"A": 0.8, "B": 0.1, "active": True, "provenance": provenance, "metrics": metrics}, f)
             loaded = cal.load_params(f)
             self.assertEqual(loaded["provenance"], provenance)
             self.assertTrue(cal.activation_provenance_ok(loaded))
+            self.assertTrue(loaded["active"])
 
     def test_roundtrip_and_invalid_file(self):
         with tempfile.TemporaryDirectory() as d:
