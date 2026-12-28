@@ -75,7 +75,6 @@ function agg(rows) {
 }
 
 function readLedger(dir) {
-function readLedger(dir) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter(f => /^\\d{4}-\\d{2}\\.json$/.test(f)).sort().reduce((a, f) => {
     const file = path.join(dir, f), payload = jload(file, null);
