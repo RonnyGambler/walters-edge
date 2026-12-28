@@ -1,4 +1,6 @@
 """API-Football request cache protects the free daily request budget."""
+import datetime as dt
+
 import pytest
 import tests._shims  # noqa: F401
 
@@ -80,3 +82,69 @@ def test_both_api_football_adapters_share_one_daily_counter(monkeypatch):
     with pytest.raises(SourceError, match="presupuesto diario agotado"):
         api._get("fixtures", {"league": 140})
     assert len(calls) == 1
+
+
+def _api_fixture(fixture_id):
+    return {
+        "fixture": {
+            "id": fixture_id, "date": "2026-08-01T15:00:00+00:00",
+            "venue": {"city": "London"}, "status": {"short": "FT"},
+        },
+        "teams": {
+            "home": {"name": "Home", "id": 1},
+            "away": {"name": "Away", "id": 2},
+        },
+        "goals": {"home": 2, "away": 1},
+    }
+
+
+def test_fixtures_between_reads_every_page_and_accepts_explicit_season(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    store = {}
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: store.get(key))
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json",
+                        lambda key, value, ttl: store.__setitem__(key, value))
+    api = ApiFootball()
+    calls = []
+
+    def get(path, params):
+        calls.append((path, params.copy()))
+        page = params["page"]
+        return {
+            "paging": {"current": page, "total": 2},
+            "response": [_api_fixture(100 + page)],
+        }
+
+    monkeypatch.setattr(api.http, "get", get)
+    rows = api.fixtures_between(
+        "epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31), season=2025
+    )
+    assert [row["fixture_id"] for row in rows] == [101, 102]
+    assert [call[1]["page"] for call in calls] == [1, 2]
+    assert all(call[1]["season"] == 2025 for call in calls)
+    assert all(call[1]["league"] == 39 for call in calls)
+
+
+def test_fixtures_between_fails_closed_without_pagination_metadata(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: None)
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json", lambda *args: None)
+    api = ApiFootball()
+    monkeypatch.setattr(api.http, "get", lambda *args: {"response": [_api_fixture(1)]})
+    with pytest.raises(SourceError, match="paginación ausente"):
+        api.fixtures_between("epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31), season=2025)
+
+
+def test_fixtures_between_rejects_duplicate_fixture_ids_across_pages(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    store = {}
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: store.get(key))
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json",
+                        lambda key, value, ttl: store.__setitem__(key, value))
+    api = ApiFootball()
+    monkeypatch.setattr(api.http, "get", lambda path, params: {
+        "paging": {"current": params["page"], "total": 2},
+        "response": [_api_fixture(101)],
+    })
+    with pytest.raises(SourceError, match="página repetida|duplicados"):
+        api.fixtures_between("epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31), season=2025)
