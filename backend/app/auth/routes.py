@@ -108,10 +108,10 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
         .returning(RefreshToken.id)
     ).scalar_one_or_none()
     if consumed is None:
-        db.execute(update(RefreshToken).where(RefreshToken.family_id == rec.family_id).values(revoked=True))
-        audit(db, user.email if user else "?", "refresh_reuse_detected", user.email if user else None, family=str(rec.family_id))
-        db.commit()
-        raise HTTPException(401, "Sesión invalidada por seguridad. Inicia sesión de nuevo.")
+        # Otra petición ganó la carrera después de que esta leyera el token activo.
+        # No revocar la nueva sesión: una repetición posterior verá revoked=True y activará reuse.
+        db.rollback()
+        raise HTTPException(401, "Refresh token ya utilizado")
     out = _issue(db, user, rec.family_id, rec.rotation_counter + 1)
     db.commit()
     return out
