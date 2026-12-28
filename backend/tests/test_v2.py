@@ -2,6 +2,7 @@
 import datetime as dt
 import os
 import unittest
+from unittest.mock import patch
 
 import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
 
@@ -71,6 +72,26 @@ class RegistryTests(unittest.TestCase):
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st).call("odds", league="x")
         self.assertTrue(r.cached)
         self.assertEqual(r.data[0]["kickoff"], NOW)
+
+    def test_stale_cache_older_than_category_ttl_is_rejected(self):
+        st = MemStore()
+        key = "prov:odds:hours=48,league=x"
+        st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "stale"}]}
+        r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
+        with patch("app.providers.registry.time.time", return_value=1000 + 301):
+            with self.assertRaises(SourceError):
+                r.call("odds", league="x", hours=48)
+
+    def test_cache_within_category_ttl_is_allowed(self):
+        st = MemStore()
+        key = "prov:odds:hours=48,league=x"
+        st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "recent"}]}
+        r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
+        with patch("app.providers.registry.time.time", return_value=1000 + 299):
+            result = r.call("odds", league="x", hours=48)
+        self.assertTrue(result.cached)
+        self.assertEqual(result.data[0]["v"], "recent")
+        self.assertEqual(result.stale_seconds, 299)
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
