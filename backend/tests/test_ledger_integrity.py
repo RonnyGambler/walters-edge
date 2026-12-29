@@ -30,3 +30,19 @@ def test_load_month_rejects_invalid_schema_without_replacing_file(tmp_path, monk
     with pytest.raises(ValueError, match="Formato de ledger mensual inválido"):
         ledger.load_month("2026-12")
     assert path.read_text(encoding="utf-8") == original
+
+
+def test_atomic_ledger_write_preserves_previous_file_if_replace_fails(tmp_path, monkeypatch):
+    path = tmp_path / "ledger.json"
+    path.write_text('{"entries":[]}', encoding="utf-8")
+
+    def fail_replace(source, destination):
+        raise OSError("simulated filesystem failure")
+
+    monkeypatch.setattr(ledger.os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated filesystem failure"):
+        ledger.atomic_write(str(path), '{"entries":[1]}')
+
+    assert path.read_text(encoding="utf-8") == '{"entries":[]}'
+    assert list(tmp_path.glob("*.tmp")) == []
+    assert list(tmp_path.glob(".*.tmp")) == []
