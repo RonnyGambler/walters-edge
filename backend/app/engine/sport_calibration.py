@@ -80,6 +80,7 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         "sport": sport,
         "engine_version": engine_version,
         "n_versioned": len(data) if source == "versioned_production_predictions" else 0,
+        "n_oos": 0,
         "verified": source == "versioned_production_predictions",
     }
     inactive = {
@@ -109,6 +110,7 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
     raw = [p for _, p, _ in holdout]
     ys = [y for _, _, y in holdout]
     calibrated = [cal.sigmoid(a * cal.logit(p) + b) for p in raw]
+    provenance["n_oos"] = len(holdout)
     metrics = {
         "brier_before": cal.brier(raw, ys),
         "brier_after": cal.brier(calibrated, ys),
@@ -130,11 +132,22 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
     except ValueError as exc:
         inactive["reason"] = f"muestra completa no calibrable para {sport}: {exc}"
         return inactive
+    enough_oos = len(holdout) >= cal.MIN_VERSIONED_CALIBRATION_ROWS
+    eligible = bool(
+        improved and enough_oos and provenance["verified"]
+        and provenance["n_versioned"] >= cal.MIN_VERSIONED_CALIBRATION_ROWS
+    )
     inactive.update({
         "A": final_a, "B": final_b, "metrics": metrics,
-        "eligible_for_admin_activation": bool(improved and provenance["verified"]
-                                             and provenance["n_versioned"] >= cal.MIN_VERSIONED_CALIBRATION_ROWS),
-        "reason": ("mejora ambas métricas en holdout; requiere revisión y activación manual"
-                   if improved else "no mejora simultáneamente Brier y log-loss en holdout"),
+        "eligible_for_admin_activation": eligible,
+        "reason": (
+            "mejora ambas métricas en holdout; requiere revisión y activación manual"
+            if eligible else
+            "holdout insuficiente: se requieren al menos 300 observaciones OOS"
+            if not enough_oos else
+            "no mejora simultáneamente Brier y log-loss en holdout"
+            if not improved else
+            "procedencia versionada no válida para activación"
+        ),
     })
     return inactive
