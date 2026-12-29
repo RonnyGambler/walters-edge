@@ -89,14 +89,12 @@ def apply_month(month: str) -> dict:
     ledger.atomic_write(archive_path, json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n")
     ledger.save_month(month, canonical)
 
-    ledger.months.clear()
     all_entries: list[dict] = []
     for filename in sorted(os.listdir(ledger.LED)):
         if not filename.endswith(".json"):
             continue
         current_month = filename[:-5]
         entries = ledger.load_month(current_month)
-        ledger.months[current_month] = entries
         all_entries.extend(entries)
     now = dt.datetime.now(dt.timezone.utc)
     ledger.atomic_write(
