@@ -107,6 +107,8 @@ def evaluate_shadow_rows(rows, *, train_fraction=0.7, min_group=30):
         "sport": "SOC", "market": "1x2",
         "n_valid": len(valid), "n_rejected": rejected,
         "n_train": len(train), "n_holdout": len(holdout),
+        "minimum_holdout_sample": MIN_HOLDOUT_SAMPLE,
+        "meets_minimum_holdout_sample": len(holdout) >= MIN_HOLDOUT_SAMPLE,
         "train_end": max(train_dates).isoformat() if train_dates else None,
         "holdout_start": min(holdout_dates).isoformat() if holdout_dates else None,
         "holdout_metrics": overall,
