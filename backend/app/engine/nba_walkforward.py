@@ -81,9 +81,9 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
         NBATeamGameObservation.game_date < end_boundary,
         NBATeamGameObservation.status == "final",
     ).order_by(
-        NBATeamGameObservation.game_date,
         NBATeamGameObservation.observed_at.desc(),
         NBATeamGameObservation.id.desc(),
+        NBATeamGameObservation.game_date,
     )).all()
     latest: dict[tuple[str, str], object] = {}
     for row in target_rows:
