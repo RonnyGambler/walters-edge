@@ -344,7 +344,7 @@ def validate_entry(entry, month):
         pt(entry['registered_at'])
     except (TypeError, ValueError):
         raise ValueError('Fechas de ledger inválidas para %s' % entry['id']) from None
-    if entry['date'][:7] != month or kickoff.strftime('%Y-%m') != month:
+    if entry['date'][:7] != month:
         raise ValueError('Entrada fuera del mes de ledger %s: %s' % (month, entry['id']))
     if not isinstance(entry['flags'], dict) or not isinstance(entry['missing'], list) or not isinstance(entry['close'], dict):
         raise ValueError('Provenance de ledger inválida para %s' % entry['id'])
