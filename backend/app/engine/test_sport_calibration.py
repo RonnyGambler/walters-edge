@@ -1,6 +1,7 @@
 import datetime as dt
 import unittest
 
+from app.engine import calibration as cal
 from app.engine.sport_calibration import build_candidate, prepare_predictions, split_by_date
 
 
@@ -73,6 +74,50 @@ class SportCalibrationTests(unittest.TestCase):
         self.assertEqual(soc["engine_version"], "soccer-v1")
         self.assertFalse(nba["active"])
         self.assertFalse(soc["active"])
+
+    def test_400_total_rows_do_not_meet_300_oos_requirement(self):
+        start = dt.date(2024, 1, 1)
+        rows = []
+        for i in range(400):
+            p = 0.35 if i % 4 in (0, 1) else 0.65
+            y = int((i % 7) < (2 if p < 0.5 else 5))
+            rows.append((start + dt.timedelta(days=i), p, y))
+        candidate = build_candidate(
+            "NBA", rows, engine_version="walters-core-v2",
+            source="versioned_production_predictions",
+        )
+        self.assertEqual(candidate["metrics"]["n_holdout"], 160)
+        self.assertEqual(candidate["provenance"]["n_oos"], 160)
+        self.assertFalse(candidate["eligible_for_admin_activation"])
+        self.assertIn("300 observaciones OOS", candidate["reason"])
+
+    def test_sport_activation_requires_300_matching_oos_rows(self):
+        params = {
+            "sport": "NBA",
+            "engine_version": cal.production_engine_version("NBA"),
+            "n": 750,
+            "metrics": {
+                "n_holdout": 300,
+                "brier_before": 0.25,
+                "brier_after": 0.20,
+                "logloss_before": 0.70,
+                "logloss_after": 0.60,
+            },
+            "provenance": {
+                "sport": "NBA",
+                "engine_version": cal.production_engine_version("NBA"),
+                "source": "versioned_production_predictions",
+                "verified": True,
+                "n_versioned": 750,
+                "n_oos": 300,
+            },
+        }
+        self.assertTrue(cal.activation_provenance_ok_for_sport(params, "NBA"))
+        params["provenance"]["n_oos"] = 299
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
+        params["provenance"]["n_oos"] = 300
+        params["metrics"]["n_holdout"] = 299
+        self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
 
     def test_insufficient_sample_stays_inactive(self):
         candidate = build_candidate(
