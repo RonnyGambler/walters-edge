@@ -370,3 +370,14 @@ if __name__ == "__main__":
             ):
                 with self.assertRaises(ValueError):
                     cal.save_params(payload, path)
+
+
+    def test_edge_exclusion_diagnostic_uses_requested_threshold(self):
+        candidate = Candidate(
+            match_id=99, sport="nba", league="nba", home="A", away="B",
+            kickoff=NOW + dt.timedelta(hours=2), market="spread", market_label="x",
+            odds=1.91, model_prob=.55, implied_prob=.5, edge_pct=2.5,
+            delta=2.0, reasoning="", calibrated=True, data_complete=True,
+        )
+        result = Top5Selector().select([candidate], now=NOW, min_edge=3.0)
+        self.assertEqual(result.excluded["edge<3%"], 1)
