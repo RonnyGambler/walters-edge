@@ -193,3 +193,28 @@ def test_walk_forward_counts_malformed_targets_beyond_max_fixtures():
         assert report.invalid_targets == 1
         assert report.skipped == 2
         assert report.fixtures == ()
+
+
+
+def test_walk_forward_counts_cross_sport_team_identity_as_invalid_target():
+    with Session(_db()) as db:
+        home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=1)
+        away = Team(sport="NBA", name="Beta", short="Beta", api_id=2)
+        db.add_all([home, away])
+        db.flush()
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="cross-sport-target",
+            fixture_id=7001, home_id=home.id, away_id=away.id,
+            kickoff=CUTOFF, status="final", home_score=2, away_score=1,
+        ))
+        db.flush()
+
+        report = evaluate_soccer_walk_forward(
+            db, "epl", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            max_fixtures=1,
+        )
+
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 1
+        assert report.fixtures == ()
