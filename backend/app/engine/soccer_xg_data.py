@@ -60,6 +60,9 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         .join(away_team, away_team.id == Match.away_id)
         .where(
             TeamStat.team_id == team_id,
+            Team.sport == "SOC",
+            home_team.sport == "SOC",
+            away_team.sport == "SOC",
             Match.sport == "SOC",
             Match.status == "final",
             Match.fixture_id.is_not(None),
@@ -172,6 +175,7 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
         .join(away_team, away_team.id == Match.away_id)
         .where(
             Match.sport == "SOC", Match.league == league,
+            home_team.sport == "SOC", away_team.sport == "SOC",
             Match.status == "final", Match.fixture_id.is_not(None),
             Match.home_score.is_not(None), Match.away_score.is_not(None),
             Match.kickoff >= since, Match.kickoff < target,
