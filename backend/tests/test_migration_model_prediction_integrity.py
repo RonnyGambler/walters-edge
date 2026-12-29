@@ -49,6 +49,11 @@ def test_migration_adds_prediction_constraints_and_database_rejects_invalid_stak
         }
         assert "ck_model_predictions_stake_bounds" in constraints
         assert "ck_model_predictions_staked_record" in constraints
+        connection.execute(sa.text(
+            "INSERT INTO model_predictions "
+            "(id,stake,side,p_raw,p_cal,p_implied_novig,odds,edge_pct,calibrated,outlier) "
+            "VALUES (3,0.5,'home',0.58,0.6,0.5,1.9,8,1,0)"
+        ))
 
     with pytest.raises(sa.exc.IntegrityError):
         with engine.begin() as connection:
