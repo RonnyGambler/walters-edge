@@ -104,6 +104,11 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         if len(pair) != 2:
             continue
         first, second = pair
+        if (not first.provider_game_id or not first.provider_team_id
+                or not second.provider_team_id or not first.opponent_provider_team_id
+                or not second.opponent_provider_team_id
+                or not first.normalizer_version or not second.normalizer_version):
+            continue
         if first.provider_team_id == second.provider_team_id:
             continue
         if (first.opponent_provider_team_id != second.provider_team_id
@@ -156,4 +161,96 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         pace=pace,
         game_ids=tuple(row[0] for row in team_games),
         normalizer_versions=tuple(sorted({row[4] for row in team_games})),
+    )
+
+
+@dataclass(frozen=True)
+class NBALeagueEfficiency:
+    provider: str
+    as_of: dt.datetime
+    games: int
+    offensive_rating: float
+    pace: float
+    game_ids: tuple[str, ...]
+    normalizer_versions: tuple[str, ...]
+
+
+def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
+                               lookback_days: int = 420, limit: int = 500,
+                               min_games: int = 30) -> NBALeagueEfficiency | None:
+    """Calculate a league efficiency/pace baseline from paired, as-of games."""
+    from sqlalchemy import select
+    from ..models import NBATeamGameObservation
+
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("provider must be a non-empty string")
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(limit, "limit")
+    _positive_int(min_games, "min_games")
+    target = _utc(cutoff)
+    since = target - dt.timedelta(days=lookback_days)
+    stmt = select(NBATeamGameObservation).where(
+        NBATeamGameObservation.provider == provider,
+        NBATeamGameObservation.game_date >= since,
+        NBATeamGameObservation.game_date < target,
+        NBATeamGameObservation.observed_at < target,
+        NBATeamGameObservation.status == "final",
+    ).order_by(
+        NBATeamGameObservation.game_date.desc(),
+        NBATeamGameObservation.observed_at.desc(),
+        NBATeamGameObservation.id.desc(),
+    )
+    rows = db.scalars(stmt).all()
+    latest: dict[tuple[str, str], object] = {}
+    for row in rows:
+        key = (row.provider_game_id, row.provider_team_id)
+        if key not in latest:
+            latest[key] = row
+
+    by_game: dict[str, list] = {}
+    for row in latest.values():
+        by_game.setdefault(row.provider_game_id, []).append(row)
+
+    eligible = []
+    for game_id, pair in by_game.items():
+        if len(pair) != 2:
+            continue
+        first, second = pair
+        if (not game_id or not first.provider_team_id or not second.provider_team_id
+                or not first.normalizer_version or not second.normalizer_version):
+            continue
+        if first.provider_team_id == second.provider_team_id:
+            continue
+        if (first.opponent_provider_team_id != second.provider_team_id
+                or second.opponent_provider_team_id != first.provider_team_id
+                or first.game_date != second.game_date):
+            continue
+        if not all(_nonnegative_int(row.points, "points") and row.points > 0
+                   for row in pair):
+            continue
+        first_poss, second_poss = _possessions(first), _possessions(second)
+        if first_poss is None or second_poss is None:
+            continue
+        eligible.append((game_id, first, second, first_poss, second_poss))
+
+    eligible.sort(key=lambda item: _utc(item[1].game_date), reverse=True)
+    eligible = eligible[:limit]
+    if len(eligible) < min_games:
+        return None
+    total_points = sum(item[1].points + item[2].points for item in eligible)
+    total_possessions = sum(item[3] + item[4] for item in eligible)
+    offensive = total_points / total_possessions * 100.0
+    pace = sum((item[3] + item[4]) / 2.0 for item in eligible) / len(eligible)
+    if not all(math.isfinite(value) and value > 0 for value in (offensive, pace)):
+        return None
+    return NBALeagueEfficiency(
+        provider=provider,
+        as_of=target,
+        games=len(eligible),
+        offensive_rating=offensive,
+        pace=pace,
+        game_ids=tuple(item[0] for item in eligible),
+        normalizer_versions=tuple(sorted({
+            row.normalizer_version for item in eligible for row in item[1:3]
+        })),
     )
