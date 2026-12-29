@@ -39,7 +39,7 @@ python ../scripts/evaluate_soccer_shadow.py --train-fraction 0.7 --min-group 30
 | 5.5–7 % | 0.5u · 7–9 % → 1u · 9–11 % → 1.5u · 11–12 % → 2u |
 | 12–13 % | 2u |
 | ≥ 13 % | **outlier / posible error de datos**: 0u, queda registrado en `model_predictions` |
-Techo 3u; copas/supercopas máx. 1u; `rotation_risk` resta 0.5u; Kelly 15 % solo referencia, nunca sobre el techo.
+La escala live actual llega a 2u; techo absoluto de código 3u. Copas/supercopas máx. 1u; `rotation_risk` resta 0.5u; Kelly 15 % solo referencia, nunca sobre el techo.
 Dato crítico ausente (clima al aire libre, xG en fútbol, línea real, cuotas) ⇒ `data_completeness=False` ⇒ fuera de Top 5 y Combinada.
 
 ## Anti-fuga de datos
