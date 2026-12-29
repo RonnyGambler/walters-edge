@@ -76,7 +76,9 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
         raise ValueError("fixture kickoff must be a timezone-aware datetime")
 
     ext_id = f"af-{fixture_id}"
-    match = db.scalar(select(Match).where(Match.league == league, Match.ext_id == ext_id))
+    match = db.scalar(
+        select(Match).where(Match.league == league, Match.ext_id == ext_id).with_for_update()
+    )
     if match is not None and (match.sport != "SOC" or match.fixture_id not in (None, fixture_id)):
         raise ValueError(
             f"fixture identity conflict for API-Football ID {fixture_id}: "
@@ -86,9 +88,11 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
         # fixture_id is provider-scoped, not a globally safe identity. Never
         # adopt a row owned by another source merely because its numeric ID
         # happens to collide with an API-Football fixture ID.
-        collision = db.scalar(select(Match).where(
-            Match.league == league, Match.fixture_id == fixture_id
-        ))
+        collision = db.scalar(
+            select(Match).where(
+                Match.league == league, Match.fixture_id == fixture_id
+            ).with_for_update()
+        )
         if collision is not None:
             raise ValueError(
                 f"fixture identity conflict for API-Football ID {fixture_id}: "
