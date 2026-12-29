@@ -95,6 +95,27 @@ def refresh_weather():
     cache.mark_source("task:weather", True)
 
 
+@_guard("soc_shadow")
+def collect_soccer_shadow():
+    """Cada 2 h: registra predicciones SOC shadow con datos verificados disponibles antes del cálculo."""
+    from .engine.shadow_collection import collect_soccer_shadow_predictions
+    with session_scope() as db:
+        report = collect_soccer_shadow_predictions(db)
+    cache.mark_source(
+        "task:soc_shadow", True,
+        f"considered={report.considered}, recorded={report.recorded}, "
+        f"existing={report.already_recorded}, insufficient={report.insufficient_history}, "
+        f"invalid={report.invalid}",
+    )
+    logj(
+        "info", "soc_shadow_collection_done",
+        considered=report.considered, recorded=report.recorded,
+        already_recorded=report.already_recorded,
+        insufficient_history=report.insufficient_history, invalid=report.invalid,
+        engine_version=report.engine_version,
+    )
+
+
 @_guard("top5")
 def regenerate_top5():
     """Cada 2 h: regenera el Top 5 (hoy y mañana), guarda versión en top5_history y avisa por Redis -> WebSocket."""
