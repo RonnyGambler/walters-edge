@@ -19,8 +19,24 @@ FINAL_STATUSES = {"FT", "AET", "PEN"}
 def _team(db: Session, name: str, api_id: int) -> Team:
     # The provider ID is the canonical identity. Never attach a fixture to a
     # same-name local team that is already mapped to a different provider ID.
-    team = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == api_id))
-    if team is not None:
+    provider_matches = db.scalars(
+        select(Team).where(Team.sport == "SOC", Team.api_id == api_id).limit(2)
+    ).all()
+    if len(provider_matches) > 1:
+        raise ValueError(
+            f"ambiguous team identity for API-Football ID {api_id}: "
+            "multiple SOC teams are mapped to the same provider ID"
+        )
+    if provider_matches:
+        team = provider_matches[0]
+        name_match = db.scalar(
+            select(Team).where(Team.sport == "SOC", Team.name == name)
+        )
+        if name_match is not None and name_match.id != team.id:
+            raise ValueError(
+                f"team identity conflict for {name!r}: name belongs to team "
+                f"{name_match.id}, but API-Football ID {api_id} belongs to team {team.id}"
+            )
         return team
 
     team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == name))
