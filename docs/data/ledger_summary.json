@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T12:15:30Z",
+ "generated": "2026-12-29T13:36:27Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 2572,
-  "pendientes": 2375,
+  "registrados": 2636,
+  "pendientes": 2439,
   "liquidados": 196,
   "ganadas": 97.0,
   "perdidas": 91.0,
@@ -29,8 +29,8 @@
  },
  "por_tier": {
   "oficial": {
-   "registrados": 545,
-   "pendientes": 443,
+   "registrados": 560,
+   "pendientes": 458,
    "liquidados": 102,
    "ganadas": 52,
    "perdidas": 50,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 2027,
-   "pendientes": 1932,
+   "registrados": 2076,
+   "pendientes": 1981,
    "liquidados": 94,
    "ganadas": 45.0,
    "perdidas": 41.0,
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 467,
-   "pendientes": 436,
+   "registrados": 482,
+   "pendientes": 451,
    "liquidados": 31,
    "ganadas": 14,
    "perdidas": 17,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 1956,
-   "pendientes": 1919,
+   "registrados": 2005,
+   "pendientes": 1968,
    "liquidados": 37,
    "ganadas": 15,
    "perdidas": 16.5,
@@ -369,8 +369,8 @@
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 49,
-   "pendientes": 49,
+   "registrados": 50,
+   "pendientes": 50,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -387,8 +387,8 @@
    "fecha": "2027-01-01"
   },
   {
-   "registrados": 1383,
-   "pendientes": 1383,
+   "registrados": 1410,
+   "pendientes": 1410,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -405,8 +405,8 @@
    "fecha": "2027-01-02"
   },
   {
-   "registrados": 891,
-   "pendientes": 891,
+   "registrados": 924,
+   "pendientes": 924,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -423,8 +423,8 @@
    "fecha": "2027-01-03"
   },
   {
-   "registrados": 21,
-   "pendientes": 21,
+   "registrados": 24,
+   "pendientes": 24,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
