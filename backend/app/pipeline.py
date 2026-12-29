@@ -15,6 +15,7 @@ from .engine import calibration as cal
 from .engine.walters import SPORT_CFG
 from .config import competitions as comps
 from .ingest import ApiFootball, ApiSports, OddsApi, OpenMeteo, SourceError
+from .ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from .providers import registry
 from .ingest.names import best_match, us_meta, us_short
 from .ingest.news import NewsApi, sentiment_points
@@ -74,21 +75,21 @@ def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_nam
     return m
 
 
-def upsert_odds(db: Session, match_id: int, market: str, vals: dict) -> None:
+def upsert_odds(db: Session, match_id: int, market: str, vals: dict, fetched_at: dt.datetime | None = None) -> None:
     o = db.scalar(select(OddsSnap).where(OddsSnap.match_id == match_id, OddsSnap.market == market))
     if not o:
         o = OddsSnap(match_id=match_id, market=market)
         db.add(o)
     for k, v in vals.items():
         setattr(o, k, v)
-    o.fetched_at = now()
+    o.fetched_at = _utc(fetched_at) if fetched_at else now()
 
 
 # ------------------------------------------------------------------ EXTRAER
 def ingest_odds(db: Session, hours: int | None = None) -> int:
     """Cuotas vía registro (primario -> respaldo -> caché). `hours` limita la ventana (p. ej. 2 h para 'en vivo')."""
     n = 0
-    for league in LEAGUE_SPORT:
+    for league in ODDS_PRIORITY_LEAGUES:
         try:
             res = registry.call("odds", league=league, hours=hours or settings.window_hours)
         except SourceError as e:
@@ -100,9 +101,11 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
                 continue                                # calendario sin cuotas (p. ej. respaldo sin esquema verificado)
             m = upsert_match(db, league, ev["ext_id"], ev["home"], ev["away"], ev["kickoff"])
             for market, vals in ev["markets"].items():
-                upsert_odds(db, m.id, market, dict(vals))
+                odds_values = dict(vals)
+                market_fetched_at = odds_values.pop("fetched_at", None)
+                upsert_odds(db, m.id, market, odds_values, fetched_at=market_fetched_at or ev.get("fetched_at"))
             n += 1
-        cache.mark_source(f"odds:{league}", True, f"{len(res.data)} eventos vía {res.provider}" + (f" (caché {res.stale_seconds}s)" if res.cached else ""))
+        cache.mark_source(f"odds:{league}", True, f"{len(res.data)} eventos vía {res.provider}" + (f" (snapshot en caché {res.stale_seconds}s)" if res.cached else ""))
     db.commit()
     return n
 
@@ -110,7 +113,8 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
 def ingest_results(db: Session, bootstrap: bool = False) -> None:
     """Resultados finales: Odds API (3 días), API-Football (fútbol) y API-Sports (histórico NFL/NBA/MLB si es arranque)."""
     odds = OddsApi()
-    for league in LEAGUE_SPORT:
+    # Los resultados de fútbol se obtienen por API-Football; reservamos Odds API scores para NBA.
+    for league in ("nba",):
         try:
             for r in odds.scores(league):
                 upsert_match(db, league, r["ext_id"], r["home"], r["away"], r["kickoff"], status="final",
@@ -226,10 +230,14 @@ def refresh_weather(db: Session, matches: list) -> None:
                 home.tz = om.utc_offset_hours(home.lat, home.lon)
             if home.lat is None or (_utc(m.kickoff) - dt.datetime.now(dt.timezone.utc)).days > 7:
                 continue
-            w = registry.call("weather", lat=round(home.lat, 3), lon=round(home.lon, 3), when=_utc(m.kickoff).replace(minute=0, second=0, microsecond=0)).data
+            weather_result = registry.call("weather", lat=round(home.lat, 3), lon=round(home.lon, 3), when=_utc(m.kickoff).replace(minute=0, second=0, microsecond=0))
+            w = weather_result.data
             snap = db.get(WeatherSnap, m.id) or WeatherSnap(match_id=m.id)
-            snap.temp_f, snap.wind_mph, snap.precip_mm, snap.fetched_at = w["temp_f"], w["wind_mph"], w["precip_mm"], now()
+            source_at = now() - dt.timedelta(seconds=weather_result.stale_seconds or 0) if weather_result.cached else now()
+            snap.temp_f, snap.wind_mph, snap.precip_mm, snap.fetched_at = w["temp_f"], w["wind_mph"], w["precip_mm"], source_at
             db.merge(snap)
+            if weather_result.cached:
+                cache.mark_source("weather", False, f"caché de {weather_result.stale_seconds}s; proveedor no disponible")
         except SourceError as e:
             cache.mark_source("open_meteo", False, str(e))
     db.commit()
@@ -244,6 +252,7 @@ def refresh_injuries(db: Session) -> None:
             cache.mark_source(f"injuries:{sport}", False, str(e))
             continue
         rows = [r for r in res.data if r.get("sport") == sport]
+        source_at = now() - dt.timedelta(seconds=res.stale_seconds or 0) if res.cached else now()
         team_ids = db.scalars(select(Team.id).where(Team.sport == sport)).all()
         if team_ids:
             db.execute(delete(InjuryRec).where(InjuryRec.team_id.in_(team_ids)))
@@ -251,10 +260,11 @@ def refresh_injuries(db: Session) -> None:
             team = team_for(db, sport, r["team"])
             db.add(InjuryRec(team_id=team.id, player=r["player"], position=r.get("position"), status=r["status"],
                              is_qb=bool(r.get("is_qb")), value=float(r.get("value") or 0), backup_value=r.get("backup_value"),
-                             source=res.provider))
+                             source=res.provider, fetched_at=source_at))
         cache.set_json(f"injuries_status:{sport}", {"provider": res.provider, "rows": len(rows), "cached": res.cached,
-                                                     "at": now().isoformat()}, 24 * 3600)
-        cache.mark_source(f"injuries:{sport}", True, f"{len(rows)} registros vía {res.provider}")
+                                                     "at": source_at.isoformat()}, 24 * 3600)
+        cache.mark_source(f"injuries:{sport}", not res.cached,
+                          f"{len(rows)} registros vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
     db.commit()
 
 
@@ -280,7 +290,7 @@ def recompute_ratings(db: Session) -> None:
     since = now() - dt.timedelta(days=420)
     for sport in SPORT_CFG:
         rows = db.execute(select(Match).where(Match.sport == sport, Match.status == "final", Match.kickoff >= since,
-                                              Match.home_score.is_not(None))).scalars().all()
+                                              Match.home_score.is_not(None), Match.away_score.is_not(None))).scalars().all()
         t_now = now()
         games = [(m.home_id, m.away_id, m.home_score - m.away_score, m.neutral, _utc(m.kickoff)) for m in rows]
         ratings, hfa = ENGINE.power_ratings(games, sport, as_of=t_now)      # solo partidos anteriores a "ahora": sin fuga de datos

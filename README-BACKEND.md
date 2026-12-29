@@ -16,7 +16,7 @@ Los **Términos de Servicio de Render (sección 1.8, control de exportaciones)**
 | Planificador | **cron-job.org** | Llama a `/api/cron/*` (en lugar de Celery) |
 | Anti-sleep + vigilancia | **UptimeRobot** | Ping a `/api/ping` y chequeo de `/health` |
 
-Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. Si Redis o PostgreSQL no responden, las lecturas y escrituras de caché usan un respaldo en memoria del proceso; es temporal, no se comparte entre instancias y se pierde al reiniciar. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.)
+Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. Si Redis o PostgreSQL no responden, las lecturas y escrituras de caché usan un respaldo en memoria del proceso; es temporal, no se comparte entre instancias y se pierde al reiniciar. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.) El limitador de login usa memoria local si no hay `REDIS_URL` (solo una instancia); para escalar horizontalmente configura Redis. Si Redis está configurado y deja de responder, el login falla cerrado en vez de degradar a contadores locales. La IP usada por el límite de login y la auditoría parte siempre del peer TCP. `CF-Connecting-IP` solo se acepta cuando ese peer pertenece a un CIDR configurado en `TRUSTED_PROXY_IPS`; la mera presencia de `CF-Ray` no autentica un proxy. Por defecto la lista está vacía y se ignoran los headers de IP reenviada. Configura únicamente rangos de proxies que hayas verificado y no uses `--forwarded-allow-ips='*'`.
 
 ---
 ## Paso 1 — Subir el código a GitHub
@@ -39,6 +39,7 @@ El repo `walters-edge` ya contiene `docs/` (la página). Añade a la raíz las c
 | `API_FOOTBALL_KEY` | API-Football (100 peticiones/día gratis) |
 | `NEWSAPI_KEY`, `ROTOWIRE_KEY` | opcionales |
 | `CORS_ORIGINS` | ya viene: `https://ronnygambler.github.io,http://localhost:5173` |
+| `TRUSTED_PROXY_IPS` | opcional; CIDR separados por comas de los proxies TCP de confianza que establecen `CF-Connecting-IP`; vacío = ignorar headers reenviados |
 
 3. Render no tiene consola en el plan gratuito, por eso **el arranque crea el admin solo** si no existe ninguno. Cuando veas en los logs `ensure_admin … creado`, **borra `ADMIN_PASSWORD`** del panel.
 4. Comprueba: `https://<tu-servicio>.onrender.com/api/ping` → `{"status":"alive"}` y `/health`.
@@ -54,9 +55,20 @@ En `docs/config.js` cambia `window.WOLFEDGE_BACKEND_URL = ''` por `'https://<tu-
 ## Usuarios (panel Admin)
 Entra como admin → botón **Admin**: añadir, suspender/reactivar, eliminar (soft delete) y registro de auditoría. Un usuario suspendido o eliminado pierde el acceso al instante. No se puede suspender ni borrar al último admin.
 
+## Autenticación de WebSockets
+Los canales `/ws/matches` y `/ws/top5` requieren un ticket efímero. El cliente autenticado debe:
+1. Enviar `POST /api/auth/ws-ticket` con `Authorization: Bearer <access_token>`.
+2. Conectar al WebSocket correspondiente usando `?ticket=<ticket>` en la URL.
+3. Solicitar un ticket nuevo para cada conexión: dura 60 segundos y se consume una sola vez.
+
+No envíes el JWT de acceso en la URL del WebSocket. Si el ticket expira, se reutiliza o no es válido, el servidor rechaza la conexión.
+## Fuentes de datos
+
+Consulta [`docs/data-sources.md`](docs/data-sources.md) para conocer las fuentes gratuitas, sus límites, licencias, qué está realmente conectado y qué datos (como lineups/lesiones) todavía no están disponibles. No se deben interpretar campos ausentes como confirmaciones de que un jugador está disponible.
+
 ## Cómo funciona
 - **Fórmula Walters** (`engine/walters.py`): power ratings, ajustes (lesiones, viaje, descanso, clima, localía por liga), Delta frente a la línea real de la casa, Edge en puntos porcentuales.
-- **Unidades por Edge** (`calcular_stake`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.9 → 2u · 13–14.9 → 2.5u · ≥15 → 3u. Techo absoluto 3u (3 % del bankroll). Kelly fraccional al 15 % solo como referencia.
+- **Unidades por Edge** (`calibration.units_for_edge`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.99 → 2u · ≥13 % → outlier y 0u. La escala live actual llega a 2u; el techo absoluto de código es 3u y las copas/supercopas se limitan a 1u. Kelly fraccional al 15 % solo como referencia.
 - **Top 5** (`engine/top5.py`): Delta>0, edge≥5.5 %, datos completos, confianza≥media, diversificación por deporte/liga/mercado/partido.
 - **Combinada** (`engine/combo.py`): 2–5 patas, nunca dos del mismo partido ni equipo, edge combinado ≥5 %, siempre 1u, nunca “segura”.
 - **Datos incompletos → el pick se descarta.** No se rellena nada a mano.
@@ -85,9 +97,9 @@ Entra como admin → botón **Admin**: añadir, suspender/reactivar, eliminar (s
 
 ## Desarrollo y pruebas
 ```
-cd backend && python -m pytest -q tests          # pruebas de lógica (unidades, JWT, refresh, combo, health)
+cd backend && python -m pytest -q tests app/engine
 ```
-Las rutas con base de datos (login, refresh, admin, cron) **no están cubiertas por pruebas automáticas** y no se han ejecutado contra PostgreSQL real: pruébalas tras el despliegue (checklist en `deploy/`).
+La CI crea PostgreSQL 16, aplica todas las migraciones y ejecuta pruebas de integración para locks, rotación de refresh, tickets WebSocket, suspensión/logout concurrentes y protección del último administrador. Las pruebas PostgreSQL locales requieren `DATABASE_URL` apuntando a una base de pruebas aislada.
 
 ## Seguridad
-JWT HS256 con algoritmo fijado, `iss`/`aud`/`exp` obligatorios, access 30 min, refresh 7 días con rotación y revocación de toda la familia si se reutiliza; bcrypt; 5 logins/15 min por IP; CRON_SECRET con comparación en tiempo constante; ninguna clave de API en el frontend (`grep -r API_KEY docs/` vacío). Los tokens del navegador están en `localStorage` (así lo pide el diseño): un fallo XSS los expondría, por eso toda salida se escapa.
+JWT HS256 con algoritmo fijado, `iss`/`aud`/`exp` obligatorios, access 30 min y refresh 7 días con rotación. Refresh, logout y suspensión se serializan sobre la fila del usuario para impedir que una renovación concurrente sobreviva a una revocación; reutilizar un refresh revoca su familia. Cada fixture del pipeline se procesa en un savepoint para que un error de persistencia no deje escrituras parciales; el límite de almacenamiento valida probabilidades, edge, odds, stake, calibración y flags antes de guardar; la base de datos aplica además checks para probabilidades, resultado y stakes positivos calibrados dentro de la banda permitida. La sincronización live e histórica de fútbol comparte la misma identidad API-Football `af-<id>` y el mismo upsert validado. Bcrypt; 5 logins/15 min; headers de IP solo desde CIDR proxy confiables; CRON_SECRET con comparación en tiempo constante. WebSockets requieren tickets aleatorios de un solo uso, de 60 s, vinculados a usuarios activos y con validación de Origin. La reducción concurrente de privilegios no puede dejar el sistema sin administrador activo. Las salidas del ledger se escriben mediante reemplazo atómico. Ninguna clave de API en el frontend (`grep -r API_KEY docs/` vacío). Los tokens del navegador están en `localStorage` (así lo pide el diseño): un fallo XSS los expondría, por eso toda salida se escapa.

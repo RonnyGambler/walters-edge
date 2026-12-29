@@ -3,7 +3,7 @@
 1) REGISTRA cada partido del slate con el motor Walters (backend/app/engine/walters_core.py); el pronóstico queda BLOQUEADO al registrarse.
 2) LIQUIDA los partidos terminados (ESPN -> NHL/MLB/API-Football/TheSportsDB; si dos fuentes discrepan => 'disputado').
 3) Publica docs/data/ledger/AAAA-MM.json|csv y docs/data/ledger_summary.json (los ve docs/registro.html). El historial de git es la prueba de fecha."""
-import csv, datetime as dt, hashlib, importlib, json, math, os, re, sys, types, unicodedata, urllib.request
+import csv, datetime as dt, hashlib, importlib, io, json, math, os, re, sys, tempfile, types, unicodedata, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'docs', 'data')
@@ -27,11 +27,15 @@ def load_engine():
 
 
 def jload(path, default):
+    # Missing optional inputs may use a default; an existing corrupt file must stop
+    # the ledger instead of being mistaken for an empty history.
+    if not os.path.exists(path):
+        return default
     try:
         with open(path, encoding='utf-8') as f:
             return json.load(f)
-    except Exception:
-        return default
+    except Exception as ex:
+        raise ValueError('JSON inválido en %s: %s' % (path, ex)) from ex
 
 
 def utcnow():
@@ -291,23 +295,116 @@ def mpath(month, ext='json'):
     return os.path.join(LED, month + '.' + ext)
 
 
+def atomic_write(path, content):
+    """Replace one ledger artifact atomically; a crash must not truncate its prior version."""
+    directory = os.path.dirname(path) or '.'
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=directory)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+def validate_month_name(month):
+    if not isinstance(month, str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', month):
+        raise ValueError('Mes de ledger inválido: %r' % (month,))
+    return month
+
+
+def validate_entry(entry, month):
+    required = {
+        'id', 'v', 'sport', 'league', 'date', 'time', 'kickoff_utc',
+        'home', 'away', 'tier', 'side', 'pick', 'line_home', 'line_source',
+        'registered_at', 'stake', 'hash', 'result', 'flags', 'missing',
+        'close', 'engine',
+    }
+    if not isinstance(entry, dict) or not required.issubset(entry):
+        raise ValueError('Entrada de ledger incompleta en %s' % month)
+    if not isinstance(entry['id'], str) or not entry['id'].strip():
+        raise ValueError('ID de ledger inválido en %s' % month)
+    if entry['v'] != VERSION or entry['sport'] not in ('SOC', 'NBA', 'NFL', 'MLB', 'NHL'):
+        raise ValueError('Versión/deporte de ledger inválido para %s' % entry['id'])
+    if entry['tier'] not in ('oficial', 'referencia', 'sin_pronostico') or entry['side'] not in ('home', 'away', 'none'):
+        raise ValueError('Tier/lado de ledger inválido para %s' % entry['id'])
+    if not all(isinstance(entry[k], str) and entry[k].strip() for k in ('league', 'date', 'time', 'home', 'away', 'pick', 'line_source', 'engine')):
+        raise ValueError('Metadatos de ledger inválidos para %s' % entry['id'])
+    try:
+        dt.datetime.strptime(entry['date'], '%Y-%m-%d')
+        dt.datetime.strptime(entry['time'], '%H:%M')
+        kickoff = pt(entry['kickoff_utc'])
+        pt(entry['registered_at'])
+    except (TypeError, ValueError):
+        raise ValueError('Fechas de ledger inválidas para %s' % entry['id']) from None
+    if entry['date'][:7] != month:
+        raise ValueError('Entrada fuera del mes de ledger %s: %s' % (month, entry['id']))
+    if not isinstance(entry['flags'], dict) or not isinstance(entry['missing'], list) or not isinstance(entry['close'], dict):
+        raise ValueError('Provenance de ledger inválida para %s' % entry['id'])
+    if isinstance(entry['stake'], bool) or not isinstance(entry['stake'], (int, float)) or entry['stake'] != 0:
+        raise ValueError('El ledger paper debe conservar stake=0 para %s' % entry['id'])
+    for key in ('line_home', 'p_raw', 'p_cal', 'p_implied', 'edge_pct', 'delta', 'margin'):
+        value = entry.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+            raise ValueError('Valor numérico inválido (%s) para %s' % (key, entry['id']))
+        if key in ('p_raw', 'p_cal', 'p_implied') and not 0 <= value <= 1:
+            raise ValueError('Probabilidad fuera de [0,1] para %s' % entry['id'])
+        if key == 'edge_pct' and not -100 <= value <= 100:
+            raise ValueError('Edge fuera de rango para %s' % entry['id'])
+    result = entry['result']
+    if not isinstance(result, dict) or result.get('status') not in (
+        set(STATUS.values()) | {'pendiente', 'disputado', 'sin_resultado', 'sin_pronostico'}
+    ):
+        raise ValueError('Resultado de ledger inválido para %s' % entry['id'])
+    hash_fields = ('id', 'registered_at', 'side', 'line_home', 'p_raw', 'delta', 'margin', 'rating_h', 'rating_v', 'flags', 'missing', 'engine')
+    expected_hash = hashlib.sha256(json.dumps(
+        {key: entry.get(key) for key in hash_fields}, sort_keys=True
+    ).encode()).hexdigest()[:16]
+    if not isinstance(entry['hash'], str) or not re.fullmatch(r'[0-9a-f]{16}', entry['hash']) or entry['hash'] != expected_hash:
+        raise ValueError('Hash de ledger inválido para %s' % entry['id'])
+
+
 def load_month(month):
-    return jload(mpath(month), {'month': month, 'entries': []})['entries']
+    validate_month_name(month)
+    payload = jload(mpath(month), {'month': month, 'entries': []})
+    if not isinstance(payload, dict) or payload.get('month') != month or not isinstance(payload.get('entries'), list):
+        raise ValueError('Formato de ledger mensual inválido: %s' % mpath(month))
+    seen = set()
+    for entry in payload['entries']:
+        validate_entry(entry, month)
+        if entry['id'] in seen:
+            raise ValueError('ID duplicado en ledger mensual %s: %s' % (month, entry['id']))
+        seen.add(entry['id'])
+    return payload['entries']
 
 
 def save_month(month, entries):
     os.makedirs(LED, exist_ok=True)
     entries.sort(key=lambda x: (x['kickoff_utc'], x['id']))
-    with open(mpath(month), 'w', encoding='utf-8') as f:
-        f.write('{"month":"%s","entries":[\n%s\n]}\n' % (month, ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries)))
-    with open(mpath(month, 'csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(FIELDS)
-        for x in entries:
-            r = x.get('result') or {}
-            w.writerow([x['id'], x['sport'], x['league'], x['date'], x['time'], x['home'], x['away'], x['tier'], x['side'], x['pick'], x['line_home'], x['line_source'], x['p_raw'],
-                        x['edge_pct'], x['delta'], x['stake'], x['registered_at'], (x.get('close') or {}).get('line_home'), r.get('status'), r.get('score'), r.get('units'),
-                        r.get('clv_pts'), '+'.join(r.get('sources') or []), x['hash']])
+    body = '{"month":"%s","entries":[\n%s\n]}\n' % (
+        month,
+        ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries),
+    )
+    atomic_write(mpath(month), body)
+
+    buffer = io.StringIO(newline='')
+    writer = csv.writer(buffer)
+    writer.writerow(FIELDS)
+    for x in entries:
+        r = x.get('result') or {}
+        writer.writerow([x['id'], x['sport'], x['league'], x['date'], x['time'], x['home'], x['away'], x['tier'], x['side'], x['pick'], x['line_home'], x['line_source'], x['p_raw'],
+                         x['edge_pct'], x['delta'], x['stake'], x['registered_at'], (x.get('close') or {}).get('line_home'), r.get('status'), r.get('score'), r.get('units'),
+                         r.get('clv_pts'), '+'.join(r.get('sources') or []), x['hash']])
+    atomic_write(mpath(month, 'csv'), buffer.getvalue())
 
 
 def wilson(w, n, z=1.96):
@@ -364,9 +461,28 @@ def run(now=None, fallbacks=None, slate=None, results=None):
     cur = now.strftime('%Y-%m')
     prev = (now.replace(day=1) - dt.timedelta(days=1)).strftime('%Y-%m')
     mon(cur), mon(prev)
-    idx = {x['id']: x for es in months.values() for x in es}
+    games = S.get('games', [])
+    if not isinstance(games, list):
+        raise ValueError('slate.games debe ser una lista')
+    # Preload every month represented in the slate, including next month.
+    # Otherwise future-month entries are invisible to the ID index and each
+    # scheduled run can register the same fixture again.
+    for game in games:
+        if not isinstance(game, dict) or not isinstance(game.get('d'), str):
+            raise ValueError('fixture del slate sin fecha válida')
+        try:
+            dt.datetime.strptime(game['d'], '%Y-%m-%d')
+        except ValueError:
+            raise ValueError('fecha inválida en slate: %r' % game.get('d')) from None
+        mon(game['d'][:7])
+    idx = {}
+    for es in months.values():
+        for entry in es:
+            previous = idx.get(entry['id'])
+            if previous is None or entry['registered_at'] < previous['registered_at']:
+                idx[entry['id']] = entry
     nw = upd = 0
-    for g in S.get('games', []):
+    for g in games:
         gid = '%s|%s|%s|%s|%s' % (g['l'], g['d'], g['h'], g['a'], g['t'])
         e = idx.get(gid)
         if e is None:
@@ -386,8 +502,10 @@ def run(now=None, fallbacks=None, slate=None, results=None):
         if es or os.path.exists(mpath(m)):
             save_month(m, es)
     allent = [x for f in sorted(os.listdir(LED)) if f.endswith('.json') for x in load_month(f[:-5])] if os.path.isdir(LED) else []
-    with open(os.path.join(DATA, 'ledger_summary.json'), 'w', encoding='utf-8') as f:
-        json.dump(summary(allent, now), f, ensure_ascii=False, indent=1)
+    atomic_write(
+        os.path.join(DATA, 'ledger_summary.json'),
+        json.dumps(summary(allent, now), ensure_ascii=False, indent=1) + '\n',
+    )
     print('registro: %d nuevos, %d líneas de cierre, %d liquidados, total %d' % (nw, upd, st, len(allent)))
     return allent
 

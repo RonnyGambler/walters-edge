@@ -1,4 +1,4 @@
-"""Tests for the cache's in-process fallback when its remote store is unavailable."""
+"""Tests for cache fallback and distributed-lock safety."""
 import time
 import unittest
 from unittest.mock import patch
@@ -34,13 +34,50 @@ class CacheFallbackTests(unittest.TestCase):
         with patch.object(cache, "_db_get", side_effect=ConnectionError("database down")):
             self.assertIsNone(cache.get_json("short-lived"))
 
-    def test_lock_uses_memory_if_database_is_unavailable(self):
-        with patch.object(cache, "_db_get", side_effect=ConnectionError("database down")):
-            self.assertTrue(cache.try_lock("refresh"))
-            self.assertFalse(cache.try_lock("refresh"))
-            cache.unlock("refresh")
-            self.assertTrue(cache.try_lock("refresh"))
+    def test_lock_fails_closed_if_database_is_unavailable(self):
+        with patch("sqlalchemy.dialects.postgresql.insert", side_effect=ConnectionError("database down")):
+            self.assertIsNone(cache.try_lock("refresh"))
+        self.assertIsNone(cache._memory_get("lock:refresh"))
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DailyBudgetReservationTests(unittest.TestCase):
+    def setUp(self):
+        with cache._memory_lock:
+            cache._memory_cache.clear()
+
+    def test_redis_budget_reservation_uses_atomic_script(self):
+        class FakeRedis:
+            def __init__(self):
+                self.count = 0
+                self.calls = 0
+            def eval(self, script, numkeys, key, limit, ttl):
+                self.calls += 1
+                self.assertion = (numkeys, key, limit, ttl)
+                if self.count >= limit:
+                    return 0
+                self.count += 1
+                return self.count
+
+        fake = FakeRedis()
+        with patch.object(cache, "_r", fake):
+            self.assertEqual(cache.reserve_daily_budget("budget:test", 2, 60), 1)
+            self.assertEqual(cache.reserve_daily_budget("budget:test", 2, 60), 2)
+            self.assertIsNone(cache.reserve_daily_budget("budget:test", 2, 60))
+        self.assertEqual(fake.calls, 3)
+
+    def test_redis_budget_backend_failure_fails_closed(self):
+        class BrokenRedis:
+            def eval(self, *args):
+                raise ConnectionError("redis unavailable")
+        with patch.object(cache, "_r", BrokenRedis()):
+            with self.assertRaises(ConnectionError):
+                cache.reserve_daily_budget("budget:test", 2, 60)
+
+    def test_daily_budget_rejects_invalid_limits(self):
+        for value in (0, -1, True, 1.5):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                cache.reserve_daily_budget("budget:test", value, 60)

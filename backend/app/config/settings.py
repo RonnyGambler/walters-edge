@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     odds_api_rps: float = 1.0
     odds_api_io_rps: float = 1.0
     api_football_rps: float = 1.0
+    api_football_daily_request_budget: int = 85  # deja margen frente al límite gratuito de 100/día
     openfoot_rps: float = 1.0
     rotowire_rps: float = 1.0
     sportsdata_rps: float = 1.0
@@ -45,13 +46,14 @@ class Settings(BaseSettings):
     openweather_rps: float = 1.0
     newsapi_rps: float = 2.0
     # TTL de caché de respaldo (segundos)
-    ttl_odds: int = 300
+    ttl_odds: int = 12 * 3600  # dos ventanas de actualización al día para seis ligas dentro del plan gratuito
     ttl_injuries: int = 1800
     ttl_weather: int = 3600
     ttl_news: int = 3 * 3600
     ttl_stats: int = 6 * 3600
     # Presupuesto diario de créditos de The Odds API (plan gratis = 500/mes ≈ 16/día; 0 = sin tope, para planes de pago)
     odds_daily_credit_budget: int = 16
+    odds_monthly_credit_budget: int = 450  # plan gratuito: 500 créditos/mes; reserva 50 para margen
     top5_hours: int = 36
     top5_interval_hours: int = 2
 
@@ -65,6 +67,7 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
     login_rate_limit: str = "5/15 minutes"
+    trusted_proxy_ips: str = ""  # comma-separated CIDRs allowed to supply CF-Connecting-IP
     # --- Salud / monitorización ---
     cron_secret: str = ""                   # Bearer para /api/cron/* (cron-job.org). Vacío = endpoints cron desactivados
     health_check_token: str = ""            # opcional: si se define, /health?token=... añade detalle de proveedores

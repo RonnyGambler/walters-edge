@@ -26,7 +26,7 @@ class Base(DeclarativeBase):
 
 def init_db():
     from . import models  # noqa: F401  (registra las tablas)
-    from .auth import models as _auth_models  # noqa: F401
+    from .auth.models import AuthorizedUser, RefreshToken, AuditLog, WsTicket, TaskLock  # noqa: F401
     Base.metadata.create_all(engine)
 
 

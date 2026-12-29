@@ -16,7 +16,7 @@ def ensure_admin() -> str:
     if not email or not pw:
         return "sin ADMIN_EMAIL/ADMIN_PASSWORD: no se crea admin"
     if not password_ok(pw):
-        return "ADMIN_PASSWORD no cumple la política (10–72 caracteres con letras y números)"
+        return "ADMIN_PASSWORD no cumple la política (10+ caracteres, máximo 72 bytes UTF-8, letras y números)"
     with session_scope() as db:
         if db.scalar(select(AuthorizedUser).where(AuthorizedUser.role == "admin")):
             return "ya existe un admin"
@@ -30,7 +30,7 @@ def main() -> int:
     if not email or not pw:
         print("Define ADMIN_EMAIL y ADMIN_PASSWORD en .env"); return 1
     if not password_ok(pw):
-        print("ADMIN_PASSWORD debe tener 10–72 caracteres con letras y números"); return 1
+        print("ADMIN_PASSWORD debe tener 10+ caracteres, máximo 72 bytes UTF-8, letras y números"); return 1
     init_db()
     with session_scope() as db:
         if db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email)):

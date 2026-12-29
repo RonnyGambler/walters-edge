@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from . import cache
 from .config import settings
-from .auth.dependencies import require_auth
+from .auth.dependencies import authenticate_websocket_ticket, require_auth
 from .db import SessionLocal, get_db, init_db
 from .logs import logj
 from .models import Match, Prediction
@@ -141,6 +141,9 @@ def health(full: bool = False, db: Session = Depends(get_db)):
 @app.websocket("/ws/matches")
 async def ws_matches(ws: WebSocket, deporte: Optional[str] = None, solo_value: bool = False):
     """Refresca cuotas y delta cada 30 s (los datos los actualiza el scheduler; aquí solo se releen)."""
+    if authenticate_websocket_ticket(ws) is None:
+        await ws.close(code=4401, reason="No autorizado")
+        return
     await ws.accept()
     try:
         while True:

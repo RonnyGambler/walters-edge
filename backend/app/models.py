@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -15,7 +15,10 @@ def now():
 
 class Team(Base):
     __tablename__ = "teams"
-    __table_args__ = (UniqueConstraint("sport", "name"),)
+    __table_args__ = (
+        UniqueConstraint("sport", "name"),
+        Index("uq_teams_sport_api_id", "sport", "api_id", unique=True),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     sport: Mapped[str] = mapped_column(String(4), index=True)
     name: Mapped[str] = mapped_column(String(80))
@@ -82,6 +85,26 @@ class TeamStat(Base):
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class FixtureStatsSync(Base):
+    """Per-fixture retry and coverage state for API-Football detailed statistics."""
+    __tablename__ = "fixture_stats_sync"
+    __table_args__ = (UniqueConstraint("provider", "fixture_id", name="uq_fixture_stats_provider_fixture"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), default="api_football")
+    fixture_id: Mapped[int] = mapped_column(Integer, index=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    league: Mapped[str] = mapped_column(String(24), index=True)
+    season: Mapped[str] = mapped_column(String(16), default="")
+    status: Mapped[str] = mapped_column(String(24), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    provider_omitted: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_attempt_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    next_retry_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
 class InjuryRec(Base):
     __tablename__ = "injuries"
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -145,13 +168,30 @@ class Prediction(Base):
 class ModelPrediction(Base):
     """Registro de cada predicción para validar/recalibrar: una fila por (partido, mercado), actualizada hasta el inicio del partido."""
     __tablename__ = "model_predictions"
-    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    __table_args__ = (
+        UniqueConstraint("match_id", "market"),
+        CheckConstraint("stake >= 0 AND stake <= 3", name="ck_model_predictions_stake_bounds"),
+        CheckConstraint("side IN ('home', 'away', 'none', 'over', 'under', 'yes', 'no')", name="ck_model_predictions_side"),
+        CheckConstraint("p_raw IS NULL OR (p_raw >= 0 AND p_raw <= 1)", name="ck_model_predictions_p_raw"),
+        CheckConstraint("p_cal IS NULL OR (p_cal >= 0 AND p_cal <= 1)", name="ck_model_predictions_p_cal"),
+        CheckConstraint("p_implied_novig IS NULL OR (p_implied_novig >= 0 AND p_implied_novig <= 1)", name="ck_model_predictions_p_implied"),
+        CheckConstraint("odds IS NULL OR (odds > 1 AND odds < 1e308)", name="ck_model_predictions_odds"),
+        CheckConstraint("edge_pct IS NULL OR (edge_pct >= -100 AND edge_pct <= 100)", name="ck_model_predictions_edge"),
+        CheckConstraint("result IS NULL OR result IN ('win', 'loss', 'push')", name="ck_model_predictions_result"),
+        CheckConstraint(
+            "stake = 0 OR (calibrated = TRUE AND side <> 'none' AND odds > 1 "
+            "AND odds IS NOT NULL AND p_cal IS NOT NULL AND edge_pct IS NOT NULL "
+            "AND edge_pct >= 5.5 AND edge_pct < 13 AND outlier = FALSE)",
+            name="ck_model_predictions_staked_record",
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
     match_date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
     sport: Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
     league: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     market: Mapped[str] = mapped_column(String(12))
+    engine_version: Mapped[Optional[str]] = mapped_column(String(40), nullable=True, index=True)
     side: Mapped[str] = mapped_column(String(8))
     line: Mapped[Optional[float]] = mapped_column(Float, nullable=True)                 # línea del lado elegido (spread/totals)
     odds: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
@@ -195,3 +235,98 @@ class KvCache(Base):
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
     value: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     expires_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+
+class ShadowPrediction(Base):
+    """Immutable, stake-free candidate prediction for offline/shadow evaluation."""
+    __tablename__ = "shadow_predictions"
+    __table_args__ = (
+        UniqueConstraint("match_id", "market", "engine_version", name="uq_shadow_match_market_engine"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    sport: Mapped[str] = mapped_column(String(4), index=True)
+    league: Mapped[str] = mapped_column(String(24), index=True)
+    market: Mapped[str] = mapped_column(String(24))
+    engine_version: Mapped[str] = mapped_column(String(64), index=True)
+    feature_cutoff: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True))
+    predicted_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+    prediction: Mapped[dict] = mapped_column(JSON)
+    feature_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    source_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    market_snapshot: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    settled_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+
+class HistoricalCorrection(Base):
+    """Audit trail for provider corrections to previously verified match results."""
+    __tablename__ = "historical_corrections"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    provider_fixture_id: Mapped[str] = mapped_column(String(80))
+    field_name: Mapped[str] = mapped_column(String(32))
+    previous_value: Mapped[dict] = mapped_column(JSON)
+    corrected_value: Mapped[dict] = mapped_column(JSON)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class HistoricalSyncState(Base):
+    """Durable progress ledger for resumable provider/competition history syncs."""
+    __tablename__ = "historical_sync_state"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "sport", "competition", "data_type", "season", "window_key",
+            name="uq_historical_sync_scope",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    sport: Mapped[str] = mapped_column(String(8))
+    competition: Mapped[str] = mapped_column(String(40))
+    data_type: Mapped[str] = mapped_column(String(24))
+    season: Mapped[str] = mapped_column(String(16), default="")
+    window_key: Mapped[str] = mapped_column(String(24), default="", server_default="")
+    status: Mapped[str] = mapped_column(String(16), default="never_started")
+    cursor: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    window_start: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    window_end: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    records_fetched: Mapped[int] = mapped_column(Integer, default=0)
+    records_inserted: Mapped[int] = mapped_column(Integer, default=0)
+    records_updated: Mapped[int] = mapped_column(Integer, default=0)
+    records_skipped: Mapped[int] = mapped_column(Integer, default=0)
+    records_rejected: Mapped[int] = mapped_column(Integer, default=0)
+    provider_record_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    normalizer_version: Mapped[str] = mapped_column(String(40), default="v1")
+    error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class NBATeamGameObservation(Base):
+    """Append-only, provider-stamped NBA team box-score observation."""
+    __tablename__ = "nba_team_game_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "provider_game_id", "provider_team_id", "observed_at",
+            name="uq_nba_team_game_observation_version",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), index=True)
+    provider_game_id: Mapped[str] = mapped_column(String(80), index=True)
+    provider_team_id: Mapped[str] = mapped_column(String(80), index=True)
+    opponent_provider_team_id: Mapped[str] = mapped_column(String(80))
+    game_date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(16))
+    points: Mapped[int] = mapped_column(Integer)
+    field_goals_attempted: Mapped[int] = mapped_column(Integer)
+    free_throws_attempted: Mapped[int] = mapped_column(Integer)
+    offensive_rebounds: Mapped[int] = mapped_column(Integer)
+    turnovers: Mapped[int] = mapped_column(Integer)
+    normalizer_version: Mapped[str] = mapped_column(String(40))

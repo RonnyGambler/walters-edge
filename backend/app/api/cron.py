@@ -41,11 +41,11 @@ def require_cron(request: Request) -> None:
         raise HTTPException(401, "No autorizado", headers={"WWW-Authenticate": "Bearer"})
 
 
-def _run(name: str, fn):
+def _run(name: str, owner_token: str, fn):
     try:
         fn()
     finally:
-        cache.unlock(name)
+        cache.unlock(name, owner_token)
 
 
 def _make(name: str):
@@ -54,9 +54,10 @@ def _make(name: str):
     @router.post("/" + name, status_code=202, dependencies=[Depends(require_cron)], name=name)
     def endpoint(bg: BackgroundTasks):
         cache.set_json("heartbeat:cron", {"at": pipeline.now().isoformat(), "job": name}, 3600)
-        if not cache.try_lock(name, ttl):
+        owner_token = cache.try_lock(name, ttl)
+        if not owner_token:
             return {"status": "already_running", "job": name}
-        bg.add_task(_run, name, fn)
+        bg.add_task(_run, name, owner_token, fn)
         return {"status": "started", "job": name}
     return endpoint
 

@@ -6,12 +6,12 @@ proveedor de datos. Para uso comercial, obtener licencias oficiales.
 
 Algoritmo (6 pasos de la especificación):
  1. Candidatos: delta > 0 y partido dentro de la ventana (36 h).
- 2. Calidad: descarta edge < 3 %, confianza < "media" (score < 50) y datos incompletos (no se inventan valores).
+ 2. Calidad: descarta edge < 5.5 %, confianza < "media" (score < 50) y datos incompletos (no se inventan valores).
  3. Confianza 0-100: completitud 30 % · estabilidad del delta 25 % · liquidez 20 % · consistencia H2H/tendencias 15 % · frescura 10 %.
  4. Diversificación: máx. 2 por deporte, 1 por liga, 2 por mercado (y 1 por partido). Si faltan, se permite un 3.º del
     mismo deporte (con advertencia) y, al final, candidatos con delta < 1.5 marcados "baja confianza (delta < 1.5)".
  5. Orden: delta * confianza/100, desempate por edge.
- 6. Unidades: delta >= 5 -> 3u; >= 3 -> 2u; >= 1.5 -> 1u.
+ 6. Unidades por Edge: 5.5–7 % -> 0.5u; 7–9 % -> 1u; 9–11 % -> 1.5u; 11–13 % -> 2u; >=13 % -> outlier y 0u. Copas: máximo 1u.
 """
 from __future__ import annotations
 
@@ -88,7 +88,8 @@ class Top5Selector:
 
     def select(self, cands: list, now: Optional[dt.datetime] = None, min_units: float = 0.5, min_edge: float = MIN_EDGE) -> TopResult:
         now = now or dt.datetime.now(dt.timezone.utc)
-        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, "edge<5.5%": 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0, "outlier_edge>=13%": 0, "sin_calibracion": 0}
+        edge_exclusion_key = f"edge<{min_edge:g}%"
+        ex: dict = {"delta<=0": 0, "fuera_de_ventana": 0, edge_exclusion_key: 0, "sin_cuota": 0, "datos_incompletos": 0, "confianza_baja": 0, "outlier_edge>=13%": 0, "sin_calibracion": 0}
         incomplete_by_sport: dict = {}
         pool = []
         for c in cands:                                                      # PASO 1
@@ -105,7 +106,7 @@ class Top5Selector:
             if not c.data_complete:
                 ex["datos_incompletos"] += 1; continue
             if c.edge_pct < min_edge:
-                ex["edge<5.5%"] += 1; continue
+                ex[edge_exclusion_key] += 1; continue
             if c.missing:
                 ex["datos_incompletos"] += 1
                 incomplete_by_sport.setdefault(c.sport, set()).update(c.missing); continue

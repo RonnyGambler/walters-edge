@@ -1,18 +1,86 @@
 import asyncio
+from contextlib import nullcontext
 import datetime as dt
+import math
 import re
 import unicodedata
 
-from ..config import competitions as C
+from ..config import competitions as C, settings
+from ..ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from ..logs import logj
 from . import walters_core as W
-from .calibration import load_params
+from .calibration import load_params_for_sport
 from .walters import SPORT_CFG
 
 ODDS_KEYS = {"NFL": "americanfootball_nfl", "NBA": "basketball_nba", "NHL": "icehockey_nhl", "MLB": "baseball_mlb", "epl": "soccer_epl",
              "la_liga": "soccer_spain_la_liga", "serie_a": "soccer_italy_serie_a", "bundesliga": "soccer_germany_bundesliga", "ligue_1": "soccer_france_ligue_one",
              "champions_league": "soccer_uefa_champs_league", "mls": "soccer_usa_mls", "laliga2": "soccer_spain_segunda_division"}
 STMAP = (("out", "Out"), ("injured reserve", "Out"), ("ir", "Out"), ("doubtful", "Doubtful"), ("questionable", "Questionable"), ("day", "Questionable"), ("probable", "Probable"))
+
+
+def validate_prediction_for_storage(output):
+    """Fail closed before persisting a model row that could imply an unsafe stake."""
+    if not isinstance(output, dict) or not isinstance(output.get("p14"), dict):
+        raise ValueError("prediction output is missing its persistence record")
+    row = output["p14"]
+    flags = row.get("flags")
+    calibration = output.get("p9") or {}
+    decision = output.get("p12") or {}
+    if not isinstance(flags, dict) or not isinstance(calibration, dict) or not isinstance(decision, dict):
+        raise ValueError("prediction output contains malformed guardrail metadata")
+
+    side = row.get("side")
+    if side not in ("home", "away", "none"):
+        raise ValueError("prediction side is invalid")
+    def finite_number(value):
+        return (
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+
+    for key in ("p_raw", "p_cal", "p_implied_novig"):
+        value = row.get(key)
+        if value is not None and (not finite_number(value) or not 0 <= value <= 1):
+            raise ValueError(f"prediction {key} must be a finite probability in [0, 1]")
+    odds = row.get("odds")
+    if odds is not None and (not finite_number(odds) or odds <= 1):
+        raise ValueError("prediction odds must be finite and greater than 1")
+    edge = row.get("edge_pct")
+    if edge is not None and not finite_number(edge):
+        raise ValueError("prediction edge must be finite")
+
+    stake = row.get("stake")
+    units = output.get("units")
+    max_units = decision.get("max_units", 3.0)
+    if not finite_number(stake) or stake < 0:
+        raise ValueError("prediction stake must be a finite non-negative number")
+    if not finite_number(units) or units < 0 or abs(float(units) - float(stake)) > 1e-9:
+        raise ValueError("prediction units and persisted stake do not match")
+    if not finite_number(max_units) or max_units < 0 or max_units > 3.0 or stake > max_units:
+        raise ValueError("prediction stake exceeds its valid maximum")
+
+    calibrated = calibration.get("calibrated", False)
+    complete = flags.get("data_completeness")
+    outlier = flags.get("outlier")
+    rotation_risk = flags.get("rotation_risk", False)
+    if not all(isinstance(value, bool) for value in (calibrated, complete, outlier, rotation_risk)):
+        raise ValueError("prediction guardrail flags must be booleans")
+    if side == "none" and stake > 0:
+        raise ValueError("a no-side prediction cannot carry a stake")
+    if stake > 0 and (not complete or outlier or (settings.calibration_required and not calibrated)):
+        raise ValueError("prediction stake violates completeness, outlier, or calibration gates")
+    if stake > 0:
+        from .calibration import MIN_EDGE, OUTLIER_EDGE, units_for_edge
+        if edge is None or not MIN_EDGE <= edge < OUTLIER_EDGE:
+            raise ValueError("prediction stake violates the live edge band")
+        expected_units = units_for_edge(edge, max_units)
+        if rotation_risk:
+            expected_units = max(0.0, expected_units - 0.5)
+        if expected_units <= 0 or abs(float(stake) - expected_units) > 1e-9:
+            raise ValueError("prediction stake does not match the configured edge schedule")
+    if stake > 0 and (odds is None or row.get("p_cal") is None):
+        raise ValueError("a staked prediction requires real odds and calibrated probability")
+    return True
 
 
 def keys_ok(sport):
@@ -37,15 +105,30 @@ def run(c):
 def process(fx, d, params):
     sp = fx["sport"]
     od = d.odds(fx)
+    if od:
+        fetched = od.get("fetched_at")
+        try:
+            if isinstance(fetched, str):
+                fetched = dt.datetime.fromisoformat(fetched.replace("Z", "+00:00"))
+            if fetched is None:
+                od = None
+            else:
+                if fetched.tzinfo is None:
+                    fetched = fetched.replace(tzinfo=dt.timezone.utc)
+                age = (dt.datetime.now(dt.timezone.utc) - fetched).total_seconds()
+                if age < 0 or age > settings.odds_stale_minutes * 60:
+                    od = None
+        except (TypeError, ValueError):
+            od = None
     out = sp != "SOC" and SPORT_CFG[sp]["outdoor"] or sp == "SOC"
     outdoor = bool(out and fx.get("roof") != "D")
     wx = d.weather(fx) if outdoor else None
     m = dict(id=fx["id"], date=fx["kickoff"], sport=sp, lg=fx["lg"], comp=fx.get("comp"), rd=fx.get("rd"), neutral=fx.get("neutral", False), po=fx.get("po", False),
-             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp), xg_ok=False if sp == "SOC" else True, xg_critical=sp == "SOC",  # xG crítico en fútbol hasta verificar fuente real
+             line=od["line"] if od else None, line_est=False, qb_ok=d.qb_ok(sp, fx["id"]), xg_ok=d.xg_ok(fx) if sp == "SOC" else True, xg_critical=sp == "SOC",
              outdoor=outdoor, roof=fx.get("roof"), alt_m=fx.get("alt_m"),
              temp_f=wx["temp_f"] if wx else None, temp_c=wx["temp_c"] if wx else None, **d.rest(fx))
     odds = {"home": od["price_home"], "away": od["price_away"]} if od else None
-    return W.evaluate(m, "spread", odds, d.rating(fx["hid"]), d.rating(fx["aid"]), d.players(fx), params), od
+    return W.evaluate(m, "spread", odds, d.rating(fx["hid"], fx), d.rating(fx["aid"], fx), d.players(fx), params), od
 
 
 def run_pipeline(match_date, sport, db=None, data=None, params=None):
@@ -53,13 +136,18 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
         if db is None or not keys_ok(sport):
             return []
         data = Data(db)
-    params = params if params is not None else load_params()
+    params = params if params is not None else load_params_for_sport(sport)
     res = []
+    transaction_db = db or getattr(data, "db", None)
     for fx in data.fixtures(match_date, sport):
         try:
-            o, od = process(fx, data, params)
-            o["fx"] = fx
-            data.store(fx, o, od)
+            # A fixture is one unit of work. If a later persistence step fails,
+            # roll back only that fixture and keep earlier successful fixtures.
+            transaction = transaction_db.begin_nested() if transaction_db is not None else nullcontext()
+            with transaction:
+                o, od = process(fx, data, params)
+                o["fx"] = fx
+                data.store(fx, o, od)
             res.append(o)
         except Exception as e:  # noqa: BLE001
             logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
@@ -98,27 +186,57 @@ class Data:
         return out
 
     def _soc_sync(self, day):
-        from sqlalchemy import select
         from ..engine.competition_resolver import resolve_all
-        from ..ingest.api_football import LEAGUE_IDS, season_for
-        from ..models import Match, Team
+        from ..ingest.api_football import LEAGUE_IDS
         from .. import cache
+        from .historical_backfill import _upsert_fixture
+
         ids = {v: k for k, v in LEAGUE_IDS.items()}
-        for k, r in resolve_all(lambda p, q: ((run(self.af.leagues(q["search"], q.get("type", "cup"))) or {}).get("data") or []), cache.get_json, cache.set_json).items():
-            if r:
-                ids[r["id"]] = k
-        r = run(self.af.fixtures(day))
-        for f in (r or {}).get("data") or []:
-            key = ids.get(f["league"]["id"])
-            if not key or f["fixture"]["status"]["short"] not in ("NS", "TBD"):
-                continue
-            h = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["home"]["id"]))
-            a = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["away"]["id"]))
-            if not (h and a) or self.db.scalar(select(Match.id).where(Match.league == key, Match.ext_id == str(f["fixture"]["id"]))):
-                continue
-            self.db.add(Match(sport="SOC", league=key, ext_id=str(f["fixture"]["id"]), home_id=h.id, away_id=a.id, kickoff=dt.datetime.fromisoformat(f["fixture"]["date"]),
-                              fixture_id=f["fixture"]["id"]))
-            cache.set_json(f"round:{key}:{f['fixture']['id']}", f["league"].get("round"), 7 * 86400)
+        for key, resolved in resolve_all(
+            lambda provider, query: ((run(self.af.leagues(query["search"], query.get("type", "cup"))) or {}).get("data") or []),
+            cache.get_json, cache.set_json,
+        ).items():
+            if resolved:
+                ids[resolved["id"]] = key
+
+        response = run(self.af.fixtures(day))
+        for fixture in (response or {}).get("data") or []:
+            try:
+                league_id = fixture["league"]["id"]
+                if not isinstance(league_id, int) or isinstance(league_id, bool):
+                    raise ValueError("provider fixture has an invalid league ID")
+                league = ids.get(league_id)
+                provider_fixture = fixture["fixture"]
+                status = provider_fixture["status"]["short"]
+                if not league or status not in ("NS", "TBD"):
+                    continue
+                kickoff = dt.datetime.fromisoformat(
+                    str(provider_fixture["date"]).replace("Z", "+00:00")
+                )
+                teams = fixture["teams"]
+                home, away = teams["home"], teams["away"]
+                goals = fixture.get("goals") or {}
+                _upsert_fixture(self.db, league, {
+                    "fixture_id": provider_fixture["id"],
+                    "date": kickoff,
+                    "status": status,
+                    "home": home["name"],
+                    "home_api_id": home["id"],
+                    "away": away["name"],
+                    "away_api_id": away["id"],
+                    "home_goals": goals.get("home"),
+                    "away_goals": goals.get("away"),
+                })
+                cache.set_json(
+                    f"round:{league}:{provider_fixture['id']}",
+                    fixture["league"].get("round"), 7 * 86400,
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                logj(
+                    "warning", "soccer_live_fixture_rejected",
+                    fixture=(fixture.get("fixture") or {}).get("id"),
+                    error=str(exc),
+                )
         self.db.flush()
 
     def _events(self, fx):
@@ -131,8 +249,28 @@ class Data:
                     break
         if not key:
             return []
+        league = fx.get("lg")
+        if league not in ODDS_PRIORITY_LEAGUES:
+            return []
         if key not in self._ev:
-            self._ev[key] = (run(self.od.spreads(key, "eu" if fx["sport"] == "SOC" else "us")) or {}).get("data") or []
+            from ..providers import registry
+            result = registry.call("odds", league=league, hours=settings.window_hours)
+            events = []
+            for raw in result.data or []:
+                ev = raw.to_dict() if hasattr(raw, "to_dict") else raw
+                market = (ev.get("markets") or {}).get("spread")
+                if not market:
+                    continue
+                events.append({
+                    "home": ev["home"], "away": ev["away"],
+                    # El normalizador común expresa la línea del local como -3.5;
+                    # WaltersCore espera margen de mercado +3.5 cuando el local es favorito.
+                    "line": -float(market["line"]),
+                    "price_home": market["price_home"], "price_away": market["price_away"],
+                    "books": market.get("n_books", 0),
+                    "fetched_at": market.get("fetched_at") or ev.get("fetched_at"),
+                })
+            self._ev[key] = events
         return self._ev[key]
 
     def odds(self, fx):
@@ -141,10 +279,45 @@ class Data:
                 return e
         return None
 
-    def rating(self, tid):
-        from ..models import RatingRec
+    def rating(self, tid, fx=None):
+        """No usar ratings de otro deporte, desactualizados o con menos de 5 juegos previos."""
+        from sqlalchemy import or_, select
+        from ..models import Match, RatingRec
         r = self.db.get(RatingRec, tid)
-        return r.rating if r else None
+        if not r or not fx or r.sport != fx.get("sport") or not r.as_of:
+            return None
+        kickoff = fx["kickoff"]
+        as_of = r.as_of
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=dt.timezone.utc)
+        if as_of.tzinfo is None:
+            as_of = as_of.replace(tzinfo=dt.timezone.utc)
+        age = kickoff - as_of
+        if age <= dt.timedelta(0) or age > dt.timedelta(days=7):
+            return None
+        recent = self.db.scalars(
+            select(Match.id).where(
+                Match.sport == fx["sport"],
+                or_(Match.home_id == tid, Match.away_id == tid),
+                Match.status == "final",
+                Match.kickoff >= kickoff - dt.timedelta(days=420),
+                Match.kickoff < kickoff,
+                Match.home_score.is_not(None),
+                Match.away_score.is_not(None),
+            ).limit(5)
+        ).all()
+        return r.rating if len(recent) >= 5 else None
+
+    def xg_ok(self, fx):
+        """Soccer requiere >=5 observaciones emparejadas con partidos finales verificados."""
+        if fx.get("sport") != "SOC":
+            return True
+        from .soccer_xg_data import load_verified_team_xg
+        for tid in (fx["hid"], fx["aid"]):
+            rows = load_verified_team_xg(self.db, tid, fx["kickoff"], lookback_days=420, limit=10)
+            if len(rows) < 5:
+                return False
+        return True
 
     def weather(self, fx):
         lat, lon = fx.get("lat"), fx.get("lon")
@@ -167,20 +340,34 @@ class Data:
                 o["rest_" + k], o["loss_" + k] = (fx["kickoff"] - pk).days, max(0, -mg)
         return o
 
-    def qb_ok(self, sport):
+    def qb_ok(self, sport, match_id):
+        """NFL/NHL picks require a fresh, explicitly confirmed starter for both teams."""
         if sport not in ("NFL", "NHL"):
             return True
-        from sqlalchemy import select
-        from ..models import InjuryRec, Team
-        t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
-        return self.db.scalar(select(InjuryRec.id).join(Team, Team.id == InjuryRec.team_id).where(Team.sport == sport, InjuryRec.fetched_at > t).limit(1)) is not None
+        from .. import cache
+        status = cache.get_json(f"lineups:match:{match_id}")
+        if not isinstance(status, dict) or status.get("confirmed") is not True:
+            return False
+        starter_key = "home_qb" if sport == "NFL" else "home_goalie"
+        away_key = "away_qb" if sport == "NFL" else "away_goalie"
+        if not status.get(starter_key) or not status.get(away_key) or not status.get("source"):
+            return False
+        try:
+            fetched_at = dt.datetime.fromisoformat(str(status["fetched_at"]).replace("Z", "+00:00"))
+            if fetched_at.tzinfo is None:
+                fetched_at = fetched_at.replace(tzinfo=dt.timezone.utc)
+        except (KeyError, TypeError, ValueError):
+            return False
+        age = (dt.datetime.now(dt.timezone.utc) - fetched_at).total_seconds()
+        return 0 <= age <= 12 * 3600
 
     def players(self, fx):
         from sqlalchemy import select
         from ..models import InjuryRec
         out = []
+        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
         for t, tid in (("h", fx["hid"]), ("a", fx["aid"])):
-            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid)):
+            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid, InjuryRec.fetched_at > cutoff)):
                 st = next((v for k, v in STMAP if k in (i.status or "").lower()), None)
                 if st:
                     out.append({"t": t, "v": i.value, "bk": i.backup_value if i.backup_value is not None else 0.0, "st": st, "key": bool(i.is_qb)})
@@ -190,17 +377,20 @@ class Data:
         from sqlalchemy import select
         from .. import pipeline as P
         from ..models import ModelPrediction, OddsSnap
+        from . import calibration as cal
+        validate_prediction_for_storage(o)
         r, db, now = o["p14"], self.db, dt.datetime.now(dt.timezone.utc)
         if fx["kickoff"] <= now:
             return
         mp = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == fx["id"], ModelPrediction.market == "spread")) or ModelPrediction(match_id=fx["id"], market="spread")
         mp.match_date, mp.sport, mp.league, mp.side, mp.line = fx["kickoff"], r["sport"], r["league"], r["side"], od["line"] if od else None
+        mp.engine_version = cal.production_engine_version(r["sport"])
         mp.odds, mp.p_raw, mp.p_cal, mp.p_implied_novig, mp.edge_pct, mp.stake = r["odds"], r["p_raw"], r["p_cal"], r["p_implied_novig"], r["edge_pct"], float(r["stake"] or 0)
         mp.calibrated, mp.outlier, mp.competition, mp.flags, mp.updated_at = bool(o.get("p9", {}).get("calibrated")), bool(r["flags"]["outlier"]), fx.get("comp"), r["flags"], now
         db.add(mp)
         if od:
             s = db.scalar(select(OddsSnap).where(OddsSnap.match_id == fx["id"], OddsSnap.market == "spread")) or OddsSnap(match_id=fx["id"], market="spread")
-            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], now
+            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], od.get("fetched_at") or now
             db.add(s)
         side, ln = o["side"], (od or {}).get("line")
         tip = "Sin apuesta" if side == "none" or ln is None else f"{fx['home'] if side == 'home' else fx['away']} {(-ln if side == 'home' else ln):+g}"

@@ -1,8 +1,8 @@
-"""Calibración de probabilidades (Platt) y guardrails de Edge. Módulo PURO: solo biblioteca estándar.
+"""Calibración de probabilidades (Platt) y guardrails de Edge. Módulo PURO: solo biblioteca estándar. La calibración live se aísla por deporte y versión.
 
 Flujo en producción:
-    p_raw  = Φ(Delta / sd)              (la conversión que ya existía; ver WaltersEngine.evaluate)
-    p_cal  = sigmoid(A * logit(p_raw) + B)   con A, B de calibration.json (entrenados offline, walk-forward)
+    p_raw  = sigmoid(1.702 * |Delta| / sd) (WaltersCore; sd por deporte)
+    p_cal  = sigmoid(A * logit(p_raw) + B)   con parámetros independientes por deporte
     edge   = p_cal − p_implied_novig
 El Delta es solo una señal direccional y de ranking; lo que se compara con la casa es p_cal.
 
@@ -16,7 +16,13 @@ import os
 from typing import Iterable, Optional, Sequence
 
 EPS = 1e-6
+PRODUCTION_ENGINE_VERSION = "walters-core-v2"  # rating freshness/sample gates and shared odds snapshot policy changed
+MIN_VERSIONED_CALIBRATION_ROWS = 300
 DEFAULT_PATH = os.environ.get("CALIBRATION_FILE") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "calibration.json")
+# Until the dedicated NBA/SOC models are connected to the live pipeline, both
+# sports use the current WaltersCore version but have separate calibration files.
+SPORT_ENGINE_VERSIONS = {sport: PRODUCTION_ENGINE_VERSION for sport in ("NBA", "SOC", "NFL", "MLB", "NHL")}
+SPORT_CALIBRATION_DIR = os.environ.get("SPORT_CALIBRATION_DIR") or os.path.dirname(DEFAULT_PATH)
 
 # --- guardrails (puntos porcentuales de probabilidad) ---
 MIN_EDGE = 5.5
@@ -46,12 +52,40 @@ def sigmoid(z: float) -> float:
     return e / (1.0 + e)
 
 
+def probability_from_delta(delta: float, sd: float) -> float:
+    """Convierte |delta| a probabilidad raw con la misma logística del motor de producción."""
+    delta, sd = abs(float(delta)), float(sd)
+    if not math.isfinite(delta) or not math.isfinite(sd) or sd <= 0:
+        raise ValueError("delta debe ser finito y sd debe ser finito y > 0")
+    return sigmoid(1.702 * delta / sd)
+
+
 def brier(probs: Sequence[float], ys: Sequence[int]) -> float:
     return sum((p - y) ** 2 for p, y in zip(probs, ys)) / max(len(ys), 1)
 
 
 def log_loss(probs: Sequence[float], ys: Sequence[int]) -> float:
     return -sum(y * math.log(clip(p)) + (1 - y) * math.log(1 - clip(p)) for p, y in zip(probs, ys)) / max(len(ys), 1)
+
+
+def activation_metrics_ok(metrics: dict) -> bool:
+    """Require finite, physically valid OOS metrics and improvement in both scores."""
+    if not isinstance(metrics, dict):
+        return False
+    values = [metrics.get(key) for key in (
+        "brier_before", "brier_after", "logloss_before", "logloss_after",
+    )]
+    if any(
+        isinstance(value, bool) or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        for value in values
+    ):
+        return False
+    brier_before, brier_after, logloss_before, logloss_after = map(float, values)
+    if not (0 <= brier_before <= 1 and 0 <= brier_after <= 1
+            and logloss_before >= 0 and logloss_after >= 0):
+        return False
+    return should_activate(brier_before, brier_after, logloss_before, logloss_after)
 
 
 # ------------------------------------------------------------------ parámetros
@@ -61,18 +95,121 @@ def load_params(path: Optional[str] = None) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
-        A, B = float(d["A"]), float(d["B"])
+        if not isinstance(d, dict):
+            raise ValueError("calibration file must contain a JSON object")
+        raw_a, raw_b = d.get("A"), d.get("B")
+        raw_active = d.get("active", False)
+        raw_metrics = d.get("metrics", {})
+        if (
+            isinstance(raw_a, bool) or not isinstance(raw_a, (int, float))
+            or isinstance(raw_b, bool) or not isinstance(raw_b, (int, float))
+            or not isinstance(raw_active, bool)
+            or not isinstance(raw_metrics, dict)
+        ):
+            raise ValueError("calibration parameters have invalid types")
+        A, B = float(raw_a), float(raw_b)
         if not (math.isfinite(A) and math.isfinite(B)) or A <= 0:
             raise ValueError("A debe ser > 0 y finito")
         out = dict(DEFAULT_PARAMS)
-        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason")})
-        out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
+        out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation", "sport", "engine_version")})
+        out.update({"A": A, "B": B, "active": raw_active})
+        if out["active"]:
+            valid_provenance = (activation_provenance_ok_for_sport(d, d.get("sport"))
+                                if d.get("sport") else activation_provenance_ok(d))
+            if not valid_provenance:
+                out["active"] = False
+                out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
+            else:
+                metrics = out.get("metrics") or {}
+                if not activation_metrics_ok(metrics):
+                    out["active"] = False
+                    out["reason"] = "calibración inactiva: métricas OOS ausentes, inválidas o sin mejora simultánea"
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
 
 
+def production_engine_version(sport: str) -> str:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS:
+        raise ValueError(f"deporte sin versión de producción: {key}")
+    return SPORT_ENGINE_VERSIONS[key]
+
+
+def sport_calibration_path(sport: str) -> str:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS:
+        raise ValueError(f"deporte sin calibración soportada: {key}")
+    return os.path.join(SPORT_CALIBRATION_DIR, f"calibration_{key.lower()}.json")
+
+
+def activation_provenance_ok_for_sport(params: dict, sport: str) -> bool:
+    key = str(sport or "").upper()
+    if key not in SPORT_ENGINE_VERSIONS or not isinstance(params, dict):
+        return False
+    version = production_engine_version(key)
+    provenance = params.get("provenance")
+    return (
+        params.get("sport") == key
+        and params.get("engine_version") == version
+        and isinstance(provenance, dict)
+        and provenance.get("sport") == key
+        and provenance.get("engine_version") == version
+        and provenance.get("verified") is True
+        and provenance.get("source") == "versioned_production_predictions"
+        and isinstance(provenance.get("n_versioned"), int)
+        and not isinstance(provenance.get("n_versioned"), bool)
+        and provenance.get("n_versioned") >= MIN_VERSIONED_CALIBRATION_ROWS
+        and isinstance(params.get("n"), int)
+        and not isinstance(params.get("n"), bool)
+        and params.get("n") == provenance.get("n_versioned")
+    )
+
+
+def load_params_for_sport(sport: str, path: Optional[str] = None) -> dict:
+    """Load only the requested sport/version calibration; mismatches fail closed."""
+    key = str(sport or "").upper()
+    version = production_engine_version(key)
+    params = load_params(path or sport_calibration_path(key))
+    if params.get("active") and not activation_provenance_ok_for_sport(params, key):
+        params["active"] = False
+        params["reason"] = f"calibración {key} inactiva: deporte o versión/procedencia incompatible"
+    params.setdefault("sport", key)
+    params.setdefault("engine_version", version)
+    return params
+
+
+def save_params_for_sport(params: dict, sport: str, path: Optional[str] = None) -> None:
+    key = str(sport or "").upper()
+    version = production_engine_version(key)
+    if not isinstance(params, dict) or params.get("sport") != key or params.get("engine_version") != version:
+        raise ValueError("el candidato no corresponde al deporte y versión solicitados")
+    if params.get("active") and not activation_provenance_ok_for_sport(params, key):
+        raise ValueError("procedencia de calibración por deporte no válida")
+    save_params(params, path or sport_calibration_path(key))
+
+
 def save_params(params: dict, path: Optional[str] = None) -> None:
+    if not isinstance(params, dict):
+        raise ValueError("calibration parameters must be a JSON object")
+    if (
+        isinstance(params.get("A"), bool) or not isinstance(params.get("A"), (int, float))
+        or isinstance(params.get("B"), bool) or not isinstance(params.get("B"), (int, float))
+        or not math.isfinite(float(params["A"])) or not math.isfinite(float(params["B"]))
+        or float(params["A"]) <= 0
+        or not isinstance(params.get("active", False), bool)
+        or not isinstance(params.get("metrics", {}), dict)
+    ):
+        raise ValueError("calibration parameters have invalid types or values")
+    if params.get("active"):
+        provenance_ok = (
+            activation_provenance_ok_for_sport(params, params.get("sport"))
+            if params.get("sport") else activation_provenance_ok(params)
+        )
+        if not provenance_ok:
+            raise ValueError("active calibration requires verified current-engine provenance")
+        if not activation_metrics_ok(params.get("metrics")):
+            raise ValueError("active calibration requires valid OOS metrics with simultaneous Brier and log-loss improvement")
     path = path or DEFAULT_PATH
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -132,7 +269,7 @@ def edge_pct(p_cal: Optional[float], p_implied_novig: Optional[float]) -> Option
 
 # ------------------------------------------------------------------ guardrails
 def units_for_edge(edge: Optional[float], max_units: float = MAX_UNITS) -> float:
-    """<5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–12 → 2 · ≥12 → 0 (outlier). Techo `max_units` (≤3)."""
+    """<5.5 → 0 · 5.5–7 → 0.5 · 7–9 → 1 · 9–11 → 1.5 · 11–13 → 2 · ≥13 → 0 (outlier). Techo `max_units` (≤3)."""
     if edge is None or edge < MIN_EDGE or edge >= OUTLIER_EDGE:
         return 0.0
     cap = min(float(max_units), MAX_UNITS)
@@ -176,3 +313,18 @@ def stake_decision(edge: Optional[float], *, is_cup: bool = False, max_units: Op
 def should_activate(brier_before: float, brier_after: float, ll_before: float, ll_after: float, min_gain: float = 0.0) -> bool:
     """La calibración solo se activa si mejora AMBAS métricas out-of-sample."""
     return (brier_before - brier_after) > min_gain and (ll_before - ll_after) > min_gain
+
+
+def activation_provenance_ok(params: dict) -> bool:
+    """Solo acepta calibración entrenada con predicciones versionadas del motor vigente."""
+    provenance = params.get("provenance") if isinstance(params, dict) else None
+    if not isinstance(provenance, dict):
+        return False
+    n = provenance.get("n_versioned")
+    return (
+        provenance.get("verified") is True
+        and provenance.get("source") == "versioned_production_predictions"
+        and provenance.get("engine_version") == PRODUCTION_ENGINE_VERSION
+        and isinstance(n, int) and not isinstance(n, bool)
+        and n >= MIN_VERSIONED_CALIBRATION_ROWS
+    )

@@ -1,6 +1,8 @@
 import datetime as dt
 import os
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import tests._shims  # noqa: F401
 from app.engine import pipeline as PL
@@ -15,12 +17,13 @@ class Fake:
         self.o, self.rows = odds, []
 
     def fixtures(self, d, s): return [FX]
-    def odds(self, fx): return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6} if self.o else None
-    def rating(self, t): return {1: 5.0, 2: 2.0}[t]
+    def odds(self, fx): return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6, "fetched_at": dt.datetime.now(dt.timezone.utc)} if self.o else None
+    def rating(self, t, fx=None): return {1: 5.0, 2: 2.0}[t]
     def players(self, fx): return []
     def weather(self, fx): return None
     def rest(self, fx): return {"tz_shift": 0, "rest_h": 2, "rest_a": 2}
-    def qb_ok(self, s): return True
+    def qb_ok(self, s, match_id=None): return True
+    def xg_ok(self, fx): return False
     def store(self, fx, o, od): self.rows.append(o["p14"])
 
 
@@ -36,6 +39,16 @@ class T(unittest.TestCase):
         for k in ("data_completeness", "outlier", "rotation_risk", "is_playoff", "form_low_data", "neutral_venue"):
             self.assertIn(k, row["flags"])
         self.assertIsNone(row["result"])
+
+    def test_stale_odds_are_rejected(self):
+        class D(Fake):
+            def odds(self, fx):
+                return {"line": 3.0, "price_home": 1.91, "price_away": 1.91, "books": 6,
+                        "fetched_at": dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=2)}
+        r = PL.run_pipeline("2026-12-20", "NBA", data=D(), params=PARAMS)[0]
+        self.assertFalse(r["p13"]["data_completeness"])
+        self.assertEqual(r["units"], 0.0)
+        self.assertIn("cuota_real", r["p1"]["missing"])
 
     def test_no_odds_incomplete(self):
         d = Fake(odds=False)
@@ -68,7 +81,7 @@ class SocT(unittest.TestCase):
             def rest(self, f): return {"tz_shift": 0, "rest_h": 3, "rest_a": 3}
 
         d = D()
-        d.rating = lambda t: {1: 0.8, 2: 0.2}[t]
+        d.rating = lambda t, fx=None: {1: 0.8, 2: 0.2}[t]
         orig = PL.Data
         r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
         self.assertFalse(r["p13"]["data_completeness"])
@@ -78,3 +91,93 @@ class SocT(unittest.TestCase):
         from app.providers.http_clients import get_sd
         self.assertEqual(get_sd("soccer"), 1.6)
         self.assertIs(PL.Data, orig)
+
+    def test_soccer_with_verified_xg_can_pass_xg_gate(self):
+        fx = dict(FX, sport="SOC", lg="epl", roof="D")
+
+        class D(Fake):
+            def fixtures(self, d, s): return [fx]
+            def rest(self, f): return {"tz_shift": 0, "rest_h": 3, "rest_a": 3}
+            def xg_ok(self, f): return True
+
+        d = D()
+        d.rating = lambda t, fx=None: {1: 0.8, 2: 0.2}[t]
+        r = PL.run_pipeline("2026-12-20", "SOC", data=d, params=PARAMS)[0]
+        self.assertNotIn("xg", r["p1"]["missing"])
+        self.assertEqual(r["p13"]["confidence"], "ok")
+
+    def test_odds_provider_uses_one_market_and_sport_region(self):
+        from app.providers.odds.the_odds_api import TheOddsApi
+
+        class HTTP:
+            def __init__(self): self.calls = []
+            def get(self, path, params):
+                self.calls.append((path, params))
+                return []
+
+        for league, region, sport_key in (("nba", "us", "basketball_nba"), ("epl", "eu", "soccer_epl")):
+            provider = TheOddsApi()
+            provider._active = lambda: {sport_key}
+            spent = []
+            provider._spend = lambda cost: spent.append(cost)
+            http = HTTP()
+            provider.api.http = http
+            self.assertEqual(provider.fetch(league), [])
+            self.assertEqual(spent, [1])
+            self.assertEqual(http.calls[0][1]["regions"], region)
+            self.assertEqual(http.calls[0][1]["markets"], "spreads")
+
+    def test_rating_rejects_stale_wrong_sport_and_small_samples(self):
+        data = PL.Data.__new__(PL.Data)
+        rec = SimpleNamespace(rating=4.25, sport="NBA", as_of=K - dt.timedelta(days=1))
+
+        class Rows:
+            def __init__(self, n): self.n = n
+            def all(self): return list(range(self.n))
+
+        class DB:
+            count = 5
+            def get(self, model, tid): return rec
+            def scalars(self, statement): return Rows(self.count)
+
+        data.db = DB()
+        fx = dict(FX, kickoff=K)
+        self.assertEqual(data.rating(1, fx), 4.25)
+        data.db.count = 4
+        self.assertIsNone(data.rating(1, fx))
+        data.db.count = 5
+        rec.as_of = K - dt.timedelta(days=8)
+        self.assertIsNone(data.rating(1, fx))
+        rec.as_of = K + dt.timedelta(hours=1)
+        self.assertIsNone(data.rating(1, fx))
+        rec.as_of = K - dt.timedelta(days=1)
+        rec.sport = "SOC"
+        self.assertIsNone(data.rating(1, fx))
+
+    def test_active_odds_use_shared_registry_and_normalize_home_line(self):
+        data = PL.Data.__new__(PL.Data)
+        data._ev = {}
+        event = {"home": "Celtics", "away": "Knicks", "fetched_at": K,
+                 "markets": {"spread": {"line": -3.5, "price_home": 1.91,
+                                        "price_away": 1.91, "n_books": 8, "fetched_at": K}}}
+        from app import providers
+        with patch.object(providers.registry, "call", return_value=SimpleNamespace(data=[event])) as call:
+            rows = data._events(dict(FX, lg="nba"))
+        call.assert_called_once_with("odds", league="nba", hours=72)
+        self.assertEqual(rows[0]["line"], 3.5)
+        self.assertEqual(rows[0]["books"], 8)
+        self.assertEqual(rows[0]["fetched_at"], K)
+
+    def test_xg_gate_requires_five_verified_paired_fixtures_per_team(self):
+        data = PL.Data.__new__(PL.Data)
+        data.db = object()
+        fx = dict(FX, sport="SOC", kickoff=K)
+        with patch("app.engine.soccer_xg_data.load_verified_team_xg",
+                   side_effect=[[object()] * 5, [object()] * 5]) as loader:
+            self.assertTrue(data.xg_ok(fx))
+        self.assertEqual(loader.call_count, 2)
+        self.assertEqual([call.args[1] for call in loader.call_args_list], [1, 2])
+        self.assertEqual(loader.call_args.kwargs["lookback_days"], 420)
+        with patch("app.engine.soccer_xg_data.load_verified_team_xg",
+                   side_effect=[[object()] * 5, [object()] * 4]):
+            self.assertFalse(data.xg_ok(fx))

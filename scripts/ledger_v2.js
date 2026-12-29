@@ -8,13 +8,36 @@
    Límite: el registro solo contiene hándicap; totales y moneyline del Top 5 aún no se registran. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
+function atomicWrite(file, content) {
+  const dir = path.dirname(file);
+  const temp = path.join(dir, '.' + path.basename(file) + '.' + process.pid + '.' + process.hrtime.bigint().toString() + '.tmp');
+  let fd = null;
+  try {
+    fd = fs.openSync(temp, 'wx');
+    fs.writeFileSync(fd, content, 'utf8');
+    fs.fsyncSync(fd);
+    fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(temp, file);
+  } catch (error) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch (_) {}
+    }
+    try { fs.unlinkSync(temp); } catch (_) {}
+    throw error;
+  }
+}
 
+const jload = (p, d) => {
+  if (!fs.existsSync(p)) return d; // Defaults are only for genuinely absent optional files.
+  try { return JSON.parse(fs.readFileSync(p, 'utf8')); }
+  catch (e) { throw new Error('Invalid JSON in ' + p + ': ' + e.message); }
+};
 const ROOT = path.resolve(__dirname, '..');
 const ENGINE_VERSION = '2.0.0';
 const FRESH_MIN = 20;                       // un CLV es "fresco" si la última línea guardada es de ≤20 min antes del inicio
 const FRAC = { ganada: 1, media_ganada: 0.5, nula: 0, media_perdida: -0.5, perdida: -1 };
 
-const jload = (p, d) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { return d; } };
 const iso = t => new Date(t).toISOString().replace(/\.\d+Z$/, 'Z');
 const rnd = (x, k) => (x == null || !isFinite(x) ? null : Math.round(x * Math.pow(10, k)) / Math.pow(10, k));
 
@@ -72,7 +95,11 @@ function agg(rows) {
 
 function readLedger(dir) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().reduce((a, f) => a.concat((jload(path.join(dir, f), { entries: [] }).entries) || []), []);
+  return fs.readdirSync(dir).filter(f => /^\\d{4}-\\d{2}\\.json$/.test(f)).sort().reduce((a, f) => {
+    const file = path.join(dir, f), payload = jload(file, null);
+    if (!payload || !Array.isArray(payload.entries)) throw new Error('Invalid ledger schema in ' + file);
+    return a.concat(payload.entries);
+  }, []);
 }
 
 function run(opt) {
@@ -89,9 +116,12 @@ function run(opt) {
   fs.mkdirSync(out, { recursive: true });
   const stamps = {};
   fs.readdirSync(out).filter(f => /^\d{4}-\d{2}\.json$/.test(f)).forEach(f => {
-    const j = jload(path.join(out, f), { stamps: {} });
-    byMonth[f.slice(0, 7)] = j.stamps || {};
-    Object.assign(stamps, j.stamps || {});
+    const file = path.join(out, f), j = jload(file, null);
+    if (!j || !j.stamps || typeof j.stamps !== 'object' || Array.isArray(j.stamps)) {
+      throw new Error('Invalid ledger_v2 schema in ' + file);
+    }
+    byMonth[f.slice(0, 7)] = j.stamps;
+    Object.assign(stamps, j.stamps);
   });
   let nw = 0;
   entries.forEach(e => {
@@ -109,7 +139,7 @@ function run(opt) {
     const ids = Object.keys(byMonth[mo]).sort();
     const body = '{"month":"' + mo + '","stamps":{\n' + ids.map(i => JSON.stringify(i) + ':' + JSON.stringify(byMonth[mo][i])).join(',\n') + '\n}}\n';
     const p = path.join(out, mo + '.json');
-    if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== body) fs.writeFileSync(p, body);
+    if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== body) atomicWrite(p, body);
   });
   const rows = entries.filter(e => stamps[e.id]).map(e => ({ e, v: stamps[e.id] }));
   const bet = rows.filter(r => r.v.bet), nob = rows.filter(r => !r.v.bet && r.v.ok);
@@ -124,10 +154,10 @@ function run(opt) {
     sellados: rows.length, nuevos_en_esta_ejecucion: nw, pendientes_apostaria: bet.filter(r => !(r.e.result && FRAC[r.e.result.status] !== undefined)).length,
     apostaria: agg(bet), no_apostaria: agg(nob), por_deporte: by(bet, r => r.e.sport), por_tier: by(bet, r => r.e.tier)
   };
-  fs.writeFileSync(path.join(data, 'ledger_v2_summary.json'), JSON.stringify(summary, null, 1) + '\n');
+  atomicWrite(path.join(data, 'ledger_v2_summary.json'), JSON.stringify(summary, null, 1) + '\n');
   console.log('registro v2: ' + nw + ' sellos nuevos, ' + rows.length + ' en total, ' + bet.length + ' "apostaria"');
   return { summary, stamps };
 }
 
 if (require.main === module) run();
-module.exports = { run, stamp, agg, wilson, loadEngine };
+module.exports = { run, stamp, agg, wilson, loadEngine, atomicWrite };

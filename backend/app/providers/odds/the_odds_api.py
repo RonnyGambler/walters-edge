@@ -1,7 +1,6 @@
-"""The Odds API v4 — cuotas primarias (moneyline, spread, totals; mediana/mejor línea entre casas).
+"""The Odds API v4 — spread para las seis ligas prioritarias con una región por deporte.
 
-Ahorro de créditos (plan gratis = 500/mes): (1) /sports es gratis y se usa para saltar ligas fuera de temporada;
-(2) tope diario ODDS_DAILY_CREDIT_BUDGET (0 = sin tope). Cada llamada cuesta mercados(3) x regiones.
+Ahorro de créditos: /sports es gratuito; cada snapshot cuesta 1 crédito (spreads × una región). La caché compartida limita a dos ciclos diarios.
 """
 from __future__ import annotations
 
@@ -10,7 +9,7 @@ import datetime as dt
 from ... import cache
 from ...config import settings
 from ...ingest.base import SourceError
-from ...ingest.odds_api import SPORT_KEYS, OddsApi
+from ...ingest.odds_api import SPORT_KEYS, OddsApi, spend_odds_credits
 from ..base import BaseProvider, NormalizedMatch
 
 
@@ -30,24 +29,20 @@ class TheOddsApi(BaseProvider):
         return set(hit)
 
     def _spend(self, cost: int) -> None:
-        budget = settings.odds_daily_credit_budget
-        if not budget:
-            return
-        key = f"odds_credits:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
-        used = cache.get_json(key) or 0
-        if used + cost > budget:
-            raise SourceError(f"presupuesto diario de créditos agotado ({used}/{budget}); se usa caché/respaldo")
-        cache.set_json(key, used + cost, 26 * 3600)
+        spend_odds_credits(cost)
 
     def fetch(self, league: str, hours: int = 72, **_):
         if league not in SPORT_KEYS:
             raise SourceError(f"liga no soportada: {league}")
         if SPORT_KEYS[league] not in self._active():
             return []                                    # fuera de temporada: no gasta créditos
-        self._spend(3 * len(settings.odds_regions.split(",")))
+        # Una sola fuente de spread por liga: EU para fútbol y US para NBA.
+        # El mismo snapshot lo consumen la ingesta tradicional y el motor activo.
+        region = "eu" if league != "nba" else "us"
+        self._spend(1)
         now = dt.datetime.now(dt.timezone.utc)
         return self.api.http.get(f"sports/{SPORT_KEYS[league]}/odds", {
-            "apiKey": settings.odds_api_key, "regions": settings.odds_regions, "markets": "h2h,spreads,totals",
+            "apiKey": settings.odds_api_key, "regions": region, "markets": "spreads",
             "oddsFormat": "decimal", "dateFormat": "iso", "commenceTimeFrom": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "commenceTimeTo": (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")})
 

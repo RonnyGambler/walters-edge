@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .. import cache, views
-from ..auth.dependencies import require_auth
+from ..auth.dependencies import authenticate_websocket_ticket, require_auth
 from ..config import settings
 from ..db import SessionLocal, get_db
 from ..engine.top5 import Candidate, Top5Selector
@@ -28,7 +28,7 @@ from ..models import Match, OddsSnap, Prediction, RatingRec, Team, TeamStat, Top
 router = APIRouter()
 SPORT_OUT = {"NFL": "nfl", "NBA": "nba", "MLB": "mlb", "SOC": "soccer"}
 SPORT_IN = {"nfl": "nfl", "nba": "nba", "mlb": "mlb", "soccer": "soccer", "futbol": "soccer", "fútbol": "soccer"}
-METHOD = "Ranking por Delta normalizado + confianza + diversificación de mercado (máx. 2 por deporte, 1 por liga, 2 por mercado; edge mínimo 3 %)."
+METHOD = "Ranking por Delta normalizado + confianza + diversificación de mercado (máx. 2 por deporte, 1 por liga, 2 por mercado; edge mínimo 5.5 %)."
 SRC_NAME = {"odds_api": "The Odds API", "odds_api_io": "Odds-API.io", "api_football": "API-Football", "rotowire": "RotoWire",
             "sportsdata_injuries": "SportsDataIO", "api_football_injuries": "API-Football", "file_injuries": "Archivo local de lesiones",
             "open_meteo": "Open-Meteo", "openweather": "OpenWeatherMap", "newsapi": "NewsAPI"}
@@ -197,6 +197,9 @@ def top5_history(date: Optional[str] = None, limit: int = 50, db: Session = Depe
 @router.websocket("/ws/top5")
 async def top5_ws(ws: WebSocket):
     """Envía el Top 5 actual al conectar y de nuevo cada vez que el job lo regenera (canal Redis `top5_updates`)."""
+    if authenticate_websocket_ticket(ws) is None:
+        await ws.close(code=4401, reason="No autorizado")
+        return
     await ws.accept()
 
     def snapshot():

@@ -1,7 +1,11 @@
 import datetime as dt
+import hashlib
+import json
 import os
 import statistics as st
 from collections import Counter
+
+from ..config import settings
 
 TTL = {"fixtures": 600, "leagues": 30 * 86400, "injuries": 7200, "players": 86400, "odds": 300, "sports": 86400, "weather": 21600, "geo": 90 * 86400, "xg": 86400}
 
@@ -39,11 +43,15 @@ class Base:
     def headers(self):
         return {}
 
-    def spend(self):
+    def spend(self, path=None, params=None, kind=None):
         if not self.budget:
             return True
         n, per = self.budget
         k = f"budget:{self.name}:{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d' if per == 'day' else '%Y%m')}"
+        if self.name == "api_football" and per == "day":
+            # All API-Football adapters share the same atomic reservation.
+            from .. import cache
+            return cache.reserve_daily_budget(k, n, 2 * 86400) is not None
         used = self.cg(k) or 0
         if used >= n:
             return False
@@ -51,11 +59,14 @@ class Base:
         return True
 
     async def get(self, path, params, kind, url=None):
-        ck = f"http:{self.name}:{path}:{sorted((params or {}).items())}"
+        # No persistir claves/tokens de query string dentro de las claves de Redis/PostgreSQL.
+        payload = json.dumps({"path": path, "params": params or {}}, sort_keys=True, default=str, separators=(",", ":"))
+        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        ck = f"http:{self.name}:{digest}"
         hit = self.cg(ck)
         if hit is not None:
             return hit
-        if not self.spend():
+        if not self.spend(path=path, params=params, kind=kind):
             return None
         try:
             import httpx
@@ -80,7 +91,12 @@ class Base:
 
 
 class ApiFootballClient(Base):
-    name, base, budget = "api_football", "https://v3.football.api-sports.io", (95, "day")
+    name, base = "api_football", "https://v3.football.api-sports.io"
+
+    @property
+    def budget(self):
+        # Comparte el mismo contador diario con app.ingest.api_football.ApiFootball.
+        return (max(1, int(settings.api_football_daily_request_budget)), "day")
 
     def key(self):
         return self._key if self._key is not None else env("APIFOOTBALL_KEY", "API_FOOTBALL_KEY")
@@ -114,7 +130,22 @@ class ApiFootballClient(Base):
 
 
 class TheOddsApiClient(Base):
-    name, base, budget = "the_odds_api", "https://api.the-odds-api.com/v4", (480, "month")
+    name, base = "the_odds_api", "https://api.the-odds-api.com/v4"
+
+    def spend(self, path=None, params=None, kind=None):
+        # /sports es gratuito; todas las consultas de mercados comparten el contador global.
+        if str(path or "").strip("/") == "sports":
+            return True
+        from ..ingest.base import SourceError
+        from ..ingest.odds_api import spend_odds_credits
+        params = params or {}
+        markets = [x for x in str(params.get("markets") or "h2h").split(",") if x]
+        regions = [x for x in str(params.get("regions") or "us").split(",") if x]
+        try:
+            spend_odds_credits(len(markets) * len(regions))
+            return True
+        except SourceError:
+            return False
 
     def key(self):
         return self._key if self._key is not None else env("ODDS_API_KEY")
@@ -134,10 +165,16 @@ class TheOddsApiClient(Base):
         ev = []
         for e in j:
             rows = []
+            market_updates = []
             for b in e.get("bookmakers", []):
                 for mk in b.get("markets", []):
                     if mk.get("key") != "spreads":
                         continue
+                    if mk.get("last_update"):
+                        try:
+                            market_updates.append(dt.datetime.fromisoformat(str(mk["last_update"]).replace("Z", "+00:00")))
+                        except (TypeError, ValueError):
+                            pass
                     o = {x["name"]: x for x in mk.get("outcomes", []) if x.get("name") in (e["home_team"], e["away_team"])}
                     h, a = o.get(e["home_team"]), o.get(e["away_team"])
                     if h and a and h.get("point") is not None and h.get("price") and a.get("price"):
@@ -146,7 +183,8 @@ class TheOddsApiClient(Base):
                 pt = Counter(r[0] for r in rows).most_common(1)[0][0]
                 same = [r for r in rows if r[0] == pt]
                 ev.append({"home": e["home_team"], "away": e["away_team"], "commence": e.get("commence_time"), "line": -pt,
-                           "price_home": st.median(r[1] for r in same), "price_away": st.median(r[2] for r in same), "books": len(same)})
+                           "price_home": st.median(r[1] for r in same), "price_away": st.median(r[2] for r in same), "books": len(same),
+                           "fetched_at": min(market_updates) if market_updates else None})
         return self.out(ev)
 
 

@@ -47,3 +47,19 @@ class AuditLog(Base):
     target_email: Mapped[Optional[str]] = mapped_column(String(254), nullable=True)
     timestamp: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     extra: Mapped[Optional[dict]] = mapped_column("metadata", JSON, nullable=True)
+
+
+class WsTicket(Base):
+    """Ticket efímero y de un solo uso para autenticar WebSockets desde navegadores."""
+    __tablename__ = "ws_tickets"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("authorized_users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
+class TaskLock(Base):
+    """Atomic distributed task lock with an owner token and expiry."""
+    __tablename__ = "task_locks"
+    name: Mapped[str] = mapped_column(String(200), primary_key=True)
+    owner_token: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)

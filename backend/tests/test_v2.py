@@ -2,13 +2,15 @@
 import datetime as dt
 import os
 import unittest
+from unittest.mock import patch
 
 import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
 from app.providers.base import BaseProvider                                      # noqa: E402
-from app.providers.registry import ProviderRegistry                              # noqa: E402
+from app.providers.registry import ProviderRegistry
+from app.config.settings import settings                              # noqa: E402
 
 NOW = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.timezone.utc)
 
@@ -38,8 +40,10 @@ class MemStore:
 class Fake(BaseProvider):
     def __init__(self, name, fail=False, data=None):
         self.name, self.category, self.fail, self.data = name, "odds", fail, data or [{"kickoff": NOW, "v": name}]
+        self.calls = 0
 
     def fetch(self, **_):
+        self.calls += 1
         if self.fail:
             raise SourceError("HTTP 429")
         return self.data
@@ -65,12 +69,41 @@ class RegistryTests(unittest.TestCase):
         r = self.reg(Fake("a", fail=True), Fake("b")).call("odds", league="x")
         self.assertEqual((r.provider, r.cached), ("b", False))
 
+    def test_fresh_cache_prevents_provider_request(self):
+        st = MemStore()
+        provider = Fake("a")
+        r = self.reg(provider, store=st)
+        r.call("odds", league="x", hours=48)
+        self.assertEqual(provider.calls, 1)
+        r.call("odds", league="x", hours=48)
+        self.assertEqual(provider.calls, 1)
+
     def test_cache_when_all_fail_and_datetime_roundtrip(self):
         st = MemStore()
         self.reg(Fake("a"), store=st).call("odds", league="x")                 # llena la caché
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st).call("odds", league="x")
         self.assertTrue(r.cached)
         self.assertEqual(r.data[0]["kickoff"], NOW)
+
+    def test_stale_cache_older_than_category_ttl_is_rejected(self):
+        st = MemStore()
+        key = "prov:odds:hours=48,league=x"
+        st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "stale"}]}
+        r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
+        with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds + 1):
+            with self.assertRaises(SourceError):
+                r.call("odds", league="x", hours=48)
+
+    def test_cache_within_category_ttl_is_allowed(self):
+        st = MemStore()
+        key = "prov:odds:hours=48,league=x"
+        st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "recent"}]}
+        r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
+        with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds - 1):
+            result = r.call("odds", league="x", hours=48)
+        self.assertTrue(result.cached)
+        self.assertEqual(result.data[0]["v"], "recent")
+        self.assertEqual(result.stale_seconds, settings.ttl_odds - 1)
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):

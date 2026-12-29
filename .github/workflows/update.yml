@@ -23,10 +23,8 @@ jobs:
           TZ_OFFSET: '-5'                              # tu huso horario (La Habana en invierno)
         run: python scripts/fetch.py
       - name: Registro v2
-        continue-on-error: true
         run: node scripts/ledger_v2.js
       - name: Registro transparente (pronósticos + liquidación)
-        continue-on-error: true      # si falla, los datos ya descargados se guardan igual
         env:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}   # opcional: 2ª fuente de resultados de fútbol
         run: python scripts/ledger.py
