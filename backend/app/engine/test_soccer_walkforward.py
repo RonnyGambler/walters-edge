@@ -105,3 +105,29 @@ def test_walk_forward_rejects_invalid_date_window_and_limits():
             assert False, "expected invalid limit"
         except ValueError:
             pass
+
+
+def test_walk_forward_excludes_duplicate_provider_fixture_targets():
+    with Session(_db()) as db:
+        home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=1)
+        away = Team(sport="SOC", name="Beta FC", short="Beta", api_id=2)
+        db.add_all([home, away])
+        db.flush()
+        original = _fixture(db, home, away, 4000, CUTOFF)
+        duplicate = Match(
+            sport="SOC", league="epl", ext_id="af-4000-duplicate",
+            fixture_id=4000, home_id=home.id, away_id=away.id,
+            kickoff=CUTOFF, status="final", home_score=1, away_score=0,
+        )
+        db.add(duplicate)
+        db.flush()
+
+        report = evaluate_soccer_walk_forward(
+            db, "epl", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            min_league_fixtures=30, min_team_matches=5,
+        )
+
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 1
+        assert report.fixtures == ()
