@@ -198,3 +198,50 @@ def test_quarantine_validator_rejects_canonical_row_in_archive():
             {sample["hash"]},
             {},
         )
+
+
+def test_inspect_month_keeps_earliest_prediction_and_latest_closing_line(tmp_path, monkeypatch):
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None and entry.get("stake") == 0
+        and entry.get("result", {}).get("status") == "pendiente"
+    )
+    ledger_dir = tmp_path / "ledger"
+    ledger_dir.mkdir()
+    monkeypatch.setattr(ledger, "LED", str(ledger_dir))
+
+    canonical = copy.deepcopy(sample)
+    original_close = canonical.get("close") or {}
+    base_time = dt.datetime.strptime(
+        sample["registered_at"], "%Y-%m-%dT%H:%M:%SZ"
+    )
+    duplicate_early = _with_registration(
+        sample, (base_time + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    duplicate_early["close"] = {
+        "line_home": original_close.get("line_home"),
+        "at": "2026-12-29T17:00:00Z",
+    }
+    duplicate_late = _with_registration(
+        sample, (base_time + dt.timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    duplicate_late["close"] = {
+        "line_home": 1.25,
+        "at": "2026-12-29T18:00:00Z",
+    }
+
+    (ledger_dir / "2026-12.json").write_text(
+        json.dumps({
+            "month": "2026-12",
+            "entries": [canonical, duplicate_early, duplicate_late],
+        }),
+        encoding="utf-8",
+    )
+
+    kept, archived, _manifest = reconcile.inspect_month("2026-12")
+
+    assert len(kept) == 1
+    assert len(archived) == 2
+    assert kept[0]["hash"] == canonical["hash"]
+    assert kept[0]["registered_at"] == canonical["registered_at"]
+    assert kept[0]["close"] == duplicate_late["close"]
