@@ -19,10 +19,17 @@ def _outcome(home_score: int, away_score: int) -> str:
     return "draw"
 
 
-def settle_soccer_shadow_predictions(db, *, limit: int = 500) -> int:
-    """Settle eligible final SOC 1X2 rows once; transaction is owned by caller."""
+def settle_soccer_shadow_predictions(
+    db, *, limit: int = 500, now: dt.datetime | None = None
+) -> int:
+    """Settle eligible final SOC 1X2 rows only after kickoff; caller owns transaction."""
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 5000:
         raise ValueError("limit must be an integer between 1 and 5000")
+
+    cutoff = now or dt.datetime.now(UTC)
+    if not isinstance(cutoff, dt.datetime) or cutoff.tzinfo is None or cutoff.utcoffset() is None:
+        raise ValueError("now must be a timezone-aware datetime")
+    cutoff = cutoff.astimezone(UTC)
 
     rows = db.execute(
         select(ShadowPrediction, Match)
@@ -33,6 +40,7 @@ def settle_soccer_shadow_predictions(db, *, limit: int = 500) -> int:
             or_(ShadowPrediction.result.is_(None), ShadowPrediction.result == JSON.NULL),
             Match.sport == "SOC",
             Match.status == "final",
+            Match.kickoff <= cutoff,
             Match.home_score.is_not(None),
             Match.away_score.is_not(None),
         )
@@ -58,6 +66,6 @@ def settle_soccer_shadow_predictions(db, *, limit: int = 500) -> int:
             "away_score": away_score,
             "settlement_method": "final_match_score",
         }
-        prediction.settled_at = dt.datetime.now(UTC)
+        prediction.settled_at = cutoff
         settled += 1
     return settled
