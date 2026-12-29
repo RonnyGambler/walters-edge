@@ -7,8 +7,8 @@ from app.engine.pipeline import validate_prediction_for_storage
 
 def prediction(
     *, stake=0.5, units=None, calibrated=True, complete=True,
-    outlier=False, odds=1.91, p_cal=0.6, p_raw=0.58,
-    p_implied=0.5, edge=10.0, max_units=2.0, side="home",
+    outlier=False, rotation_risk=False, odds=1.91, p_cal=0.6, p_raw=0.58,
+    p_implied=0.5, edge=6.0, max_units=2.0, side="home",
 ):
     return {
         "units": stake if units is None else units,
@@ -21,6 +21,7 @@ def prediction(
             "flags": {
                 "data_completeness": complete,
                 "outlier": outlier,
+                "rotation_risk": rotation_risk,
             },
         },
     }
@@ -51,6 +52,9 @@ def test_incomplete_prediction_can_be_persisted_only_without_stake():
     prediction(stake=0.5, units=0.5, p_raw=float("inf")),
     prediction(stake=0.5, units=0.5, edge=5.49),
     prediction(stake=0.5, units=0.5, edge=13.0, outlier=False),
+    prediction(stake=2.0, units=2.0, edge=6.0),
+    prediction(stake=0.5, units=0.5, edge=10.0),
+    prediction(stake=1.0, units=1.0, edge=8.0, rotation_risk=True),
 ])
 def test_unsafe_prediction_records_fail_closed(record):
     with pytest.raises(ValueError):
