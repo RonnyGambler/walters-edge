@@ -49,6 +49,8 @@ class SoccerWalkForwardReport:
     mean_log_loss: float | None
     fixtures: tuple[SoccerWalkForwardFixture, ...]
     engine_version: str = "soccer-xg-baseline-v0+soccer-poisson-xg-v1"
+    data_sources: tuple[str, ...] = ("api_football",)
+    availability_policy: str = "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff"
 
 
 def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.datetime, *,
