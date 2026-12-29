@@ -57,6 +57,8 @@ def test_walk_forward_predicts_using_only_games_before_tipoff():
         assert game.predicted_second_points > 0
         assert report.mean_absolute_error >= 0
         assert report.root_mean_squared_error >= 0
+        assert report.normalizer_versions == ("v1",)
+        assert report.invalid_targets == 0
 
 
 def test_walk_forward_skips_without_sufficient_pregame_history():
@@ -87,3 +89,18 @@ def test_walk_forward_rejects_invalid_window_and_limits():
             assert False, "expected invalid limit"
         except ValueError:
             pass
+
+
+def test_walk_forward_counts_malformed_target_pairs_as_skipped():
+    with Session(_db()) as db:
+        _row(
+            db, 777, "A", "B", game_date=CUTOFF,
+            observed_at=CUTOFF + dt.timedelta(hours=2), points=110,
+        )
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+        )
+        assert report.evaluated == 0
+        assert report.skipped == 1
+        assert report.invalid_targets == 1
+        assert report.normalizer_versions == ()
