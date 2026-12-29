@@ -1,0 +1,110 @@
+import datetime as dt
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.engine.nba_efficiency_data import load_nba_team_efficiency
+from app.models import NBATeamGameObservation
+
+
+UTC = dt.timezone.utc
+CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
+
+
+def _db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def _row(db, game_id, team, opponent, *, days_ago=10, observed_days_ago=9,
+         status="final", points=110, fga=85, fta=20, orb=10, turnovers=12,
+         version="v1"):
+    db.add(NBATeamGameObservation(
+        provider="test-provider", provider_game_id=str(game_id),
+        provider_team_id=team, opponent_provider_team_id=opponent,
+        game_date=CUTOFF - dt.timedelta(days=days_ago),
+        observed_at=CUTOFF - dt.timedelta(days=observed_days_ago),
+        status=status, points=points, field_goals_attempted=fga,
+        free_throws_attempted=fta, offensive_rebounds=orb,
+        turnovers=turnovers, normalizer_version=version,
+    ))
+
+
+def _game(db, game_id, *, days_ago=10, home_points=110, away_points=100):
+    _row(db, game_id, "A", "B", days_ago=days_ago, points=home_points)
+    _row(db, game_id, "B", "A", days_ago=days_ago, points=away_points)
+
+
+def test_team_loader_uses_only_paired_final_games_known_before_cutoff():
+    with Session(_db()) as db:
+        for index in range(6):
+            _game(db, index + 1, days_ago=10 + index)
+        # Not eligible: game starts at cutoff, observation arrives after cutoff,
+        # game is not final, or paired opponent row is missing.
+        _row(db, 20, "A", "B", days_ago=0, observed_days_ago=1)
+        _row(db, 21, "A", "B", days_ago=3, observed_days_ago=-1)
+        _row(db, 22, "A", "B", days_ago=4, status="scheduled")
+        _row(db, 23, "A", "B", days_ago=5)
+        db.flush()
+
+        result = load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=5
+        )
+        assert result is not None
+        assert result.games == 6
+        assert set(result.game_ids) == {str(i) for i in range(1, 7)}
+        assert result.as_of == CUTOFF
+        assert result.offensive_rating > 0
+        assert result.defensive_rating > 0
+        assert result.pace > 0
+
+
+def test_later_correction_does_not_leak_into_earlier_cutoff():
+    with Session(_db()) as db:
+        _game(db, 1)
+        _row(db, 1, "A", "B", days_ago=10, observed_days_ago=-1,
+             points=300, version="corrected-v2")
+        db.flush()
+        result = load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1
+        )
+        assert result is not None
+        assert result.offensive_rating == pytest.approx(110 / (85 + .44 * 20 - 10 + 12) * 100)
+        assert result.normalizer_versions == ("v1",)
+
+
+def test_loader_fails_closed_for_unpaired_or_malformed_games():
+    with Session(_db()) as db:
+        _row(db, 1, "A", "B")
+        _row(db, 2, "A", "C")
+        _row(db, 2, "C", "A", points=0)
+        db.flush()
+        assert load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1
+        ) is None
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"lookback_days": True}, {"lookback_days": 1.5},
+    {"limit": False}, {"limit": 0}, {"min_games": True},
+])
+def test_loader_rejects_invalid_limits(kwargs):
+    with Session(_db()) as db:
+        args = dict(db=db, provider="test-provider", provider_team_id="A",
+                    cutoff=CUTOFF)
+        args.update(kwargs)
+        with pytest.raises(ValueError):
+            load_nba_team_efficiency(**args)
+
+
+def test_loader_rejects_invalid_provider_identity_and_cutoff():
+    with Session(_db()) as db:
+        with pytest.raises(ValueError):
+            load_nba_team_efficiency(db, "", "A", CUTOFF)
+        with pytest.raises(ValueError):
+            load_nba_team_efficiency(db, "test-provider", "", CUTOFF)
+        with pytest.raises(ValueError, match="datetime"):
+            load_nba_team_efficiency(db, "test-provider", "A", "2026-12-29")
