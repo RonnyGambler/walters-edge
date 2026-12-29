@@ -103,7 +103,7 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
             *target_scope, Match.fixture_id.is_(None),
         )
     ) or 0
-    incomplete_score_fixture_ids = db.scalars(
+    incomplete_score_fixture_ids = set(db.scalars(
         select(Match.fixture_id)
         .where(
             *target_scope,
@@ -112,7 +112,23 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
             (Match.home_score.is_(None) | Match.away_score.is_(None)),
         )
         .group_by(Match.fixture_id)
-    ).all()
+    ).all())
+    malformed_target_fixture_ids = set(db.scalars(
+        select(Match.fixture_id)
+        .where(
+            *target_scope,
+            Match.fixture_id.is_not(None),
+            Match.fixture_id.not_in(duplicate_fixture_ids),
+            Match.home_score.is_not(None),
+            Match.away_score.is_not(None),
+            (
+                (Match.home_score < 0)
+                | (Match.away_score < 0)
+                | (Match.home_id == Match.away_id)
+            ),
+        )
+        .group_by(Match.fixture_id)
+    ).all())
 
     matches = db.scalars(
         select(Match).where(
@@ -120,28 +136,22 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
             Match.fixture_id.is_not(None),
             Match.home_score.is_not(None),
             Match.away_score.is_not(None),
+            Match.home_score >= 0,
+            Match.away_score >= 0,
+            Match.home_id != Match.away_id,
             Match.fixture_id.not_in(duplicate_fixture_ids),
         ).order_by(Match.kickoff, Match.id).limit(max_fixtures)
     ).all()
 
-    # A provider fixture ID must resolve to exactly one target Match row.
-    # Duplicate IDs, missing identities and incomplete score groups are
-    # counted once per invalid target (or once per identity-less row).
+    # Count invalid identities and malformed target groups over the complete
+    # requested window, before max_fixtures limits the evaluable sample.
     invalid_targets = (
         len(duplicate_fixture_ids)
         + int(missing_fixture_ids)
         + len(incomplete_score_fixture_ids)
+        + len(malformed_target_fixture_ids - incomplete_score_fixture_ids)
     )
-    valid_matches = []
-    for match in matches:
-        fixture_id = match.fixture_id
-        if (isinstance(fixture_id, bool) or not isinstance(fixture_id, int) or fixture_id < 1
-                or isinstance(match.home_score, bool) or not isinstance(match.home_score, int) or match.home_score < 0
-                or isinstance(match.away_score, bool) or not isinstance(match.away_score, int) or match.away_score < 0
-                or match.home_id == match.away_id):
-            invalid_targets += 1
-            continue
-        valid_matches.append(match)
+    valid_matches = matches
 
     engine = SoccerXGEngine(min_matches=min_team_matches)
     evaluated: list[SoccerWalkForwardFixture] = []
