@@ -66,7 +66,8 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
     compare against market odds, calibrate probabilities, or assign stakes.
     """
     from sqlalchemy import func, select
-    from ..models import Match
+    from sqlalchemy.orm import aliased
+    from ..models import Match, Team
 
     if not isinstance(league, str) or not league.strip():
         raise ValueError("league must be a non-empty string")
@@ -129,9 +130,28 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
         )
         .group_by(Match.fixture_id)
     ).all())
+    # A SOC fixture linked to a team from another sport is an invalid target,
+    # not merely a fixture with insufficient historical xG. Count it across
+    # the complete requested window before applying max_fixtures.
+    home_team, away_team = aliased(Team), aliased(Team)
+    cross_sport_fixture_ids = set(db.scalars(
+        select(Match.fixture_id)
+        .join(home_team, home_team.id == Match.home_id)
+        .join(away_team, away_team.id == Match.away_id)
+        .where(
+            *target_scope,
+            Match.fixture_id.is_not(None),
+            Match.fixture_id.not_in(duplicate_fixture_ids),
+            (home_team.sport != "SOC") | (away_team.sport != "SOC"),
+        )
+        .group_by(Match.fixture_id)
+    ).all())
 
     matches = db.scalars(
-        select(Match).where(
+        select(Match)
+        .join(home_team, home_team.id == Match.home_id)
+        .join(away_team, away_team.id == Match.away_id)
+        .where(
             *target_scope,
             Match.fixture_id.is_not(None),
             Match.home_score.is_not(None),
@@ -140,6 +160,8 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
             Match.away_score >= 0,
             Match.home_id != Match.away_id,
             Match.fixture_id.not_in(duplicate_fixture_ids),
+            home_team.sport == "SOC",
+            away_team.sport == "SOC",
         ).order_by(Match.kickoff, Match.id).limit(max_fixtures)
     ).all()
 
@@ -150,6 +172,8 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
         + int(missing_fixture_ids)
         + len(incomplete_score_fixture_ids)
         + len(malformed_target_fixture_ids - incomplete_score_fixture_ids)
+        + len(cross_sport_fixture_ids - incomplete_score_fixture_ids
+              - malformed_target_fixture_ids)
     )
     valid_matches = matches
 
