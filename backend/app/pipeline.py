@@ -474,10 +474,9 @@ def settle_predictions(db: Session) -> int:
             res = "push" if tot == r.line else ("win" if (tot > r.line) == (r.side == "over") else "loss")
         elif r.market == "spread" and r.line is not None:
             mg = (hs - as_) if r.side == "home" else (as_ - hs)
-            # The stored line is always home-relative. Convert it to the
-            # selected side before grading; away picks take the opposite line.
-            side_line = r.line if r.side == "home" else -r.line
-            res = "push" if mg + side_line == 0 else ("win" if mg + side_line > 0 else "loss")
+            # ModelPrediction.line is normalized to the selected team's side
+            # in both legacy and versioned writers.
+            res = "push" if mg + r.line == 0 else ("win" if mg + r.line > 0 else "loss")
         elif r.market == "h2h":
             res = "win" if ((hs > as_) if r.side == "home" else (as_ > hs)) else "loss"
         else:
