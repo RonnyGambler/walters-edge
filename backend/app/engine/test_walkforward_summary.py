@@ -49,6 +49,8 @@ def test_nba_summary_preserves_point_error_metrics_only():
         root_mean_squared_error=14.6,
         games=(),
         engine_version="nba-efficiency-test-v1",
+        invalid_targets=2,
+        normalizer_versions=("normalizer-v1", "normalizer-v2"),
     )
 
     summary = summarize_nba_report(report)
@@ -58,6 +60,8 @@ def test_nba_summary_preserves_point_error_metrics_only():
     assert summary.engine_version == "nba-efficiency-test-v1"
     assert (summary.start, summary.end) == (START, END)
     assert (summary.evaluated, summary.skipped, summary.total_candidates) == (30, 5, 35)
+    assert summary.invalid_targets == 2
+    assert summary.normalizer_versions == ("normalizer-v1", "normalizer-v2")
     assert [(m.name, m.value, m.unit) for m in summary.metrics] == [
         ("mean_absolute_error", 11.2, "points"),
         ("root_mean_squared_error", 14.6, "points"),
@@ -126,3 +130,27 @@ def test_nba_summary_rejects_empty_provider_scope():
     )
     with pytest.raises(ValueError):
         summarize_nba_report(report)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"normalizer_versions": ("v2", "v1")},
+        {"normalizer_versions": ("v1", "v1")},
+        {"normalizer_versions": ("",)},
+        {"normalizer_versions": ["v1"]},
+        {"invalid_targets": -1},
+        {"invalid_targets": 6},
+        {"invalid_targets": True},
+    ],
+)
+def test_nba_summary_rejects_invalid_provenance(overrides):
+    values = dict(
+        provider="provider", start=START, end=END,
+        evaluated=1, skipped=5, mean_absolute_error=1.0,
+        root_mean_squared_error=1.0, games=(),
+        normalizer_versions=("v1",), invalid_targets=1,
+    )
+    values.update(overrides)
+    with pytest.raises(ValueError):
+        summarize_nba_report(NBAWalkForwardReport(**values))
