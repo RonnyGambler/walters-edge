@@ -69,11 +69,14 @@ def get_or_create_sync_state(db: Session, scope: SyncScope) -> HistoricalSyncSta
 
 
 def begin_sync(db: Session, scope: SyncScope, *, at: dt.datetime | None = None) -> HistoricalSyncState:
+    if at is not None and not isinstance(at, dt.datetime):
+        raise ValueError("sync attempt timestamp must be a datetime")
+    stamp = at or now()
     row = get_or_create_sync_state(db, scope)
     row.status = "running"
-    row.last_attempt_at = at or now()
+    row.last_attempt_at = stamp
     row.error = None
-    row.updated_at = at or now()
+    row.updated_at = stamp
     return row
 
 
@@ -94,8 +97,12 @@ def finish_sync(
     error: str | None = None,
     at: dt.datetime | None = None,
 ) -> HistoricalSyncState:
-    if status not in {"partial", "complete", "failed"}:
+    if not isinstance(status, str) or status not in {"partial", "complete", "failed"}:
         raise ValueError("status must be partial, complete or failed")
+    if cursor is not None and (not isinstance(cursor, str) or len(cursor) > 120):
+        raise ValueError("sync cursor must be a string of at most 120 characters")
+    if at is not None and not isinstance(at, dt.datetime):
+        raise ValueError("sync completion timestamp must be a datetime")
     counts = (fetched, inserted, updated, skipped, rejected)
     if any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in counts):
         raise ValueError("sync counters must be non-negative integers")
