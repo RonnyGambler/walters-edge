@@ -66,3 +66,47 @@ def test_epl_backfill_rejects_dates_outside_selected_season_boundaries():
         )
         assert result.returncode == 2
         assert "date range must fall within the selected football season" in result.stderr
+
+
+
+def test_epl_cli_exits_nonzero_when_reconciliation_is_incomplete(monkeypatch):
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("backfill_epl_history_test", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    class DummySession:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def commit(self):
+            pass
+
+    monkeypatch.setattr(module.settings, "api_football_key", "test-key")
+    monkeypatch.setattr(module, "SessionLocal", DummySession)
+    monkeypatch.setattr(module, "ApiFootball", lambda: object())
+    monkeypatch.setattr(
+        module,
+        "sync_next_fixture_page",
+        lambda *args, **kwargs: {"done": True, "status": "awaiting_reconciliation"},
+    )
+    monkeypatch.setattr(
+        module,
+        "reconcile_fixture_backfill",
+        lambda *args, **kwargs: {"status": "partial", "complete": False},
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(SCRIPT), "--season", "2025", "--start", "2025-08-01",
+            "--end", "2026-05-31", "--max-pages", "1",
+        ],
+    )
+
+    assert module.main() == 2
