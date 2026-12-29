@@ -39,7 +39,7 @@ def _with_registration(sample, registered_at):
 def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monkeypatch):
     sample = next(
         entry for entry in ledger.load_month("2026-12")
-        if entry.get("line_home") is not None
+        if entry.get("line_home") is not None and entry.get("stake") == 0 and entry.get("result", {}).get("status") == "pendiente"
     )
     ledger_dir = tmp_path / "ledger"
     data_dir = tmp_path / "data"
@@ -110,7 +110,7 @@ def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monk
 def test_quarantine_merge_rejects_changed_canonical_identity():
     sample = next(
         entry for entry in ledger.load_month("2026-12")
-        if entry.get("line_home") is not None
+        if entry.get("line_home") is not None and entry.get("stake") == 0 and entry.get("result", {}).get("status") == "pendiente"
     )
     duplicate = _with_registration(sample, "2026-12-29T00:00:00Z")
     row = {
@@ -135,7 +135,7 @@ VALIDATE_SPEC.loader.exec_module(validate_ledger)
 def test_validate_csv_rejects_rows_that_diverge_from_monthly_json(tmp_path, monkeypatch):
     sample = next(
         entry for entry in ledger.load_month("2026-12")
-        if entry.get("line_home") is not None
+        if entry.get("line_home") is not None and entry.get("stake") == 0 and entry.get("result", {}).get("status") == "pendiente"
     )
     monkeypatch.setattr(ledger, "LED", str(tmp_path))
     ledger.save_month("2026-12", [copy.deepcopy(sample)])
