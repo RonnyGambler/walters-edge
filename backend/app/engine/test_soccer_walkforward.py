@@ -162,3 +162,32 @@ def test_walk_forward_counts_missing_fixture_identity_and_incomplete_scores():
         assert report.invalid_targets == 2
         assert report.skipped == 2
         assert report.fixtures == ()
+
+
+
+def test_walk_forward_counts_malformed_targets_beyond_max_fixtures():
+    with Session(_db()) as db:
+        home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=1)
+        away = Team(sport="SOC", name="Beta FC", short="Beta", api_id=2)
+        db.add_all([home, away])
+        db.flush()
+        # This valid target sorts first and fills the capped evaluation slice.
+        _fixture(db, home, away, 6001, CUTOFF)
+        # A malformed target outside that slice must still be in the denominator.
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="negative-final-score",
+            fixture_id=6002, home_id=home.id, away_id=away.id,
+            kickoff=CUTOFF + dt.timedelta(minutes=1), status="final",
+            home_score=-1, away_score=0,
+        ))
+        db.flush()
+
+        report = evaluate_soccer_walk_forward(
+            db, "epl", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            max_fixtures=1, min_league_fixtures=30, min_team_matches=5,
+        )
+
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 2
+        assert report.fixtures == ()
