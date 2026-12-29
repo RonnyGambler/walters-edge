@@ -151,6 +151,16 @@ def _row(u: AuthorizedUser) -> dict:
             "created_at": u.created_at.isoformat() if u.created_at else None, "last_login": u.last_login.isoformat() if u.last_login else None}
 
 
+def _lock_active_admins(db: Session) -> list[AuthorizedUser]:
+    """Serialize admin privilege reductions against the complete active-admin set."""
+    return db.scalars(
+        select(AuthorizedUser)
+        .where(AuthorizedUser.role == "admin", AuthorizedUser.status == "active")
+        .order_by(AuthorizedUser.email)
+        .with_for_update()
+    ).all()
+
+
 def _admins_left(db: Session, excluding: str) -> int:
     return len(db.scalars(select(AuthorizedUser).where(AuthorizedUser.role == "admin", AuthorizedUser.status == "active", AuthorizedUser.email != excluding)).all())
 
@@ -196,8 +206,17 @@ def patch_user(email: str, body: UserPatch, admin: AuthorizedUser = Depends(requ
     if body.role is not None and body.role not in ("admin", "user"):
         raise HTTPException(422, "role debe ser admin o user")
     lowering = (body.status == "suspended") or (body.role == "user" and u.role == "admin")
-    if lowering and u.role == "admin" and _admins_left(db, email) == 0:
-        raise HTTPException(409, "No puedes dejar el sistema sin ningún admin activo")
+    if lowering and u.role == "admin":
+        # Lock every active admin in a deterministic order before counting. A
+        # plain COUNT permits two concurrent requests to suspend each other's
+        # last-admin protection and leave the system without an administrator.
+        _lock_active_admins(db)
+        u = db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email).with_for_update())
+        if u is None:
+            raise HTTPException(404, "Usuario no encontrado")
+        lowering = (body.status == "suspended") or (body.role == "user" and u.role == "admin")
+        if lowering and u.role == "admin" and _admins_left(db, email) == 0:
+            raise HTTPException(409, "No puedes dejar el sistema sin ningún admin activo")
     if body.status and body.status != u.status:
         audit(db, admin.email, "suspend" if body.status == "suspended" else "reactivate", email)
         if body.status == "suspended":
@@ -218,8 +237,13 @@ def delete_user(email: str, admin: AuthorizedUser = Depends(require_admin), db: 
     u = db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email))
     if not u:
         raise HTTPException(404, "Usuario no encontrado")
-    if u.role == "admin" and _admins_left(db, email) == 0:
-        raise HTTPException(409, "No puedes borrar al último admin activo")
+    if u.role == "admin" and u.status == "active":
+        _lock_active_admins(db)
+        u = db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email).with_for_update())
+        if u is None:
+            raise HTTPException(404, "Usuario no encontrado")
+        if u.role == "admin" and u.status == "active" and _admins_left(db, email) == 0:
+            raise HTTPException(409, "No puedes borrar al último admin activo")
     u.status = "deleted"          # soft delete
     _revoke_user_tokens(db, u.id)
     audit(db, admin.email, "delete", email)
