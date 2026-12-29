@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 import pytest
 
@@ -227,6 +227,22 @@ def test_team_loader_rejects_cross_sport_opponent_identity():
                      opponent="Alpha FC", gf=1, ga=2, xg_for=1.0, xg_against=1.4,
                      source="api_football", updated_at=played + dt.timedelta(hours=3)),
         ])
+        db.flush()
+
+        assert load_verified_team_xg(db, home.id, TARGET) == []
+        assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
+
+
+
+def test_loaders_reject_paired_team_stats_that_conflict_with_final_score():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        _fixture(db, home, away, 1951)
+        # Provider xG rows claim a different score than the canonical fixture.
+        home_stat = db.scalar(select(TeamStat).where(
+            TeamStat.fixture_id == 1951, TeamStat.team_id == home.id,
+        ))
+        home_stat.gf = 9
         db.flush()
 
         assert load_verified_team_xg(db, home.id, TARGET) == []
