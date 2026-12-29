@@ -315,7 +315,7 @@ def atomic_write(path, content):
 
 
 def validate_month_name(month):
-    if not isinstance(month, str) or not re.fullmatch(r'\\d{4}-(0[1-9]|1[0-2])', month):
+    if not isinstance(month, str) or not re.fullmatch(r'\d{4}-(0[1-9]|1[0-2])', month):
         raise ValueError('Mes de ledger inválido: %r' % (month,))
     return month
 
