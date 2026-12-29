@@ -36,8 +36,14 @@ def project_game(*, home_off_rating: float, home_def_rating: float,
     values = (home_off_rating, home_def_rating, away_off_rating, away_def_rating,
               home_pace, away_pace, league_off_rating, home_court_points,
               home_adjustment, away_adjustment)
-    if any(not isfinite(float(value)) for value in values):
-        raise ValueError("NBA inputs must be finite")
+    # Reject bools and numeric strings: silently coercing either can hide
+    # malformed provider data (bool is a subclass of int in Python).
+    if any(
+        not isinstance(value, (int, float)) or isinstance(value, bool)
+        or not isfinite(float(value))
+        for value in values
+    ):
+        raise ValueError("NBA inputs must be finite numeric values (not bools or strings)")
     if min(home_off_rating, home_def_rating, away_off_rating, away_def_rating,
            home_pace, away_pace, league_off_rating) <= 0:
         raise ValueError("ratings, pace and league average must be > 0")
