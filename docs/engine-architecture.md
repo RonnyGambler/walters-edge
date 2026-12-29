@@ -178,3 +178,27 @@ This step establishes safe storage and auditability only; it does not yet connec
 the soccer xG or NBA efficiency model to production data or create real shadow
 forecasts. The next stage is a strictly as-of data adapter for soccer first,
 followed by a verified NBA box-score/possession data source.
+
+
+## NBA provider-neutral box-score contract (2026-12-29)
+
+`backend/app/engine/nba_data_contract.py` now defines a read-only normalized
+team-game record and derives possessions using FGA + 0.44 × FTA − offensive
+rebounds + turnovers. A game contributes only when the provider/game identity
+has exactly two reciprocal team rows, both records are final, and the game
+date and observation timestamp are strictly earlier than the requested cutoff.
+Duplicate team rows, missing counterparts, mismatched opponents, invalid counts,
+naive timestamps, and incomplete games fail closed.
+
+The as-of aggregator computes team offensive rating, defensive rating, and pace
+from paired box-score observations, and returns no estimate below its explicit
+minimum-game parameter. It retains provider provenance and a contract version.
+This is a pure validation/calculation layer: it does not call a provider, persist
+statistics, choose a data vendor, or connect to the live pipeline. The default
+minimum of five games is a research guardrail, not a validated production
+threshold.
+
+Before ingestion is enabled, the selected provider must be checked for field
+definitions, possession semantics, historical coverage, stable game/team IDs,
+correction behavior, rate limits, licensing, retention/display rights, and cost.
+Historical backfills must remain progressive by requested team/game windows.
