@@ -181,3 +181,44 @@ class SocT(unittest.TestCase):
         with patch("app.engine.soccer_xg_data.load_verified_team_xg",
                    side_effect=[[object()] * 5, [object()] * 4]):
             self.assertFalse(data.xg_ok(fx))
+
+
+class StoreLineTests(unittest.TestCase):
+    def test_versioned_prediction_persists_selected_side_spread_line(self):
+        from app.models import ModelPrediction
+        from app.engine import calibration as cal
+
+        class DB:
+            def __init__(self):
+                self.rows = []
+            def scalar(self, statement):
+                return None
+            def add(self, row):
+                self.rows.append(row)
+
+        for side, expected_line in (("home", -3.5), ("away", 3.5)):
+            db = DB()
+            data = PL.Data.__new__(PL.Data)
+            data.db = db
+            fx = dict(FX, kickoff=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2))
+            row = {
+                "sport": "NBA", "league": "nba", "side": side, "odds": 1.91,
+                "p_raw": 0.55, "p_cal": 0.55, "p_implied_novig": 0.5,
+                "edge_pct": 0.0, "stake": 0.0, "flags": {"outlier": False},
+            }
+            output = {
+                "p14": row, "side": side, "units": 0.0, "p7": 0.0, "p6": 0.0,
+                "p1": {"missing": []}, "p12": {"flags": [], "max_units": 3.0},
+                "home_advantage": 0.0,
+            }
+            odds = {
+                "line": 3.5, "price_home": 1.91, "price_away": 1.91,
+                "books": 6, "fetched_at": dt.datetime.now(dt.timezone.utc),
+            }
+            with patch.object(PL, "validate_prediction_for_storage"), \\
+                 patch.object(cal, "production_engine_version", return_value="walters-core-v2"), \\
+                 patch("app.pipeline._save_pred"):
+                data.store(fx, output, odds)
+            stored = next(item for item in db.rows if isinstance(item, ModelPrediction))
+            self.assertEqual(stored.side, side)
+            self.assertEqual(stored.line, expected_line)
