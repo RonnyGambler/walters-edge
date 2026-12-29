@@ -63,7 +63,7 @@ class ApiFootball:
         hit = cache.get_json(key)
         if hit is not None:
             return hit
-        budget = max(0, int(settings.api_football_daily_request_budget))
+        budget = max(1, int(settings.api_football_daily_request_budget))
         day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
         if budget:
             try:
@@ -88,7 +88,7 @@ class ApiFootball:
         hit = cache.get_json(key)
         if hit is not None:
             return hit
-        budget = max(0, int(settings.api_football_daily_request_budget))
+        budget = max(1, int(settings.api_football_daily_request_budget))
         day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
         if budget:
             try:
