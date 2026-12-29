@@ -88,6 +88,9 @@ def _merge_quarantine_rows(
             or original is None
             or meta.get("hash") != original["hash"]
             or meta.get("registered_at") != original["registered_at"]
+            or entry["hash"] == original["hash"]
+            or (str(entry.get("registered_at", "")), entry["hash"])
+            <= (str(original.get("registered_at", "")), original["hash"])
         ):
             raise ValueError("quarantine row does not match current canonical registration: " + entry["id"])
         if entry.get("stake") != 0 or (entry.get("result") or {}).get("status") != "pendiente":
