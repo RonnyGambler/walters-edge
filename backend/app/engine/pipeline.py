@@ -58,7 +58,7 @@ def validate_prediction_for_storage(output):
     if not finite_number(max_units) or max_units < 0 or max_units > 3.0 or stake > max_units:
         raise ValueError("prediction stake exceeds its valid maximum")
 
-    calibrated = calibration.get("calibrated")
+    calibrated = calibration.get("calibrated", False)
     complete = flags.get("data_completeness")
     outlier = flags.get("outlier")
     if not all(isinstance(value, bool) for value in (calibrated, complete, outlier)):
