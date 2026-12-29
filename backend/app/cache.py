@@ -147,7 +147,9 @@ def reserve_daily_budget(key: str, limit: int, ttl: int = 172800) -> Optional[in
         local current = tonumber(redis.call('GET', KEYS[1]) or '0')
         if current >= tonumber(ARGV[1]) then return 0 end
         current = redis.call('INCR', KEYS[1])
-        if current == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) end
+        if redis.call('TTL', KEYS[1]) < 0 then
+            redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+        end
         return current
         """
         try:
@@ -171,8 +173,13 @@ def reserve_daily_budget(key: str, limit: int, ttl: int = 172800) -> Optional[in
             now = _now()
             current = 0
             if row is not None and (row.expires_at is None or row.expires_at > now):
-                value = row.value if isinstance(row.value, dict) else {}
-                raw_count = value.get("count", 0)
+                if isinstance(row.value, dict):
+                    raw_count = row.value.get("count", 0)
+                elif isinstance(row.value, int) and not isinstance(row.value, bool):
+                    # Backward compatibility: the previous counter stored a bare integer.
+                    raw_count = row.value
+                else:
+                    raise ValueError("stored daily budget counter is invalid")
                 if not isinstance(raw_count, int) or isinstance(raw_count, bool) or raw_count < 0:
                     raise ValueError("stored daily budget counter is invalid")
                 current = raw_count
