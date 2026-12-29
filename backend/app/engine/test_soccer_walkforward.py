@@ -131,3 +131,34 @@ def test_walk_forward_excludes_duplicate_provider_fixture_targets():
         assert report.invalid_targets == 1
         assert report.skipped == 1
         assert report.fixtures == ()
+
+
+
+def test_walk_forward_counts_missing_fixture_identity_and_incomplete_scores():
+    with Session(_db()) as db:
+        home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=1)
+        away = Team(sport="SOC", name="Beta FC", short="Beta", api_id=2)
+        db.add_all([home, away])
+        db.flush()
+        db.add_all([
+            Match(
+                sport="SOC", league="epl", ext_id="missing-fixture-id",
+                fixture_id=None, home_id=home.id, away_id=away.id,
+                kickoff=CUTOFF, status="final", home_score=1, away_score=0,
+            ),
+            Match(
+                sport="SOC", league="epl", ext_id="missing-final-score",
+                fixture_id=5001, home_id=home.id, away_id=away.id,
+                kickoff=CUTOFF, status="final", home_score=None, away_score=0,
+            ),
+        ])
+        db.flush()
+
+        report = evaluate_soccer_walk_forward(
+            db, "epl", CUTOFF, CUTOFF + dt.timedelta(days=1),
+        )
+
+        assert report.evaluated == 0
+        assert report.invalid_targets == 2
+        assert report.skipped == 2
+        assert report.fixtures == ()
