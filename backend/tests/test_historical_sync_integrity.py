@@ -73,3 +73,32 @@ def test_finish_sync_compares_naive_and_aware_window_timestamps_as_utc():
     assert row.window_start is None
     assert row.window_end is None
     assert row.last_success_at is None
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"cursor": 12}, "sync cursor"),
+        ({"cursor": "x" * 121}, "sync cursor"),
+        ({"at": "2026-12-29T00:00:00Z"}, "completion timestamp"),
+        ({"status": []}, "status must"),
+    ],
+)
+def test_finish_sync_rejects_invalid_cursor_timestamp_and_status(kwargs, message):
+    row = state()
+    with pytest.raises(ValueError, match=message):
+        finish_sync(row=row, db=None, status=kwargs.pop("status", "partial"), **kwargs)
+    assert row.status == "running"
+    assert row.cursor is None
+    assert row.records_fetched == 0
+
+
+def test_begin_sync_rejects_invalid_timestamp_before_state_creation():
+    from app.engine.historical_sync import begin_sync, SyncScope
+
+    with pytest.raises(ValueError, match="attempt timestamp"):
+        begin_sync(
+            db=None,
+            scope=SyncScope("test", "SOC", "epl", "fixtures"),
+            at="2026-12-29T00:00:00Z",
+        )
