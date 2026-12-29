@@ -15,14 +15,16 @@ alembic upgrade head
 # 3a) CSV legado: análisis exploratorio, no elegible para activar apuestas
 python ../scripts/walkforward_calibrate.py --csv partidos.csv --block-days 14
 # 3b) generar candidatos separados NBA y SOC desde predicciones liquidadas/versionadas
-python ../scripts/build_sport_calibration_candidates.py
+python ../scripts/build_sport_calibration_candidates.py  # salida segura: app/engine/calibration_candidates/
 # 3c) evaluar SOC 1X2 shadow con holdout cronológico (solo descriptivo)
 python ../scripts/evaluate_soccer_shadow.py --train-fraction 0.7 --min-group 30
 # (prueba sintética: python ../scripts/walkforward_calibrate.py --synthetic; nunca elegible)
 
-# 4) revisar calibration_nba.json y calibration_soc.json:
+# 4) revisar los candidatos separados en backend/app/engine/calibration_candidates/:
+#    calibration_candidate_nba.json y calibration_candidate_soc.json.
+#    Nunca se sobrescriben los archivos live calibration_nba.json/calibration_soc.json.
 #    deporte, versión, procedencia, >=300 filas, train/holdout cronológico,
-#    Brier y log-loss. Los candidatos siempre se escriben active=false. El evaluador SOC shadow informa Brier y log-loss OOS; no calibra ni activa. Se requieren al menos 300 observaciones holdout para considerar suficiente la muestra; los grupos por liga/temporada/versión con menos de 30 filas se marcan como baja muestra. Las métricas son descriptivas y no prueban edge por sí solas.
+#    Brier y log-loss. Los candidatos siempre se escriben active=false y en una carpeta separada; no alteran los archivos live. Tras la revisión y aprobación operativa, copiar manualmente solo el candidato aprobado al archivo live correspondiente antes de usar el endpoint de activación. El evaluador SOC shadow informa Brier y log-loss OOS; no calibra ni activa. Se requieren al menos 300 observaciones holdout para considerar suficiente la muestra; los grupos por liga/temporada/versión con menos de 30 filas se marcan como baja muestra. Las métricas son descriptivas y no prueban edge por sí solas.
 # 5) consultar estado y activar manualmente solo el deporte elegible:
 #    GET  /api/admin/calibration/sports/NBA
 #    POST /api/admin/calibration/sports/NBA/activate
