@@ -7,6 +7,7 @@ from datetime import date, datetime
 
 
 OUTCOMES = ("home_win", "draw", "away_win")
+MIN_HOLDOUT_SAMPLE = 300
 
 
 def validate_observation(prediction, result):
@@ -72,6 +73,8 @@ def season_for(kickoff):
 
 def evaluate_shadow_rows(rows, *, train_fraction=0.7, min_group=30):
     """Validate rows, produce chronological holdout metrics and descriptive groups."""
+    if isinstance(min_group, bool) or not isinstance(min_group, int) or min_group < 1:
+        raise ValueError("min_group must be a positive integer")
     valid, rejected = [], 0
     for row in rows:
         try:
@@ -113,6 +116,7 @@ def evaluate_shadow_rows(rows, *, train_fraction=0.7, min_group=30):
         "notes": [
             "Holdout is strictly later than the training dates.",
             "Group metrics are descriptive; groups below min_group are low-sample.",
+            "A holdout below 300 observations is insufficient for performance conclusions.",
             "No calibration, live prediction, stake, or activation is performed.",
         ],
     }
