@@ -153,7 +153,7 @@ def apply_month(month: str) -> dict:
     # safe: existing hashes are merged idempotently instead of aborting.
     ledger.atomic_write(
         archive_path,
-        json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+        json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n",
     )
     if archived:
         ledger.save_month(month, canonical)
@@ -168,7 +168,7 @@ def apply_month(month: str) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     ledger.atomic_write(
         os.path.join(ledger.DATA, "ledger_summary.json"),
-        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\\n",
+        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\n",
     )
     return {
         "month": month,
