@@ -3,7 +3,7 @@
 1) REGISTRA cada partido del slate con el motor Walters (backend/app/engine/walters_core.py); el pronóstico queda BLOQUEADO al registrarse.
 2) LIQUIDA los partidos terminados (ESPN -> NHL/MLB/API-Football/TheSportsDB; si dos fuentes discrepan => 'disputado').
 3) Publica docs/data/ledger/AAAA-MM.json|csv y docs/data/ledger_summary.json (los ve docs/registro.html). El historial de git es la prueba de fecha."""
-import csv, datetime as dt, hashlib, importlib, json, math, os, re, sys, types, unicodedata, urllib.request
+import csv, datetime as dt, hashlib, importlib, io, json, math, os, re, sys, tempfile, types, unicodedata, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, 'docs', 'data')
@@ -295,6 +295,25 @@ def mpath(month, ext='json'):
     return os.path.join(LED, month + '.' + ext)
 
 
+def atomic_write(path, content):
+    """Replace one ledger artifact atomically; a crash must not truncate its prior version."""
+    directory = os.path.dirname(path) or '.'
+    os.makedirs(directory, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=directory)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def load_month(month):
     payload = jload(mpath(month), {'month': month, 'entries': []})
     if not isinstance(payload, dict) or payload.get('month') != month or not isinstance(payload.get('entries'), list):
@@ -305,16 +324,21 @@ def load_month(month):
 def save_month(month, entries):
     os.makedirs(LED, exist_ok=True)
     entries.sort(key=lambda x: (x['kickoff_utc'], x['id']))
-    with open(mpath(month), 'w', encoding='utf-8') as f:
-        f.write('{"month":"%s","entries":[\n%s\n]}\n' % (month, ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries)))
-    with open(mpath(month, 'csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(FIELDS)
-        for x in entries:
-            r = x.get('result') or {}
-            w.writerow([x['id'], x['sport'], x['league'], x['date'], x['time'], x['home'], x['away'], x['tier'], x['side'], x['pick'], x['line_home'], x['line_source'], x['p_raw'],
-                        x['edge_pct'], x['delta'], x['stake'], x['registered_at'], (x.get('close') or {}).get('line_home'), r.get('status'), r.get('score'), r.get('units'),
-                        r.get('clv_pts'), '+'.join(r.get('sources') or []), x['hash']])
+    body = '{"month":"%s","entries":[\\n%s\\n]}\\n' % (
+        month,
+        ',\\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries),
+    )
+    atomic_write(mpath(month), body)
+
+    buffer = io.StringIO(newline='')
+    writer = csv.writer(buffer)
+    writer.writerow(FIELDS)
+    for x in entries:
+        r = x.get('result') or {}
+        writer.writerow([x['id'], x['sport'], x['league'], x['date'], x['time'], x['home'], x['away'], x['tier'], x['side'], x['pick'], x['line_home'], x['line_source'], x['p_raw'],
+                         x['edge_pct'], x['delta'], x['stake'], x['registered_at'], (x.get('close') or {}).get('line_home'), r.get('status'), r.get('score'), r.get('units'),
+                         r.get('clv_pts'), '+'.join(r.get('sources') or []), x['hash']])
+    atomic_write(mpath(month, 'csv'), buffer.getvalue())
 
 
 def wilson(w, n, z=1.96):
@@ -393,8 +417,10 @@ def run(now=None, fallbacks=None, slate=None, results=None):
         if es or os.path.exists(mpath(m)):
             save_month(m, es)
     allent = [x for f in sorted(os.listdir(LED)) if f.endswith('.json') for x in load_month(f[:-5])] if os.path.isdir(LED) else []
-    with open(os.path.join(DATA, 'ledger_summary.json'), 'w', encoding='utf-8') as f:
-        json.dump(summary(allent, now), f, ensure_ascii=False, indent=1)
+    atomic_write(
+        os.path.join(DATA, 'ledger_summary.json'),
+        json.dumps(summary(allent, now), ensure_ascii=False, indent=1) + '\\n',
+    )
     print('registro: %d nuevos, %d líneas de cierre, %d liquidados, total %d' % (nw, upd, st, len(allent)))
     return allent
 
