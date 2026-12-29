@@ -12,17 +12,17 @@ from app.models import Match, ModelPrediction, Team
 
 
 @pytest.mark.parametrize(
-    ("side", "home_line", "home_score", "away_score", "expected"),
+    ("side", "selected_line", "home_score", "away_score", "expected"),
     [
-        ("away", -3.5, 100, 98, "win"),
-        ("away", -3.5, 100, 95, "loss"),
-        ("away", 3.0, 100, 103, "push"),
+        ("away", 3.5, 100, 98, "win"),
+        ("away", 3.5, 100, 95, "loss"),
+        ("away", -3.0, 100, 103, "push"),
         ("home", -3.5, 105, 100, "win"),
         ("home", -3.5, 103, 100, "loss"),
     ],
 )
 def test_spread_settlement_uses_selected_side_line(
-    side, home_line, home_score, away_score, expected
+    side, selected_line, home_score, away_score, expected
 ):
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -43,7 +43,7 @@ def test_spread_settlement_uses_selected_side_line(
         original_updated_at = kickoff - dt.timedelta(minutes=10)
         row = ModelPrediction(
             match_id=match.id, match_date=kickoff, sport="NBA", league="nba",
-            market="spread", side=side, line=home_line, odds=1.91,
+            market="spread", side=side, line=selected_line, odds=1.91,
             p_raw=0.55, p_cal=0.55, edge_pct=0.0, stake=0.0,
             calibrated=False, outlier=False, engine_version="walters-core-v2",
             updated_at=original_updated_at,
