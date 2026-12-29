@@ -322,6 +322,7 @@ def test_duplicate_fixture_ids_in_provider_page_are_rejected_before_upserts():
     
 def test_fixture_id_collision_owned_by_another_provider_is_rejected():
     import pytest
+    from app.engine.historical_backfill import _upsert_fixture
     from app.models import Team
 
     engine = _db()
@@ -339,10 +340,7 @@ def test_fixture_id_collision_owned_by_another_provider_is_rejected():
         db.commit()
 
         with pytest.raises(ValueError, match="fixture identity conflict"):
-            _upsert = __import__(
-                "app.engine.historical_backfill", fromlist=["_upsert_fixture"]
-            )._upsert_fixture
-            _upsert(db, "epl", _fixture(1))
+            _upsert_fixture(db, "epl", _fixture(1))
         db.rollback()
         preserved = db.scalar(select(Match).where(Match.ext_id == "other-provider-1"))
         assert preserved is not None
