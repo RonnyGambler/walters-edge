@@ -22,12 +22,12 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}   # opcional
           TZ_OFFSET: '-5'                              # tu huso horario (La Habana en invierno)
         run: python scripts/fetch.py
-      - name: Registro v2
-        run: node scripts/ledger_v2.js
       - name: Registro transparente (pronósticos + liquidación)
         env:
           APIFOOTBALL_KEY: ${{ secrets.APIFOOTBALL_KEY }}   # opcional: 2ª fuente de resultados de fútbol
         run: python scripts/ledger.py
+      - name: Registro v2
+        run: node scripts/ledger_v2.js
       - name: Guardar cambios
         run: |
           git config user.name "walters-bot"
