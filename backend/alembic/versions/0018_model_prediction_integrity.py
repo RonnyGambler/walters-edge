@@ -39,7 +39,11 @@ def upgrade():
         "odds", "edge_pct", "result", "calibrated", "outlier",
     }
     if not required.issubset(columns):
-        return
+        missing = sorted(required - columns)
+        raise RuntimeError(
+            "cannot enforce ModelPrediction integrity constraints: "
+            f"model_predictions is missing columns {missing}"
+        )
 
     invalid = bind.execute(sa.text(
         "SELECT COUNT(*) FROM model_predictions WHERE "
