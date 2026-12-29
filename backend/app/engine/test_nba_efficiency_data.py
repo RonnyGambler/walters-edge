@@ -137,3 +137,29 @@ def test_league_baseline_returns_none_without_minimum_history():
         assert load_nba_league_efficiency(
             db, "test-provider", CUTOFF, min_games=5
         ) is None
+
+
+def test_latest_observation_wins_when_provider_corrects_game_date_backwards():
+    with Session(_db()) as db:
+        # The first version has a later game_date but was observed earlier.
+        _game(db, 700, days_ago=8)
+        # The provider later corrects the game date backwards and updates both rows.
+        _row(db, 700, "A", "B", days_ago=10, observed_days_ago=7,
+             points=130, version="corrected-v2")
+        _row(db, 700, "B", "A", days_ago=10, observed_days_ago=7,
+             points=120, version="corrected-v2")
+        db.flush()
+
+        team = load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1
+        )
+        league = load_nba_league_efficiency(
+            db, "test-provider", CUTOFF, min_games=1
+        )
+        possessions = 85 + .44 * 20 - 10 + 12
+        assert team is not None
+        assert team.offensive_rating == pytest.approx(130 / possessions * 100)
+        assert team.normalizer_versions == ("corrected-v2",)
+        assert league is not None
+        assert league.offensive_rating == pytest.approx(250 / (2 * possessions) * 100)
+        assert league.normalizer_versions == ("corrected-v2",)
