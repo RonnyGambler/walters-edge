@@ -104,3 +104,27 @@ def test_walk_forward_counts_malformed_target_pairs_as_skipped():
         assert report.skipped == 1
         assert report.invalid_targets == 1
         assert report.normalizer_versions == ()
+
+
+def test_walk_forward_uses_latest_observation_when_game_date_is_corrected():
+    with Session(_db()) as db:
+        for index in range(35):
+            date = CUTOFF - dt.timedelta(days=10 + index)
+            _game(db, index + 1, date)
+        original_date = CUTOFF + dt.timedelta(hours=8)
+        corrected_date = CUTOFF + dt.timedelta(hours=6)
+        original_observed = CUTOFF + dt.timedelta(hours=10)
+        corrected_observed = CUTOFF + dt.timedelta(hours=12)
+        _game(db, 888, original_date, observed_at=original_observed,
+              first_points=115, second_points=105)
+        _game(db, 888, corrected_date, observed_at=corrected_observed,
+              first_points=125, second_points=95)
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            min_team_games=5, min_league_games=30,
+        )
+        assert report.evaluated == 1
+        assert report.invalid_targets == 0
+        assert report.games[0].cutoff == corrected_date
+        assert report.games[0].actual_first_points == 125
+        assert report.games[0].actual_second_points == 95
