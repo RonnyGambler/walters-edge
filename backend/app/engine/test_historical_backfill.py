@@ -471,3 +471,47 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
             ).delete()
             cleanup.commit()
         engine.dispose()
+
+
+def test_existing_api_football_external_id_with_conflicting_numeric_id_is_rejected():
+    import pytest
+    from app.engine.historical_backfill import _upsert_fixture
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        home = Team(sport="SOC", name="Existing Home", short="EH", api_id=1001)
+        away = Team(sport="SOC", name="Existing Away", short="EA", api_id=2001)
+        db.add_all([home, away])
+        db.flush()
+        existing = Match(
+            sport="SOC", league="epl", ext_id="af-1", fixture_id=999,
+            home_id=home.id, away_id=away.id,
+            kickoff=dt.datetime(2025, 8, 3, 15, tzinfo=UTC),
+        )
+        db.add(existing)
+        db.commit()
+
+        with pytest.raises(ValueError, match="fixture identity conflict"):
+            _upsert_fixture(db, "epl", _fixture(1))
+
+        db.rollback()
+        preserved = db.scalar(select(Match).where(Match.ext_id == "af-1"))
+        assert preserved.fixture_id == 999
+        assert preserved.home_id == home.id
+    engine.dispose()
+
+
+def test_fixture_with_invalid_team_identity_is_rejected_before_writes():
+    import pytest
+    from app.engine.historical_backfill import _upsert_fixture
+
+    engine = _db()
+    fixture = _fixture(1)
+    fixture["away_api_id"] = fixture["home_api_id"]
+    with Session(engine) as db:
+        with pytest.raises(ValueError, match="invalid or identical"):
+            _upsert_fixture(db, "epl", fixture)
+        db.rollback()
+        assert db.scalar(select(Match)) is None
+    engine.dispose()
