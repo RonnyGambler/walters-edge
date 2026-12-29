@@ -237,8 +237,13 @@ configured daily API budget for the account.
 - It is deliberately EPL-only for the first controlled run. LaLiga, Serie A, Bundesliga and Champions League remain later expansion steps after EPL reconciliation and coverage review.
 - No real provider backfill was launched by this code change. Before running one, confirm the configured key, remaining API-Football daily budget, provider season coverage, and intended date window. The default one-page cap is intentional.
 
+### Validation update — 2026-12-29
+- The latest staging HEAD `5a7c41b1c9c459b8d0a5b33cbbc19a930b06c822` passed both push and pull-request CI runs. The checks include database migrations, ledger validation, backend tests, PostgreSQL concurrency coverage, and the provider-free EPL CLI tests.
+- The CLI regression tests confirm that `--dry-run` prints the explicit EPL scope without an API key/provider call and that the hard page limit is rejected before provider use.
+- This is code/CI validation only. No API-Football page was fetched and no historical data coverage has been certified.
+
 ### Next sequence remains the original project plan
-1. Finish CI for the NBA append-only store/as-of reader and the EPL CLI.
+1. [x] Finish CI for the NBA append-only store/as-of reader and the EPL CLI.
 2. Run a small, explicitly budgeted Premier League season window, reconcile provider pages against distinct locally stored fixture IDs, and inspect corrections/coverage before extending the range.
 3. Wire selective fixture-statistics enrichment into the on-demand soccer analysis path only after its current cutoff/CI gates are green; preserve the existing shadow-only restriction.
 4. Expand soccer competitions progressively: LaLiga, Serie A, Bundesliga, then Champions League.
