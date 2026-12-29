@@ -56,6 +56,8 @@ def validate_shadow_input(*, kickoff: dt.datetime, feature_cutoff: dt.datetime,
         raise ValueError("feature_cutoff must be strictly before kickoff")
     if generated < cutoff:
         raise ValueError("predicted_at cannot precede feature_cutoff")
+    if generated >= start:
+        raise ValueError("predicted_at must be strictly before kickoff")
     _validate_finite(prediction)
 
 
