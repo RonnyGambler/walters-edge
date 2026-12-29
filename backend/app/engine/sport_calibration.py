@@ -13,6 +13,42 @@ from . import calibration as cal
 
 SUPPORTED_SPORTS = {"NBA", "SOC"}
 
+def load_versioned_prediction_rows(db, sport: str) -> tuple[list[tuple], str]:
+    """Load settled predictions only when their stored forecast timestamp predates kickoff."""
+    from sqlalchemy import select
+    from ..models import ModelPrediction
+
+    key = str(sport or "").upper()
+    if key not in SUPPORTED_SPORTS:
+        raise ValueError("sport must be NBA or SOC")
+    version = cal.production_engine_version(key)
+    query = (
+        select(
+            ModelPrediction.match_date,
+            ModelPrediction.p_raw,
+            ModelPrediction.result,
+            ModelPrediction.engine_version,
+        )
+        .where(
+            ModelPrediction.sport == key,
+            ModelPrediction.market == "spread",
+            ModelPrediction.result.in_(("win", "loss")),
+            ModelPrediction.p_raw.is_not(None),
+            ModelPrediction.engine_version == version,
+            ModelPrediction.updated_at < ModelPrediction.match_date,
+        )
+        .order_by(ModelPrediction.match_date, ModelPrediction.id)
+    )
+    rows = db.execute(query).all()
+    versions = {row.engine_version for row in rows if row.engine_version}
+    if len(versions) > 1:
+        raise RuntimeError(f"{key}: se encontraron varias versiones de motor: {sorted(versions)}")
+    return (
+        [(row.match_date, row.p_raw, int(row.result == "win")) for row in rows],
+        next(iter(versions)) if versions else version,
+    )
+
+
 
 def _date(value):
     if isinstance(value, dt.datetime):
