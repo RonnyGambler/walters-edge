@@ -300,17 +300,21 @@ def reconcile_fixture_backfill(
     window_end_exclusive = dt.datetime.combine(
         end_date + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc
     )
-    stored_ids = {
-        str(value) for value in db.scalars(
-            select(Match.fixture_id).where(
-                Match.sport == "SOC", Match.league == league,
-                Match.ext_id.like("af-%"),
-                Match.fixture_id.is_not(None),
-                Match.kickoff >= window_start,
-                Match.kickoff < window_end_exclusive,
-            )
-        ).all()
-    }
+    stored_rows = db.execute(
+        select(Match.ext_id, Match.fixture_id).where(
+            Match.sport == "SOC", Match.league == league,
+            Match.ext_id.like("af-%"),
+            Match.fixture_id.is_not(None),
+            Match.kickoff >= window_start,
+            Match.kickoff < window_end_exclusive,
+        )
+    ).all()
+    stored_ids = {str(fixture_id) for _, fixture_id in stored_rows}
+    # Check both representations of provider identity: the canonical external
+    # key and the numeric fixture_id column must encode the same API-Football ID.
+    external_ids_valid = all(
+        ext_id == f"af-{fixture_id}" for ext_id, fixture_id in stored_rows
+    )
     stored = len(stored_ids)
     fetched = state.records_fetched
     expected_ids = state.provider_record_ids or []
@@ -320,7 +324,7 @@ def reconcile_fixture_backfill(
         and len(expected_ids) == fetched
         and len(set(expected_ids)) == fetched
     )
-    if fetched <= 0 or stored <= 0 or stored != fetched or not manifest_valid or stored_ids != set(expected_ids):
+    if fetched <= 0 or stored <= 0 or stored != fetched or not manifest_valid or not external_ids_valid or stored_ids != set(expected_ids):
         state.status = "partial"
         state.error = (
             "empty provider history cannot be certified"
