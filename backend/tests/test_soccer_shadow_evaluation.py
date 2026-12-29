@@ -15,6 +15,9 @@ def _row(day, outcome="home_win", league="epl", version="xg-v1",
          prediction=None):
     return {
         "kickoff": dt.datetime(2026, 8, day, 18, tzinfo=UTC),
+        "feature_cutoff": dt.datetime(2026, 8, day, 17, tzinfo=UTC),
+        "predicted_at": dt.datetime(2026, 8, day, 17, 1, tzinfo=UTC),
+        "settled_at": dt.datetime(2026, 8, day, 20, tzinfo=UTC),
         "league": league, "season": "2026-2027", "engine_version": version,
         "prediction": prediction or {"home_win": .6, "draw": .2, "away_win": .2},
         "result": {"outcome": outcome},
@@ -84,3 +87,17 @@ def test_report_flags_holdout_below_300_as_insufficient():
 def test_rejects_invalid_min_group():
     with pytest.raises(ValueError):
         evaluate_shadow_rows([_row(day) for day in range(1, 8)], min_group=0)
+
+
+@pytest.mark.parametrize("field, value", [
+    ("feature_cutoff", dt.datetime(2026, 8, 1, 18, tzinfo=UTC)),
+    ("predicted_at", dt.datetime(2026, 8, 1, 18, tzinfo=UTC)),
+    ("predicted_at", dt.datetime(2026, 8, 1, 16, tzinfo=UTC)),
+    ("settled_at", dt.datetime(2026, 8, 1, 17, tzinfo=UTC)),
+])
+def test_evaluation_rejects_temporal_leakage(field, value):
+    row = _row(1)
+    row[field] = value
+    report = evaluate_shadow_rows([row])
+    assert report["n_valid"] == 0
+    assert report["n_rejected"] == 1
