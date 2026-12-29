@@ -1,0 +1,159 @@
+"""As-of NBA efficiency inputs from append-only, provider-stamped observations.
+
+Only completed games and observation versions available strictly before tipoff
+are eligible. This module performs no provider I/O and fails closed when the
+sample is too small or paired box-score rows are ambiguous.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from dataclasses import dataclass
+
+UTC = dt.timezone.utc
+
+
+def _utc(value: dt.datetime) -> dt.datetime:
+    if not isinstance(value, dt.datetime):
+        raise ValueError("cutoff must be a datetime")
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _positive_int(value, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+
+
+def _nonnegative_int(value, name: str) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _possessions(row) -> float | None:
+    values = (row.field_goals_attempted, row.free_throws_attempted,
+              row.offensive_rebounds, row.turnovers)
+    if not all(_nonnegative_int(value, name) for value, name in zip(
+        values, ("field_goals_attempted", "free_throws_attempted",
+                 "offensive_rebounds", "turnovers")
+    )):
+        return None
+    estimate = (row.field_goals_attempted + 0.44 * row.free_throws_attempted
+                - row.offensive_rebounds + row.turnovers)
+    return estimate if math.isfinite(estimate) and estimate > 0 else None
+
+
+@dataclass(frozen=True)
+class NBATeamEfficiency:
+    provider: str
+    provider_team_id: str
+    as_of: dt.datetime
+    games: int
+    offensive_rating: float
+    defensive_rating: float
+    pace: float
+    game_ids: tuple[str, ...]
+    normalizer_versions: tuple[str, ...]
+
+
+def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
+                             cutoff: dt.datetime, *, lookback_days: int = 420,
+                             limit: int = 20, min_games: int = 5) -> NBATeamEfficiency | None:
+    """Build pregame team ratings using latest known paired rows from prior games.
+
+    A version is eligible only when both game_date and observed_at are strictly
+    earlier than cutoff. Later corrections cannot rewrite an earlier backtest.
+    """
+    from sqlalchemy import select
+    from ..models import NBATeamGameObservation
+
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("provider must be a non-empty string")
+    if not isinstance(provider_team_id, str) or not provider_team_id.strip():
+        raise ValueError("provider_team_id must be a non-empty string")
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(limit, "limit")
+    _positive_int(min_games, "min_games")
+    target = _utc(cutoff)
+    since = target - dt.timedelta(days=lookback_days)
+
+    stmt = select(NBATeamGameObservation).where(
+        NBATeamGameObservation.provider == provider,
+        NBATeamGameObservation.game_date >= since,
+        NBATeamGameObservation.game_date < target,
+        NBATeamGameObservation.observed_at < target,
+        NBATeamGameObservation.status == "final",
+    ).order_by(
+        NBATeamGameObservation.game_date.desc(),
+        NBATeamGameObservation.observed_at.desc(),
+        NBATeamGameObservation.id.desc(),
+    )
+    rows = db.scalars(stmt).all()
+
+    # Keep the latest version visible at this historical cutoff for each team/game.
+    latest: dict[tuple[str, str], object] = {}
+    for row in rows:
+        key = (row.provider_game_id, row.provider_team_id)
+        if key not in latest:
+            latest[key] = row
+
+    by_game: dict[str, list] = {}
+    for row in latest.values():
+        by_game.setdefault(row.provider_game_id, []).append(row)
+
+    eligible = []
+    for game_id, pair in by_game.items():
+        if len(pair) != 2:
+            continue
+        first, second = pair
+        if first.provider_team_id == second.provider_team_id:
+            continue
+        if (first.opponent_provider_team_id != second.provider_team_id
+                or second.opponent_provider_team_id != first.provider_team_id):
+            continue
+        if first.game_date != second.game_date:
+            continue
+        if not all(_nonnegative_int(row.points, "points") and row.points > 0
+                   for row in pair):
+            continue
+        first_poss, second_poss = _possessions(first), _possessions(second)
+        if first_poss is None or second_poss is None:
+            continue
+        eligible.append((game_id, first, second, first_poss, second_poss))
+
+    eligible.sort(key=lambda item: _utc(item[1].game_date), reverse=True)
+    team_games = []
+    for game_id, first, second, first_poss, second_poss in eligible:
+        if first.provider_team_id == provider_team_id:
+            own, opponent, own_poss, opponent_poss = first, second, first_poss, second_poss
+        elif second.provider_team_id == provider_team_id:
+            own, opponent, own_poss, opponent_poss = second, first, second_poss, first_poss
+        else:
+            continue
+        team_games.append((
+            game_id,
+            own.points / own_poss * 100.0,
+            opponent.points / opponent_poss * 100.0,
+            (own_poss + opponent_poss) / 2.0,
+            own.normalizer_version,
+        ))
+
+    team_games = team_games[:limit]
+    if len(team_games) < min_games:
+        return None
+    count = len(team_games)
+    offensive = sum(row[1] for row in team_games) / count
+    defensive = sum(row[2] for row in team_games) / count
+    pace = sum(row[3] for row in team_games) / count
+    if not all(math.isfinite(value) and value > 0
+               for value in (offensive, defensive, pace)):
+        return None
+    return NBATeamEfficiency(
+        provider=provider,
+        provider_team_id=provider_team_id,
+        as_of=target,
+        games=count,
+        offensive_rating=offensive,
+        defensive_rating=defensive,
+        pace=pace,
+        game_ids=tuple(row[0] for row in team_games),
+        normalizer_versions=tuple(sorted({row[4] for row in team_games})),
+    )
