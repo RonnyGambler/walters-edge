@@ -33,6 +33,7 @@ class WalkForwardSummary:
     invalid_targets: int = 0
     data_sources: tuple[str, ...] = ()
     availability_policy: str = ""
+    invalid_targets: int = 0
 
     @property
     def total_candidates(self) -> int:
@@ -91,6 +92,9 @@ def _validate_soccer_provenance(report) -> tuple[str, ...]:
         raise ValueError("unsupported SOC availability policy")
     if sources != ("api_football",):
         raise ValueError("SOC evaluator requires the verified API-Football source")
+    invalid = report.invalid_targets
+    if isinstance(invalid, bool) or not isinstance(invalid, int) or invalid < 0 or invalid > report.skipped:
+        raise ValueError("invalid_targets must be between zero and skipped")
     return sources
 
 
@@ -110,6 +114,7 @@ def summarize_soccer_report(report: SoccerWalkForwardReport) -> WalkForwardSumma
         scope=report.league,
         data_sources=sources,
         availability_policy=report.availability_policy,
+        invalid_targets=report.invalid_targets,
         metrics=(
             _metric("brier_score", report.mean_brier, "multiclass_probability_score", maximum=2.0),
             _metric("log_loss", report.mean_log_loss, "nats_per_fixture"),
