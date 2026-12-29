@@ -10,6 +10,12 @@ from app.ingest.base import SourceError
 from app.providers.http_clients import ApiFootballClient
 
 
+@pytest.fixture(autouse=True)
+def _default_atomic_budget_reservation(monkeypatch):
+    monkeypatch.setattr("app.ingest.api_football.cache.reserve_daily_budget",
+                        lambda key, limit, ttl: 1)
+
+
 def test_api_football_reuses_cached_response(monkeypatch):
     monkeypatch.setattr(settings, "api_football_key", "test-key")
     store = {}
