@@ -40,8 +40,32 @@ def _team(db: Session, name: str, api_id: int) -> Team:
 
 def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
     fixture_id = fixture["fixture_id"]
+    if not isinstance(fixture_id, int) or isinstance(fixture_id, bool) or fixture_id <= 0:
+        raise ValueError("fixture contains an invalid API-Football fixture ID")
+    home_api_id, away_api_id = fixture.get("home_api_id"), fixture.get("away_api_id")
+    if (
+        not isinstance(home_api_id, int) or isinstance(home_api_id, bool) or home_api_id <= 0
+        or not isinstance(away_api_id, int) or isinstance(away_api_id, bool) or away_api_id <= 0
+        or home_api_id == away_api_id
+    ):
+        raise ValueError("fixture contains invalid or identical API-Football team IDs")
+    if not isinstance(fixture.get("home"), str) or not fixture["home"].strip():
+        raise ValueError("fixture contains an invalid home team name")
+    if not isinstance(fixture.get("away"), str) or not fixture["away"].strip():
+        raise ValueError("fixture contains an invalid away team name")
+    if fixture["home"].strip() == fixture["away"].strip():
+        raise ValueError("fixture home and away team names must differ")
+    kickoff = fixture.get("date")
+    if not isinstance(kickoff, dt.datetime) or kickoff.tzinfo is None or kickoff.utcoffset() is None:
+        raise ValueError("fixture kickoff must be a timezone-aware datetime")
+
     ext_id = f"af-{fixture_id}"
     match = db.scalar(select(Match).where(Match.league == league, Match.ext_id == ext_id))
+    if match is not None and (match.sport != "SOC" or match.fixture_id not in (None, fixture_id)):
+        raise ValueError(
+            f"fixture identity conflict for API-Football ID {fixture_id}: "
+            f"existing match has sport={match.sport!r}, fixture_id={match.fixture_id!r}"
+        )
     if match is None:
         # fixture_id is provider-scoped, not a globally safe identity. Never
         # adopt a row owned by another source merely because its numeric ID
@@ -54,9 +78,8 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
                 f"fixture identity conflict for API-Football ID {fixture_id}: "
                 f"existing match ext_id={collision.ext_id!r}"
             )
-    home = _team(db, fixture["home"], fixture["home_api_id"])
-    away = _team(db, fixture["away"], fixture["away_api_id"])
-    kickoff = fixture["date"]
+    home = _team(db, fixture["home"].strip(), home_api_id)
+    away = _team(db, fixture["away"].strip(), away_api_id)
     if match is None:
         match = Match(
             sport="SOC", league=league, ext_id=ext_id,
