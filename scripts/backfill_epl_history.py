@@ -74,6 +74,7 @@ def main() -> int:
 
     api = ApiFootball()
     results = []
+    exit_code = 0
     for _ in range(args.max_pages):
         with SessionLocal() as db:
             result = sync_next_fixture_page(
@@ -91,10 +92,12 @@ def main() -> int:
                     )
                     db.commit()
                 results.append({"reconciliation": reconciled})
+                if reconciled.get("complete") is not True:
+                    exit_code = 2
             break
 
     print(json.dumps({"plan": plan, "results": results}, default=str, indent=2))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
