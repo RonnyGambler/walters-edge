@@ -123,3 +123,25 @@ def test_quarantine_merge_rejects_changed_canonical_identity():
     }
     with pytest.raises(ValueError, match="current canonical registration"):
         reconcile._merge_quarantine_rows("2026-12", [sample], [row], [])
+
+
+VALIDATE_SPEC = importlib.util.spec_from_file_location(
+    "wolfedge_validate_ledger", ROOT / "scripts" / "validate_ledger.py"
+)
+validate_ledger = importlib.util.module_from_spec(VALIDATE_SPEC)
+VALIDATE_SPEC.loader.exec_module(validate_ledger)
+
+
+def test_validate_csv_rejects_rows_that_diverge_from_monthly_json(tmp_path, monkeypatch):
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None
+    )
+    monkeypatch.setattr(ledger, "LED", str(tmp_path))
+    ledger.save_month("2026-12", [copy.deepcopy(sample)])
+    validate_ledger.validate_csv("2026-12", [sample])
+
+    csv_path = tmp_path / "2026-12.csv"
+    csv_path.write_text(csv_path.read_text(encoding="utf-8") + "tampered,row\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="JSON/CSV mismatch"):
+        validate_ledger.validate_csv("2026-12", [sample])
