@@ -161,20 +161,15 @@ def build_candidate(sport: str, rows: Iterable[tuple], *, engine_version: str,
         metrics["brier_before"], metrics["brier_after"],
         metrics["logloss_before"], metrics["logloss_after"],
     )
-    # Fit final coefficients on all chronological OOS observations only after
-    # the holdout evaluation has been recorded. Candidate remains inactive.
-    try:
-        final_a, final_b = cal.fit_platt([p for _, p, _ in data], [y for _, _, y in data])
-    except ValueError as exc:
-        inactive["reason"] = f"muestra completa no calibrable para {sport}: {exc}"
-        return inactive
+    # Keep the holdout genuinely untouched: candidate coefficients come only
+    # from the earlier training partition used to produce the OOS metrics.
     enough_oos = len(holdout) >= cal.MIN_VERSIONED_CALIBRATION_ROWS
     eligible = bool(
         improved and enough_oos and provenance["verified"]
         and provenance["n_versioned"] >= cal.MIN_VERSIONED_CALIBRATION_ROWS
     )
     inactive.update({
-        "A": final_a, "B": final_b, "metrics": metrics,
+        "A": a, "B": b, "metrics": metrics,
         "eligible_for_admin_activation": eligible,
         "reason": (
             "mejora ambas métricas en holdout; requiere revisión y activación manual"
