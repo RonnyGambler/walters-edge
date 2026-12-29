@@ -196,3 +196,21 @@ def test_latest_correction_outside_lookback_does_not_resurrect_old_final_row():
         assert load_nba_league_efficiency(
             db, "test-provider", CUTOFF, min_games=1
         ) is None
+
+
+
+def test_loaders_reject_paired_rows_with_different_game_dates():
+    with Session(_db()) as db:
+        _game(db, 703, days_ago=10)
+        rows = db.query(NBATeamGameObservation).filter(
+            NBATeamGameObservation.provider_game_id == "703",
+        ).all()
+        rows[1].game_date = rows[1].game_date + dt.timedelta(minutes=1)
+        db.flush()
+
+        assert load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1,
+        ) is None
+        assert load_nba_league_efficiency(
+            db, "test-provider", CUTOFF, min_games=1,
+        ) is None
