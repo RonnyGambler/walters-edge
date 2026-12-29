@@ -180,27 +180,57 @@ class Data:
         return out
 
     def _soc_sync(self, day):
-        from sqlalchemy import select
         from ..engine.competition_resolver import resolve_all
-        from ..ingest.api_football import LEAGUE_IDS, season_for
-        from ..models import Match, Team
+        from ..ingest.api_football import LEAGUE_IDS
         from .. import cache
+        from .historical_backfill import _upsert_fixture
+
         ids = {v: k for k, v in LEAGUE_IDS.items()}
-        for k, r in resolve_all(lambda p, q: ((run(self.af.leagues(q["search"], q.get("type", "cup"))) or {}).get("data") or []), cache.get_json, cache.set_json).items():
-            if r:
-                ids[r["id"]] = k
-        r = run(self.af.fixtures(day))
-        for f in (r or {}).get("data") or []:
-            key = ids.get(f["league"]["id"])
-            if not key or f["fixture"]["status"]["short"] not in ("NS", "TBD"):
-                continue
-            h = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["home"]["id"]))
-            a = self.db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == f["teams"]["away"]["id"]))
-            if not (h and a) or self.db.scalar(select(Match.id).where(Match.league == key, Match.ext_id == str(f["fixture"]["id"]))):
-                continue
-            self.db.add(Match(sport="SOC", league=key, ext_id=str(f["fixture"]["id"]), home_id=h.id, away_id=a.id, kickoff=dt.datetime.fromisoformat(f["fixture"]["date"]),
-                              fixture_id=f["fixture"]["id"]))
-            cache.set_json(f"round:{key}:{f['fixture']['id']}", f["league"].get("round"), 7 * 86400)
+        for key, resolved in resolve_all(
+            lambda provider, query: ((run(self.af.leagues(query["search"], query.get("type", "cup"))) or {}).get("data") or []),
+            cache.get_json, cache.set_json,
+        ).items():
+            if resolved:
+                ids[resolved["id"]] = key
+
+        response = run(self.af.fixtures(day))
+        for fixture in (response or {}).get("data") or []:
+            try:
+                league_id = fixture["league"]["id"]
+                if not isinstance(league_id, int) or isinstance(league_id, bool):
+                    raise ValueError("provider fixture has an invalid league ID")
+                league = ids.get(league_id)
+                provider_fixture = fixture["fixture"]
+                status = provider_fixture["status"]["short"]
+                if not league or status not in ("NS", "TBD"):
+                    continue
+                kickoff = dt.datetime.fromisoformat(
+                    str(provider_fixture["date"]).replace("Z", "+00:00")
+                )
+                teams = fixture["teams"]
+                home, away = teams["home"], teams["away"]
+                goals = fixture.get("goals") or {}
+                _upsert_fixture(self.db, league, {
+                    "fixture_id": provider_fixture["id"],
+                    "date": kickoff,
+                    "status": status,
+                    "home": home["name"],
+                    "home_api_id": home["id"],
+                    "away": away["name"],
+                    "away_api_id": away["id"],
+                    "home_goals": goals.get("home"),
+                    "away_goals": goals.get("away"),
+                })
+                cache.set_json(
+                    f"round:{league}:{provider_fixture['id']}",
+                    fixture["league"].get("round"), 7 * 86400,
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                logj(
+                    "warning", "soccer_live_fixture_rejected",
+                    fixture=(fixture.get("fixture") or {}).get("id"),
+                    error=str(exc),
+                )
         self.db.flush()
 
     def _events(self, fx):
