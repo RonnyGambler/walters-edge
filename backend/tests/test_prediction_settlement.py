@@ -58,7 +58,10 @@ def test_spread_settlement_uses_selected_side_line(
             ModelPrediction.market == "spread",
         ))
         assert stored.result == expected
-        assert stored.updated_at == original_updated_at
+        stored_stamp = stored.updated_at
+        if stored_stamp.tzinfo is None:
+            stored_stamp = stored_stamp.replace(tzinfo=dt.timezone.utc)
+        assert stored_stamp == original_updated_at
     finally:
         db.close()
         engine.dispose()
