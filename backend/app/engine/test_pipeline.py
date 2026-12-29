@@ -215,10 +215,10 @@ class StoreLineTests(unittest.TestCase):
                 "line": 3.5, "price_home": 1.91, "price_away": 1.91,
                 "books": 6, "fetched_at": dt.datetime.now(dt.timezone.utc),
             }
-            with patch.object(PL, "validate_prediction_for_storage"), \\
-                 patch.object(cal, "production_engine_version", return_value="walters-core-v2"), \\
-                 patch("app.pipeline._save_pred"):
-                data.store(fx, output, odds)
+            with patch.object(PL, "validate_prediction_for_storage"):
+                with patch.object(cal, "production_engine_version", return_value="walters-core-v2"):
+                    with patch("app.pipeline._save_pred"):
+                        data.store(fx, output, odds)
             stored = next(item for item in db.rows if isinstance(item, ModelPrediction))
             self.assertEqual(stored.side, side)
             self.assertEqual(stored.line, expected_line)
