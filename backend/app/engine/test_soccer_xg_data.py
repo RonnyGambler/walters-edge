@@ -29,8 +29,10 @@ def _teams(db):
 
 def _fixture(db, home, away, fixture_id, *, days_ago=10, home_venue="H",
              home_opponent="Beta FC", away_venue="A", away_opponent="Alpha FC",
-             home_xg=1.4, away_xg=1.0, source="api_football", counterpart=True):
+             home_xg=1.4, away_xg=1.0, source="api_football", counterpart=True,
+             updated_at=None):
     played = TARGET - dt.timedelta(days=days_ago)
+    updated_at = updated_at or (played + dt.timedelta(hours=3))
     match = Match(sport="SOC", league="epl", ext_id=f"af-{fixture_id}", fixture_id=fixture_id,
                   home_id=home.id, away_id=away.id, kickoff=played, status="final",
                   home_score=2, away_score=1)
@@ -38,11 +40,11 @@ def _fixture(db, home, away, fixture_id, *, days_ago=10, home_venue="H",
     db.flush()
     db.add(TeamStat(team_id=home.id, fixture_id=fixture_id, date=played, venue=home_venue,
                     opponent=home_opponent, gf=2, ga=1, xg_for=home_xg, xg_against=1.0,
-                    source=source))
+                    source=source, updated_at=updated_at))
     if counterpart:
         db.add(TeamStat(team_id=away.id, fixture_id=fixture_id, date=played, venue=away_venue,
                         opponent=away_opponent, gf=1, ga=2, xg_for=away_xg, xg_against=1.4,
-                        source=source))
+                        source=source, updated_at=updated_at))
     db.flush()
 
 
@@ -137,3 +139,25 @@ def test_loaders_reject_non_datetime_cutoff():
             load_verified_team_xg(db, home.id, "2026-12-28")
         with pytest.raises(ValueError, match="datetime"):
             load_verified_league_xg(db, "epl", "2026-12-28")
+
+
+
+def test_team_loader_excludes_late_stat_corrections_after_as_of_cutoff():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        _fixture(
+            db, home, away, 1701, days_ago=10,
+            updated_at=TARGET + dt.timedelta(minutes=1),
+        )
+        assert load_verified_team_xg(db, home.id, TARGET) == []
+
+
+def test_league_baseline_excludes_late_stat_corrections_after_as_of_cutoff():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        for i in range(30):
+            _fixture(
+                db, home, away, 1800 + i, days_ago=10 + i,
+                updated_at=TARGET + dt.timedelta(minutes=1),
+            )
+        assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
