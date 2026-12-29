@@ -35,7 +35,8 @@ def test_api_football_reuses_cached_response(monkeypatch):
     assert api._get("fixtures", params) == [{"id": 1}]
     assert api._get("fixtures", params) == [{"id": 1}]
     assert len(calls) == 1
-    assert ttl_seen == [2 * 86400, 24 * 3600]
+    # Only the response cache is written here; budget accounting is atomic/shared.
+    assert ttl_seen == [24 * 3600]
 
 
 def test_api_football_cache_ttls_match_data_volatility():
