@@ -95,6 +95,11 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         ))
         if counterpart is None:
             continue
+        # The paired row must also have been available at the target cutoff.
+        # Filtering only the selected team's row would admit a later correction
+        # from the opponent into an otherwise historical feature snapshot.
+        if _utc(counterpart.updated_at) >= target:
+            continue
 
         expected_venue = "H" if is_home else "A"
         opposite_venue = "A" if is_home else "H"
