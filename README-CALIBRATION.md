@@ -23,7 +23,7 @@ python ../scripts/evaluate_soccer_shadow.py --train-fraction 0.7 --min-group 30
 # 4) revisar los candidatos separados en backend/app/engine/calibration_candidates/:
 #    calibration_candidate_nba.json y calibration_candidate_soc.json.
 #    Nunca se sobrescriben los archivos live calibration_nba.json/calibration_soc.json.
-#    deporte, versión, procedencia, >=300 filas, train/holdout cronológico,
+#    deporte, versión, procedencia, >=300 observaciones holdout OOS verificadas (no 300 filas totales), train/holdout cronológico,
 #    Brier y log-loss. Los candidatos siempre se escriben active=false y en una carpeta separada; no alteran los archivos live. Tras la revisión y aprobación operativa, copiar manualmente solo el candidato aprobado al archivo live correspondiente antes de usar el endpoint de activación. El evaluador SOC shadow informa Brier y log-loss OOS; no calibra ni activa. Se requieren al menos 300 observaciones holdout para considerar suficiente la muestra; los grupos por liga/temporada/versión con menos de 30 filas se marcan como baja muestra. Las métricas son descriptivas y no prueban edge por sí solas.
 # 5) consultar estado y activar manualmente solo el deporte elegible:
 #    GET  /api/admin/calibration/sports/NBA
@@ -32,7 +32,7 @@ python ../scripts/evaluate_soccer_shadow.py --train-fraction 0.7 --min-group 30
 #    POST /api/admin/calibration/sports/SOC/activate
 #    Para desactivar: POST /api/admin/calibration/sports/{NBA|SOC}/deactivate
 ```
-`ModelPrediction.engine_version` identifica la versión que generó cada probabilidad. El runtime carga `calibration_nba.json` o `calibration_soc.json` según el deporte; nunca usa la calibración del otro. La versión actual del pipeline WaltersCore es compartida (`walters-core-v2`), pero los parámetros Platt ya se almacenan y validan por deporte. NFL, MLB y NHL permanecen sin calibración aislada y no deben recomendar apuestas hasta que se preparen y validen sus propios candidatos. Los modelos experimentales `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` aún no están conectados a la ruta live. Las filas anteriores a la migración, sin versión, no sirven para activar Platt. `SPORT_CALIBRATION_DIR` puede señalar un directorio persistente; por defecto se usa el directorio de `CALIBRATION_FILE`. En Render el disco es efímero: configura un disco persistente. La activación administrativa comprueba deporte, versión, procedencia, al menos 300 predicciones y métricas hold-out.
+`ModelPrediction.engine_version` identifica la versión que generó cada probabilidad. El runtime carga `calibration_nba.json` o `calibration_soc.json` según el deporte; nunca usa la calibración del otro. La versión actual del pipeline WaltersCore es compartida (`walters-core-v2`), pero los parámetros Platt ya se almacenan y validan por deporte. NFL, MLB y NHL permanecen sin calibración aislada y no deben recomendar apuestas hasta que se preparen y validen sus propios candidatos. Los modelos experimentales `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` aún no están conectados a la ruta live. Las filas anteriores a la migración, sin versión, no sirven para activar Platt. `SPORT_CALIBRATION_DIR` puede señalar un directorio persistente; por defecto se usa el directorio de `CALIBRATION_FILE`. En Render el disco es efímero: configura un disco persistente. La activación administrativa comprueba deporte, versión, procedencia, al menos 300 observaciones OOS en holdout (con coincidencia entre n_oos y n_holdout) y métricas hold-out.
 
 ## Guardrails
 | Edge | Stake |
