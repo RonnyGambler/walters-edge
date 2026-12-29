@@ -72,3 +72,15 @@ def test_bad_rows_are_rejected_and_season_is_summer_based():
     report = evaluate_shadow_rows(rows)
     assert report["n_rejected"] == 1
     assert season_for(dt.date(2026, 2, 1)) == "2025-2026"
+
+
+def test_report_flags_holdout_below_300_as_insufficient():
+    rows = [_row(day) for day in range(1, 11)]
+    report = evaluate_shadow_rows(rows)
+    assert report["minimum_holdout_sample"] == 300
+    assert report["meets_minimum_holdout_sample"] is False
+
+
+def test_rejects_invalid_min_group():
+    with pytest.raises(ValueError):
+        evaluate_shadow_rows([_row(day) for day in range(1, 8)], min_group=0)
