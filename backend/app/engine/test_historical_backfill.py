@@ -1,5 +1,7 @@
 import datetime as dt
 
+import pytest
+
 from sqlalchemy import create_engine, delete, select
 from sqlalchemy.orm import Session
 
