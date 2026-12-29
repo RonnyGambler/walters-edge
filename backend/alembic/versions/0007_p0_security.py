@@ -46,17 +46,12 @@ def upgrade():
                 op.create_index(name, table, columns)
 
 
+
 def downgrade():
-    bind = op.get_bind()
-    tables = set(sa.inspect(bind).get_table_names())
-    for table, names in (
-        ("task_locks", ("ix_task_locks_expires_at",)),
-        ("ws_tickets", ("ix_ws_tickets_expires_at", "ix_ws_tickets_user_id")),
-    ):
-        if table not in tables:
-            continue
-        indexes = {item["name"] for item in sa.inspect(bind).get_indexes(table)}
-        for name in names:
-            if name in indexes:
-                op.drop_index(name, table_name=table)
-        op.drop_table(table)
+    # These tables may have existed before this revision (for example, when
+    # an ORM-created schema was partially provisioned). Since the migration
+    # cannot reliably distinguish pre-existing tables/indexes from objects it
+    # repaired, destructive rollback would risk deleting application data.
+    # Keep the schema objects in place; a later explicit cleanup migration or
+    # operator-reviewed maintenance step can remove them safely.
+    pass
