@@ -128,3 +128,23 @@ def test_walk_forward_uses_latest_observation_when_game_date_is_corrected():
         assert report.games[0].cutoff == corrected_date
         assert report.games[0].actual_first_points == 125
         assert report.games[0].actual_second_points == 95
+
+
+def test_walk_forward_does_not_resurrect_target_moved_outside_window():
+    with Session(_db()) as db:
+        for index in range(35):
+            date = CUTOFF - dt.timedelta(days=10 + index)
+            _game(db, index + 1, date)
+        _game(db, 889, CUTOFF + dt.timedelta(hours=8),
+              observed_at=CUTOFF + dt.timedelta(hours=10),
+              first_points=115, second_points=105)
+        _game(db, 889, CUTOFF + dt.timedelta(days=2),
+              observed_at=CUTOFF + dt.timedelta(hours=12),
+              first_points=125, second_points=95)
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            min_team_games=5, min_league_games=30,
+        )
+        assert report.evaluated == 0
+        assert report.games == ()
+        assert report.invalid_targets == 0
