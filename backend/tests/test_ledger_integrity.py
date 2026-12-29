@@ -76,3 +76,51 @@ def test_entry_loader_rejects_tampered_immutable_prediction_hash():
 def test_month_loader_rejects_path_traversal_month_names():
     with pytest.raises(ValueError, match="Mes de ledger inválido"):
         ledger.load_month("../2026-12")
+
+
+def test_ledger_run_preloads_future_slate_month_before_registering(monkeypatch, tmp_path):
+    import datetime as dt
+    from types import SimpleNamespace
+
+    source = next(
+        entry for entry in ledger.load_month("2027-01")
+        if entry.get("line_home") is not None
+    )
+    ledger_dir = tmp_path / "ledger"
+    data_dir = tmp_path / "data"
+    ledger_dir.mkdir()
+    data_dir.mkdir()
+    monkeypatch.setattr(ledger, "LED", str(ledger_dir))
+    monkeypatch.setattr(ledger, "DATA", str(data_dir))
+
+    for month in ("2026-11", "2026-12"):
+        (ledger_dir / f"{month}.json").write_text(
+            __import__("json").dumps({"month": month, "entries": []}),
+            encoding="utf-8",
+        )
+    (ledger_dir / "2027-01.json").write_text(
+        __import__("json").dumps({"month": "2027-01", "entries": [source]}),
+        encoding="utf-8",
+    )
+
+    league, date, home, away, time = source["id"].split("|")
+    game = {
+        "l": league, "d": date, "h": home, "a": away, "t": time,
+        "line": source["line_home"],
+    }
+    dummy_calibration = SimpleNamespace(load_params=lambda: {})
+    monkeypatch.setattr(ledger, "load_engine", lambda: (object(), dummy_calibration))
+    monkeypatch.setattr(ledger, "team_history", lambda results: {})
+    monkeypatch.setattr(ledger, "settle", lambda *args, **kwargs: 0)
+    monkeypatch.setattr(
+        ledger, "new_entry",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("duplicate fixture registration")),
+    )
+
+    result = ledger.run(
+        now=dt.datetime(2026, 12, 29, tzinfo=dt.timezone.utc),
+        slate={"tz": -5, "games": [game]},
+        results={},
+    )
+    assert len(result) == 1
+    assert result[0]["id"] == source["id"]
