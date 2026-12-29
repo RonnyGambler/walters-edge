@@ -29,6 +29,8 @@ class WalkForwardSummary:
     skipped: int
     scope: str
     metrics: tuple[WalkForwardMetric, ...]
+    normalizer_versions: tuple[str, ...] = ()
+    invalid_targets: int = 0
 
     @property
     def total_candidates(self) -> int:
@@ -51,6 +53,18 @@ def _validate_report_metadata(report, scope: str) -> None:
         raise ValueError("engine_version must be a non-empty string")
     if not isinstance(scope, str) or not scope.strip():
         raise ValueError("report scope must be a non-empty string")
+
+
+def _validate_nba_provenance(report) -> tuple[str, ...]:
+    versions = report.normalizer_versions
+    if (not isinstance(versions, tuple)
+            or any(not isinstance(value, str) or not value.strip() for value in versions)
+            or versions != tuple(sorted(set(versions)))):
+        raise ValueError("normalizer_versions must be a sorted tuple of unique non-empty strings")
+    invalid = report.invalid_targets
+    if isinstance(invalid, bool) or not isinstance(invalid, int) or invalid < 0 or invalid > report.skipped:
+        raise ValueError("invalid_targets must be between zero and skipped")
+    return versions
 
 
 def _metric(name: str, value: float | None, unit: str, *, maximum: float | None = None) -> WalkForwardMetric:
@@ -89,6 +103,7 @@ def summarize_nba_report(report: NBAWalkForwardReport) -> WalkForwardSummary:
         raise TypeError("report must be an NBAWalkForwardReport")
     _validate_counts(report.evaluated, report.skipped)
     _validate_report_metadata(report, report.provider)
+    versions = _validate_nba_provenance(report)
     return WalkForwardSummary(
         sport="NBA",
         engine_version=report.engine_version,
@@ -97,6 +112,8 @@ def summarize_nba_report(report: NBAWalkForwardReport) -> WalkForwardSummary:
         evaluated=report.evaluated,
         skipped=report.skipped,
         scope=report.provider,
+        normalizer_versions=versions,
+        invalid_targets=report.invalid_targets,
         metrics=(
             _metric("mean_absolute_error", report.mean_absolute_error, "points"),
             _metric("root_mean_squared_error", report.root_mean_squared_error, "points"),
