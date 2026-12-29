@@ -47,6 +47,8 @@ class NBAWalkForwardReport:
     root_mean_squared_error: float | None
     games: tuple[NBAWalkForwardGame, ...]
     engine_version: str = "nba-efficiency-pace-v1"
+    invalid_targets: int = 0
+    normalizer_versions: tuple[str, ...] = ()
 
 
 def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.datetime, *,
@@ -93,8 +95,10 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
         by_game.setdefault(row.provider_game_id, []).append(row)
 
     targets = []
+    invalid_targets = 0
     for game_id, pair in by_game.items():
         if len(pair) != 2:
+            invalid_targets += 1
             continue
         a, b = pair
         if (not game_id or not a.provider_team_id or not b.provider_team_id
@@ -104,13 +108,15 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
                 or a.game_date != b.game_date
                 or not isinstance(a.points, int) or isinstance(a.points, bool) or a.points <= 0
                 or not isinstance(b.points, int) or isinstance(b.points, bool) or b.points <= 0):
+            invalid_targets += 1
             continue
         targets.append((game_id, a, b))
     targets.sort(key=lambda item: _utc(item[1].game_date))
     targets = targets[:max_games]
 
     results: list[NBAWalkForwardGame] = []
-    skipped = 0
+    skipped = invalid_targets
+    normalizer_versions: set[str] = set()
     for game_id, a, b in targets:
         cutoff = _utc(a.game_date)
         # Deterministic side ordering only; there is no venue information in this schema.
@@ -143,6 +149,9 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
         except ValueError:
             skipped += 1
             continue
+        normalizer_versions.update(first_rating.normalizer_versions)
+        normalizer_versions.update(second_rating.normalizer_versions)
+        normalizer_versions.update(league.normalizer_versions)
         actual_by_team = {a.provider_team_id: a.points, b.provider_team_id: b.points}
         actual_first = actual_by_team[first_team.provider_team_id]
         actual_second = actual_by_team[second_team.provider_team_id]
@@ -170,4 +179,6 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
         provider=provider, start=start_boundary, end=end_boundary, evaluated=count,
         skipped=skipped, mean_absolute_error=mae,
         root_mean_squared_error=rmse, games=tuple(results),
+        invalid_targets=invalid_targets,
+        normalizer_versions=tuple(sorted(normalizer_versions)),
     )
