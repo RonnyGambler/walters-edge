@@ -476,11 +476,18 @@ def run(now=None, fallbacks=None, slate=None, results=None):
             raise ValueError('fecha inválida en slate: %r' % game.get('d')) from None
         mon(game['d'][:7])
     idx = {}
-    for es in months.values():
-        for entry in es:
-            previous = idx.get(entry['id'])
-            if previous is None or entry['registered_at'] < previous['registered_at']:
-                idx[entry['id']] = entry
+    for month, entries in months.items():
+        for entry in entries:
+            if entry['id'] in idx:
+                raise ValueError(
+                    'ID de fixture duplicado entre meses %s y %s: %s'
+                    % (idx[entry['id']]['_ledger_month'], month, entry['id'])
+                )
+            entry['_ledger_month'] = month
+            idx[entry['id']] = entry
+    for entries in months.values():
+        for entry in entries:
+            entry.pop('_ledger_month', None)
     nw = upd = 0
     for g in games:
         gid = '%s|%s|%s|%s|%s' % (g['l'], g['d'], g['h'], g['a'], g['t'])
