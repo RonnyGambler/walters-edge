@@ -14,7 +14,7 @@ depends_on = None
 TABLE = "model_predictions"
 CONSTRAINTS = {
     "ck_model_predictions_stake_bounds": "stake >= 0 AND stake <= 3",
-    "ck_model_predictions_side": "side IN ('home', 'away', 'none')",
+    "ck_model_predictions_side": "side IN ('home', 'away', 'none', 'over', 'under', 'yes', 'no')",
     "ck_model_predictions_p_raw": "p_raw IS NULL OR (p_raw >= 0 AND p_raw <= 1)",
     "ck_model_predictions_p_cal": "p_cal IS NULL OR (p_cal >= 0 AND p_cal <= 1)",
     "ck_model_predictions_p_implied": "p_implied_novig IS NULL OR (p_implied_novig >= 0 AND p_implied_novig <= 1)",
@@ -48,7 +48,7 @@ def upgrade():
     invalid = bind.execute(sa.text(
         "SELECT COUNT(*) FROM model_predictions WHERE "
         "stake < 0 OR stake > 3 "
-        "OR side NOT IN ('home', 'away', 'none') "
+        "OR side NOT IN ('home', 'away', 'none', 'over', 'under', 'yes', 'no') "
         "OR (p_raw IS NOT NULL AND (p_raw < 0 OR p_raw > 1)) "
         "OR (p_cal IS NOT NULL AND (p_cal < 0 OR p_cal > 1)) "
         "OR (p_implied_novig IS NOT NULL AND (p_implied_novig < 0 OR p_implied_novig > 1)) "
