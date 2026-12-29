@@ -125,10 +125,22 @@ def refresh(body: RefreshIn, db: Session = Depends(get_db)):
 
 @router.post("/api/auth/logout")
 def logout(body: RefreshIn, user: AuthorizedUser = Depends(require_auth), db: Session = Depends(get_db)):
-    rec = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token), RefreshToken.user_id == user.id))
+    # Use the same account-row lock as refresh/suspension so a concurrent
+    # rotation cannot insert a fresh family token after logout has revoked it.
+    locked_user = db.scalar(
+        select(AuthorizedUser).where(AuthorizedUser.id == user.id).with_for_update()
+    )
+    if locked_user is None:
+        return {"ok": True}
+    rec = db.scalar(select(RefreshToken).where(
+        RefreshToken.token_hash == hash_token(body.refresh_token),
+        RefreshToken.user_id == locked_user.id,
+    ))
     if rec:
         db.execute(update(RefreshToken).where(RefreshToken.family_id == rec.family_id).values(revoked=True))
         db.commit()
+    else:
+        db.rollback()
     return {"ok": True}
 
 
