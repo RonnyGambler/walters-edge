@@ -285,3 +285,28 @@ class HistoricalSyncState(Base):
     normalizer_version: Mapped[str] = mapped_column(String(40), default="v1")
     error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class NBATeamGameObservation(Base):
+    """Append-only, provider-stamped NBA team box-score observation."""
+    __tablename__ = "nba_team_game_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "provider_game_id", "provider_team_id", "observed_at",
+            name="uq_nba_team_game_observation_version",
+        ),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), index=True)
+    provider_game_id: Mapped[str] = mapped_column(String(80), index=True)
+    provider_team_id: Mapped[str] = mapped_column(String(80), index=True)
+    opponent_provider_team_id: Mapped[str] = mapped_column(String(80))
+    game_date: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(16))
+    points: Mapped[int] = mapped_column(Integer)
+    field_goals_attempted: Mapped[int] = mapped_column(Integer)
+    free_throws_attempted: Mapped[int] = mapped_column(Integer)
+    offensive_rebounds: Mapped[int] = mapped_column(Integer)
+    turnovers: Mapped[int] = mapped_column(Integer)
+    normalizer_version: Mapped[str] = mapped_column(String(40))
