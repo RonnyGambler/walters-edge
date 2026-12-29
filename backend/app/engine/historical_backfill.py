@@ -340,6 +340,19 @@ def reconcile_fixture_backfill(
     season: int,
 ) -> dict:
     """Mark a season complete only when stored distinct fixture IDs match all fetched rows."""
+    # Reconciliation is a state-changing operation too: reject malformed scope
+    # before deriving a ledger key or issuing any database query.
+    if (
+        not isinstance(start_date, dt.date) or isinstance(start_date, dt.datetime)
+        or not isinstance(end_date, dt.date) or isinstance(end_date, dt.datetime)
+    ):
+        raise ValueError("fixture backfill bounds must be calendar dates")
+    if not isinstance(season, int) or isinstance(season, bool) or season < 2000:
+        raise ValueError("fixture backfill season must be a valid start year")
+    if not isinstance(league, str) or not league.strip() or len(league) > 64:
+        raise ValueError("fixture backfill league must be a non-empty identifier")
+    if end_date < start_date:
+        raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
     state = get_or_create_sync_state(db, scope)
     if not state.cursor or not state.cursor.startswith("reconcile:"):
