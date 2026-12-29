@@ -17,6 +17,7 @@ celery.conf.beat_schedule = {
     "news-3h": {"task": "app.scheduler.refresh_news", "schedule": 3 * 3600},
     "weather-6h": {"task": "app.scheduler.refresh_weather", "schedule": 6 * 3600},
     "top5-2h": {"task": "app.scheduler.regenerate_top5", "schedule": settings.top5_interval_hours * 3600},
+    "soc-shadow-2h": {"task": "app.scheduler.collect_soccer_shadow", "schedule": settings.top5_interval_hours * 3600},
     "combo-2h": {"task": "app.scheduler.regenerate_combo", "schedule": settings.top5_interval_hours * 3600},
     "heartbeat-2min": {"task": "app.scheduler.celery_heartbeat", "schedule": 2 * 60},
     "self-ping-5min": {"task": "app.scheduler.self_ping", "schedule": 5 * 60},
@@ -24,7 +25,8 @@ celery.conf.beat_schedule = {
 }
 
 for _name in ("refresh_live_odds", "refresh_prematch_odds", "refresh_injuries", "refresh_news", "refresh_weather",
-              "regenerate_top5", "regenerate_combo", "recalculate_ratings_and_top5", "bootstrap"):
+              "regenerate_top5", "regenerate_combo", "collect_soccer_shadow",
+              "recalculate_ratings_and_top5", "bootstrap"):
     celery.task(name=f"app.scheduler.{_name}")(getattr(tasks, _name))
 
 
