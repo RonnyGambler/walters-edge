@@ -33,7 +33,9 @@ def _fixture(db, home, away, fixture_id, kickoff, *, home_xg=1.5, away_xg=1.0,
     ):
         db.add(TeamStat(
             team_id=team.id, fixture_id=fixture_id, date=kickoff,
-            venue=venue, opponent=opponent.name, gf=1, ga=1,
+            venue=venue, opponent=opponent.name,
+            gf=2 if venue == "H" else 1,
+            ga=1 if venue == "H" else 2,
             xg_for=xgf, xg_against=xga, source="api_football",
             updated_at=kickoff + dt.timedelta(hours=3),
         ))
