@@ -17,6 +17,7 @@ def main() -> int:
             continue
         month = filename[:-5]
         entries = ledger.load_month(month)
+        ledger.months[month] = entries
         for entry in entries:
             previous = seen.get(entry["id"])
             if previous is not None:
