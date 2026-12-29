@@ -69,6 +69,7 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
             Match.kickoff < target,
             TeamStat.date >= since,
             TeamStat.date < target,
+            TeamStat.updated_at < target,
         )
         .order_by(Match.kickoff.desc())
     )
