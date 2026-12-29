@@ -19,7 +19,7 @@ from app import cache
 cache._r = None  # force the PostgreSQL path; CI intentionally has no Redis service
 from app.auth.jwt_handler import hash_token, new_refresh_token
 from app.auth.models import AuthorizedUser, RefreshToken, TaskLock, WsTicket
-from app.auth.routes import RefreshIn, UserPatch, patch_user, refresh
+from app.auth.routes import RefreshIn, UserPatch, logout, patch_user, refresh
 from app.auth.dependencies import authenticate_websocket_ticket
 from app.db import SessionLocal, init_db
 
@@ -248,6 +248,62 @@ def test_refresh_cannot_issue_a_session_after_account_suspension_wins_the_lock()
             ).all()
             assert user.status == "suspended"
             assert tokens
+            assert all(token.revoked for token in tokens)
+    finally:
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            if user:
+                db.delete(user)
+                db.commit()
+
+
+def test_logout_cannot_be_undone_by_a_concurrent_refresh_rotation():
+    user_id = uuid.uuid4()
+    raw = new_refresh_token()
+    email = f"{user_id.hex}@example.test"
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as db:
+        user = AuthorizedUser(
+            id=user_id, email=email, hashed_password="unused",
+            role="user", status="active",
+        )
+        db.add(user)
+        db.add(RefreshToken(
+            user_id=user_id, token_hash=hash_token(raw), family_id=uuid.uuid4(),
+            rotation_counter=0, expires_at=now + dt.timedelta(days=1), revoked=False,
+        ))
+        db.commit()
+
+    started = threading.Event()
+
+    def attempt_refresh():
+        started.set()
+        with SessionLocal() as db:
+            try:
+                return refresh(RefreshIn(refresh_token=raw), db)
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        with SessionLocal() as logout_db:
+            locked_user = logout_db.scalar(
+                select(AuthorizedUser)
+                .where(AuthorizedUser.id == user_id)
+                .with_for_update()
+            )
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(attempt_refresh)
+                assert started.wait(timeout=3)
+                threading.Event().wait(0.2)
+                logout(RefreshIn(refresh_token=raw), user=locked_user, db=logout_db)
+                result = pending.result(timeout=5)
+                assert result == 401
+
+        with SessionLocal() as db:
+            tokens = db.scalars(
+                select(RefreshToken).where(RefreshToken.user_id == user_id)
+            ).all()
+            assert len(tokens) == 1
             assert all(token.revoked for token in tokens)
     finally:
         with SessionLocal() as db:
