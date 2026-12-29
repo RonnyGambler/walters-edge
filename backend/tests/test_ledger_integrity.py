@@ -46,3 +46,33 @@ def test_atomic_ledger_write_preserves_previous_file_if_replace_fails(tmp_path, 
     assert path.read_text(encoding="utf-8") == '{"entries":[]}'
     assert list(tmp_path.glob("*.tmp")) == []
     assert list(tmp_path.glob(".*.tmp")) == []
+
+
+def test_month_loader_validates_committed_hashes_and_paper_stake():
+    entries = ledger.load_month("2026-12")
+    assert entries
+    assert all(entry["stake"] == 0 for entry in entries)
+
+
+def test_month_loader_rejects_duplicate_fixture_ids(tmp_path, monkeypatch):
+    sample = ledger.load_month("2026-12")[0]
+    monkeypatch.setattr(ledger, "LED", str(tmp_path))
+    path = tmp_path / "2026-12.json"
+    path.write_text(
+        __import__("json").dumps({"month": "2026-12", "entries": [sample, sample]}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="ID duplicado"):
+        ledger.load_month("2026-12")
+
+
+def test_entry_loader_rejects_tampered_immutable_prediction_hash():
+    sample = dict(ledger.load_month("2026-12")[0])
+    sample["line_home"] = float(sample["line_home"]) + 1
+    with pytest.raises(ValueError, match="Hash de ledger inválido"):
+        ledger.validate_entry(sample, "2026-12")
+
+
+def test_month_loader_rejects_path_traversal_month_names():
+    with pytest.raises(ValueError, match="Mes de ledger inválido"):
+        ledger.load_month("../2026-12")
