@@ -61,7 +61,7 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
     arbitrary and home-court adjustment is neutral. This evaluates point accuracy,
     not home/away winner probabilities, market edge, calibration, or stakes.
     """
-    from sqlalchemy import select
+    from sqlalchemy import func, select
     from ..models import NBATeamGameObservation
 
     if not isinstance(provider, str) or not provider.strip():
@@ -75,23 +75,39 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
     if start_boundary >= end_boundary:
         raise ValueError("start must be earlier than end")
 
-    target_rows = db.scalars(select(NBATeamGameObservation).where(
-        NBATeamGameObservation.provider == provider,
-        NBATeamGameObservation.game_date >= start_boundary,
-        NBATeamGameObservation.game_date < end_boundary,
-        NBATeamGameObservation.status == "final",
-    ).order_by(
-        NBATeamGameObservation.observed_at.desc(),
-        NBATeamGameObservation.id.desc(),
-        NBATeamGameObservation.game_date,
-    )).all()
-    latest: dict[tuple[str, str], object] = {}
-    for row in target_rows:
-        key = (row.provider_game_id, row.provider_team_id)
-        if key not in latest:
-            latest[key] = row
+    # Select the latest provider version first, then apply the evaluation
+    # window and final-status filters. Otherwise a corrected date/status can
+    # leave an obsolete version inside the window and be scored as ground truth.
+    ranked = (
+        select(
+            NBATeamGameObservation.id.label("observation_id"),
+            func.row_number().over(
+                partition_by=(
+                    NBATeamGameObservation.provider_game_id,
+                    NBATeamGameObservation.provider_team_id,
+                ),
+                order_by=(
+                    NBATeamGameObservation.observed_at.desc(),
+                    NBATeamGameObservation.id.desc(),
+                ),
+            ).label("version_rank"),
+        )
+        .where(NBATeamGameObservation.provider == provider)
+        .subquery()
+    )
+    target_rows = db.scalars(
+        select(NBATeamGameObservation)
+        .join(ranked, NBATeamGameObservation.id == ranked.c.observation_id)
+        .where(
+            ranked.c.version_rank == 1,
+            NBATeamGameObservation.game_date >= start_boundary,
+            NBATeamGameObservation.game_date < end_boundary,
+            NBATeamGameObservation.status == "final",
+        )
+        .order_by(NBATeamGameObservation.game_date, NBATeamGameObservation.id)
+    ).all()
     by_game: dict[str, list] = {}
-    for row in latest.values():
+    for row in target_rows:
         by_game.setdefault(row.provider_game_id, []).append(row)
 
     targets = []
