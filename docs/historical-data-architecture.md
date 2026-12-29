@@ -260,3 +260,10 @@ No edge, profitability, production readiness, or live-stake eligibility is impli
 - This is an integrity safeguard only; it does not trigger provider calls or historical backfill.
 
 - Final fixture status and score fields are now validated before any team or match lookup/write. A malformed final response therefore cannot leave partial team aliases, kickoff changes, or match mutations even if a caller catches the validation error and continues its transaction.
+
+
+### Canonical live and historical soccer fixture identity (migration 0017)
+
+The live soccer sync previously stored API-Football fixture IDs as bare numeric ext_id strings, while the historical backfill used the provider-scoped af-<fixture_id> key. That split could create two local Match rows for one provider fixture. Migration 0017 converts only legacy SOC rows whose ext_id exactly equals their numeric fixture_id; it preflights collisions against an existing canonical key and aborts with both row IDs rather than merging records. Its downgrade is intentionally non-destructive because reverting to bare IDs would reintroduce provider ambiguity.
+
+The live Data._soc_sync path now reuses the historical worker's _upsert_fixture identity and team validation, so both paths use the same provider-scoped key, team mapping checks, score rules, and row locking. Invalid provider fixtures are logged and skipped; they are not inserted under a guessed identity. Regression tests cover migration collision refusal, canonical key reuse, duplicate prevention, and malformed team identity. This remains provider-code validation only: it does not initiate a provider request or backfill during this audit.
