@@ -251,3 +251,10 @@ configured daily API budget for the account.
 6. Integrate sport-specific engines in shadow, then perform separate chronological OOS evaluation and calibration (Brier, Log Loss, reliability, market comparison). Manual activation remains a final, evidence-gated step.
 
 No edge, profitability, production readiness, or live-stake eligibility is implied by the presence of these data components.
+
+
+### Provider team identity integrity — 2026-12-29
+- The team catalog now enforces a unique `(sport, api_id)` mapping at the database level, closing the concurrent-insert race that application-level duplicate checks alone cannot prevent.
+- Alembic migration `0016` checks for existing duplicate non-null provider IDs before creating the unique index. If duplicates are present, migration stops with the conflicting sport/provider ID so mappings can be reconciled deliberately; it does not silently merge or delete teams.
+- Multiple teams may still have a null provider ID. The invariant applies only to assigned provider identities and is scoped by sport.
+- This is an integrity safeguard only; it does not trigger provider calls or historical backfill.
