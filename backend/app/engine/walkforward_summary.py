@@ -41,12 +41,26 @@ def _validate_counts(evaluated: int, skipped: int) -> None:
             raise ValueError(f"{name} must be a non-negative integer")
 
 
-def _metric(name: str, value: float | None, unit: str) -> WalkForwardMetric:
+def _validate_report_metadata(report, scope: str) -> None:
+    for name, value in (("start", report.start), ("end", report.end)):
+        if not isinstance(value, dt.datetime) or value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"{name} must be a timezone-aware datetime")
+    if report.start >= report.end:
+        raise ValueError("report start must be earlier than end")
+    if not isinstance(report.engine_version, str) or not report.engine_version.strip():
+        raise ValueError("engine_version must be a non-empty string")
+    if not isinstance(scope, str) or not scope.strip():
+        raise ValueError("report scope must be a non-empty string")
+
+
+def _metric(name: str, value: float | None, unit: str, *, maximum: float | None = None) -> WalkForwardMetric:
     if value is not None:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValueError(f"{name} must be finite or None")
         if value < 0:
             raise ValueError(f"{name} cannot be negative")
+        if maximum is not None and value > maximum:
+            raise ValueError(f"{name} cannot exceed {maximum}")
     return WalkForwardMetric(name=name, value=value, unit=unit)
 
 
@@ -54,6 +68,7 @@ def summarize_soccer_report(report: SoccerWalkForwardReport) -> WalkForwardSumma
     if not isinstance(report, SoccerWalkForwardReport):
         raise TypeError("report must be a SoccerWalkForwardReport")
     _validate_counts(report.evaluated, report.skipped)
+    _validate_report_metadata(report, report.league)
     return WalkForwardSummary(
         sport="SOC",
         engine_version=report.engine_version,
@@ -63,7 +78,7 @@ def summarize_soccer_report(report: SoccerWalkForwardReport) -> WalkForwardSumma
         skipped=report.skipped,
         scope=report.league,
         metrics=(
-            _metric("brier_score", report.mean_brier, "multiclass_probability_score"),
+            _metric("brier_score", report.mean_brier, "multiclass_probability_score", maximum=2.0),
             _metric("log_loss", report.mean_log_loss, "nats_per_fixture"),
         ),
     )
@@ -73,6 +88,7 @@ def summarize_nba_report(report: NBAWalkForwardReport) -> WalkForwardSummary:
     if not isinstance(report, NBAWalkForwardReport):
         raise TypeError("report must be an NBAWalkForwardReport")
     _validate_counts(report.evaluated, report.skipped)
+    _validate_report_metadata(report, report.provider)
     return WalkForwardSummary(
         sport="NBA",
         engine_version=report.engine_version,
