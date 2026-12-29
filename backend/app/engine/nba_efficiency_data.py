@@ -62,7 +62,7 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
     A version is eligible only when both game_date and observed_at are strictly
     earlier than cutoff. Later corrections cannot rewrite an earlier backtest.
     """
-    from sqlalchemy import select
+    from sqlalchemy import func, select
     from ..models import NBATeamGameObservation
 
     if not isinstance(provider, str) or not provider.strip():
@@ -75,28 +75,43 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
     target = _utc(cutoff)
     since = target - dt.timedelta(days=lookback_days)
 
-    stmt = select(NBATeamGameObservation).where(
-        NBATeamGameObservation.provider == provider,
-        NBATeamGameObservation.game_date >= since,
-        NBATeamGameObservation.game_date < target,
-        NBATeamGameObservation.observed_at < target,
-        NBATeamGameObservation.status == "final",
-    ).order_by(
-        NBATeamGameObservation.observed_at.desc(),
-        NBATeamGameObservation.id.desc(),
-        NBATeamGameObservation.game_date.desc(),
+    # Rank every version known by the historical cutoff before applying
+    # game-date/status filters. Filtering first could resurrect an obsolete
+    # final row when a later correction moves the game or changes its status.
+    ranked = (
+        select(
+            NBATeamGameObservation.id.label("observation_id"),
+            func.row_number().over(
+                partition_by=(
+                    NBATeamGameObservation.provider_game_id,
+                    NBATeamGameObservation.provider_team_id,
+                ),
+                order_by=(
+                    NBATeamGameObservation.observed_at.desc(),
+                    NBATeamGameObservation.id.desc(),
+                ),
+            ).label("version_rank"),
+        )
+        .where(
+            NBATeamGameObservation.provider == provider,
+            NBATeamGameObservation.observed_at < target,
+        )
+        .subquery()
+    )
+    stmt = (
+        select(NBATeamGameObservation)
+        .join(ranked, NBATeamGameObservation.id == ranked.c.observation_id)
+        .where(
+            ranked.c.version_rank == 1,
+            NBATeamGameObservation.game_date >= since,
+            NBATeamGameObservation.game_date < target,
+            NBATeamGameObservation.status == "final",
+        )
     )
     rows = db.scalars(stmt).all()
 
-    # Keep the latest version visible at this historical cutoff for each team/game.
-    latest: dict[tuple[str, str], object] = {}
-    for row in rows:
-        key = (row.provider_game_id, row.provider_team_id)
-        if key not in latest:
-            latest[key] = row
-
     by_game: dict[str, list] = {}
-    for row in latest.values():
+    for row in rows:
         by_game.setdefault(row.provider_game_id, []).append(row)
 
     eligible = []
