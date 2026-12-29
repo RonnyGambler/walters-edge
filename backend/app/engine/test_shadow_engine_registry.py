@@ -4,6 +4,8 @@ import pytest
 
 from app.engine.shadow_engine_registry import get_shadow_engine
 from app.engine.soccer_xg import SoccerXGEngine, XGObservation
+from app.engine.soccer_score_model import MODEL_VERSION as SOC_SCORE_VERSION
+from app.engine.soccer_walkforward import SoccerWalkForwardReport
 
 
 def test_registry_returns_distinct_sport_engines_and_versions():
@@ -12,6 +14,12 @@ def test_registry_returns_distinct_sport_engines_and_versions():
     assert nba.sport == "NBA"
     assert soccer.sport == "SOC"
     assert nba.version != soccer.version
+
+
+def test_soccer_registry_version_matches_walkforward_provenance():
+    engine = get_shadow_engine("SOC")
+    assert engine.version == SoccerWalkForwardReport.__dataclass_fields__["engine_version"].default
+    assert engine.version == f"{SoccerXGEngine.MODEL_VERSION}+{SOC_SCORE_VERSION}"
 
 
 def test_unknown_sport_fails_closed():
