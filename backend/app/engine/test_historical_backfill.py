@@ -643,3 +643,32 @@ def test_provider_team_id_cannot_alias_another_existing_team_name():
         with pytest.raises(ValueError, match="name belongs to team"):
             _team(db, "Current Club Name", 88)
     engine.dispose()
+
+
+def test_invalid_final_score_is_rejected_before_any_existing_record_mutation():
+    from app.engine.historical_backfill import _upsert_fixture
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        _upsert_fixture(db, "epl", _fixture(1, home_goals=2, away_goals=1))
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        original = (match.kickoff, match.home_id, match.away_id, match.home_score, match.away_score)
+        team_count = len(db.scalars(select(Team)).all())
+
+        malformed = _fixture(1, home_goals=None, away_goals=1)
+        malformed["date"] = dt.datetime(2025, 9, 1, 18, tzinfo=UTC)
+        malformed["home"] = "Renamed Home"
+        malformed["home_api_id"] = 99001
+        with pytest.raises(ValueError, match="invalid or incomplete goal totals"):
+            _upsert_fixture(db, "epl", malformed)
+
+        # Even if the caller handles the validation error and commits other work,
+        # this rejected provider row must not leave partial team or match changes.
+        db.commit()
+        db.refresh(match)
+        assert (match.kickoff, match.home_id, match.away_id, match.home_score, match.away_score) == original
+        assert len(db.scalars(select(Team)).all()) == team_count
+        assert db.scalar(select(Team).where(Team.api_id == 99001)) is None
+    engine.dispose()
