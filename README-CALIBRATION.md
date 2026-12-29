@@ -23,7 +23,7 @@ python ../scripts/evaluate_soccer_shadow.py --train-fraction 0.7 --min-group 30
 # 4) revisar los candidatos separados en backend/app/engine/calibration_candidates/:
 #    calibration_candidate_nba.json y calibration_candidate_soc.json.
 #    Nunca se sobrescriben los archivos live calibration_nba.json/calibration_soc.json.
-#    deporte, versión, procedencia, >=300 observaciones holdout OOS verificadas (no 300 filas totales), train/holdout cronológico,
+#    deporte, versión, procedencia, >=300 observaciones holdout OOS verificadas (no 300 filas totales), train/holdout cronológico (los coeficientes se ajustan solo con train; holdout queda intacto para evaluación),
 #    Brier y log-loss. Los candidatos siempre se escriben active=false y en una carpeta separada; no alteran los archivos live. Tras la revisión y aprobación operativa, copiar manualmente solo el candidato aprobado al archivo live correspondiente antes de usar el endpoint de activación. El evaluador SOC shadow informa Brier y log-loss OOS; no calibra ni activa. Se requieren al menos 300 observaciones holdout para considerar suficiente la muestra; los grupos por liga/temporada/versión con menos de 30 filas se marcan como baja muestra. Las métricas son descriptivas y no prueban edge por sí solas.
 # 5) consultar estado y activar manualmente solo el deporte elegible:
 #    GET  /api/admin/calibration/sports/NBA
