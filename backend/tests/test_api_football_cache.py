@@ -43,12 +43,17 @@ def test_api_football_daily_budget_blocks_new_uncached_requests(monkeypatch):
     monkeypatch.setattr(settings, "api_football_key", "test-key")
     monkeypatch.setattr(settings, "api_football_daily_request_budget", 1)
     store = {}
+    count = {"used": 0}
 
-    def save(key, value, ttl):
-        store[key] = value
+    def reserve(key, limit, ttl):
+        if count["used"] >= limit:
+            return None
+        count["used"] += 1
+        return count["used"]
 
     monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: store.get(key))
-    monkeypatch.setattr("app.ingest.api_football.cache.set_json", save)
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json", lambda key, value, ttl: store.__setitem__(key, value))
+    monkeypatch.setattr("app.ingest.api_football.cache.reserve_daily_budget", reserve)
     api = ApiFootball()
     calls = []
     monkeypatch.setattr(api.http, "get", lambda path, params: calls.append(params) or {"response": [{"id": 1}]})
@@ -59,20 +64,25 @@ def test_api_football_daily_budget_blocks_new_uncached_requests(monkeypatch):
     assert len(calls) == 1
 
 
-def test_both_api_football_adapters_share_one_daily_counter(monkeypatch):
+def test_both_api_football_adapters_share_one_atomic_daily_counter(monkeypatch):
     monkeypatch.setattr(settings, "api_football_key", "test-key")
     monkeypatch.setattr(settings, "api_football_daily_request_budget", 2)
     store = {}
+    count = {"used": 0}
 
-    def save(key, value, ttl=0):
-        store[key] = value
+    def reserve(key, limit, ttl):
+        if count["used"] >= limit:
+            return None
+        count["used"] += 1
+        return count["used"]
 
     monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: store.get(key))
-    monkeypatch.setattr("app.ingest.api_football.cache.set_json", save)
-    monkeypatch.setattr("app.providers.http_clients._cache", lambda: (lambda key: store.get(key), save))
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json", lambda key, value, ttl: store.__setitem__(key, value))
+    monkeypatch.setattr("app.ingest.api_football.cache.reserve_daily_budget", reserve)
+    monkeypatch.setattr("app.cache.reserve_daily_budget", reserve)
 
     legacy_client = ApiFootballClient()
-    assert legacy_client.spend() is True  # consumes one shared request
+    assert legacy_client.spend() is True
 
     api = ApiFootball()
     calls = []
@@ -82,6 +92,20 @@ def test_both_api_football_adapters_share_one_daily_counter(monkeypatch):
     with pytest.raises(SourceError, match="presupuesto diario agotado"):
         api._get("fixtures", {"league": 140})
     assert len(calls) == 1
+
+
+def test_api_football_budget_backend_failure_blocks_provider_call(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    monkeypatch.setattr(settings, "api_football_daily_request_budget", 1)
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: None)
+    monkeypatch.setattr("app.ingest.api_football.cache.reserve_daily_budget",
+                        lambda *args: (_ for _ in ()).throw(ConnectionError("counter unavailable")))
+    api = ApiFootball()
+    calls = []
+    monkeypatch.setattr(api.http, "get", lambda *args: calls.append(args) or {"response": []})
+    with pytest.raises(SourceError, match="petición bloqueada"):
+        api._get("fixtures", {"league": 39})
+    assert calls == []
 
 
 def _api_fixture(fixture_id):
