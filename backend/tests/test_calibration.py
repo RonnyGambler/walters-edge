@@ -251,11 +251,13 @@ class SportCalibrationIsolation(unittest.TestCase):
         version = cal.production_engine_version(sport)
         params = {
             "sport": sport, "engine_version": version,
-            "A": 0.9, "B": 0.05, "active": True, "n": 350,
+            "A": 0.9, "B": 0.05, "active": True, "n": 750,
             "metrics": {"brier_before": 0.30, "brier_after": 0.25,
-                        "logloss_before": 0.80, "logloss_after": 0.70},
+                        "logloss_before": 0.80, "logloss_after": 0.70,
+                        "n_train": 450, "n_holdout": 300},
             "provenance": {"verified": True, "source": "versioned_production_predictions",
-                           "sport": sport, "engine_version": version, "n_versioned": 350},
+                           "sport": sport, "engine_version": version,
+                           "n_versioned": 750, "n_oos": 300},
         }
         params.update(overrides)
         return params
@@ -300,7 +302,7 @@ class SportCalibrationIsolation(unittest.TestCase):
             global_params = {
                 "A": 0.8, "B": 0.1, "active": True,
                 "provenance": {"verified": True, "source": "versioned_production_predictions",
-                               "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 350},
+                               "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 750, "n_oos": 300},
                 "metrics": {"brier_before": 0.30, "brier_after": 0.25,
                             "logloss_before": 0.80, "logloss_after": 0.70},
             }
