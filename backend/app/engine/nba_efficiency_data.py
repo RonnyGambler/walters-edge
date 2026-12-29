@@ -154,6 +154,7 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
             opponent.points / opponent_poss * 100.0,
             (own_poss + opponent_poss) / 2.0,
             own.normalizer_version,
+            opponent.normalizer_version,
         ))
 
     team_games = team_games[:limit]
@@ -175,7 +176,8 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         defensive_rating=defensive,
         pace=pace,
         game_ids=tuple(row[0] for row in team_games),
-        normalizer_versions=tuple(sorted({row[4] for row in team_games})),
+        # Provenance covers both sides of every paired box score used.
+        normalizer_versions=tuple(sorted({version for row in team_games for version in row[4:6]})),
     )
 
 
