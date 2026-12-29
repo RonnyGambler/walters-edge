@@ -37,6 +37,10 @@ def _with_registration(sample, registered_at):
 
 
 def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monkeypatch):
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None
+    )
     ledger_dir = tmp_path / "ledger"
     data_dir = tmp_path / "data"
     quarantine_dir = data_dir / "ledger_quarantine"
@@ -45,10 +49,6 @@ def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monk
     monkeypatch.setattr(ledger, "LED", str(ledger_dir))
     monkeypatch.setattr(ledger, "DATA", str(data_dir))
 
-    sample = next(
-        entry for entry in ledger.load_month("2026-12")
-        if entry.get("line_home") is not None
-    )
     canonical = copy.deepcopy(sample)
     registered = dt.datetime.strptime(sample["registered_at"], "%Y-%m-%dT%H:%M:%SZ")
     duplicate_one = _with_registration(
