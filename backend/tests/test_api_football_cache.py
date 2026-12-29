@@ -101,6 +101,23 @@ def test_both_api_football_adapters_share_one_atomic_daily_counter(monkeypatch):
     assert len(calls) == 1
 
 
+def test_zero_api_football_budget_setting_still_reserves_one_request(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    monkeypatch.setattr(settings, "api_football_daily_request_budget", 0)
+    monkeypatch.setattr("app.ingest.api_football.cache.get_json", lambda key: None)
+    monkeypatch.setattr("app.ingest.api_football.cache.set_json", lambda *args: None)
+    limits = []
+    monkeypatch.setattr(
+        "app.ingest.api_football.cache.reserve_daily_budget",
+        lambda key, limit, ttl: limits.append(limit) or 1,
+    )
+    api = ApiFootball()
+    monkeypatch.setattr(api.http, "get", lambda path, params: {"response": []})
+    api._get("fixtures", {"league": 39})
+    api._get_page("fixtures", {"league": 39, "page": 1})
+    assert limits == [1, 1]
+
+
 def test_api_football_budget_backend_failure_blocks_provider_call(monkeypatch):
     monkeypatch.setattr(settings, "api_football_key", "test-key")
     monkeypatch.setattr(settings, "api_football_daily_request_budget", 1)
