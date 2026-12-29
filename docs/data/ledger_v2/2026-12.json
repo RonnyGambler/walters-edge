@@ -29,6 +29,7 @@
 "nba|2026-12-28|Raptors|Pelicans|19:30":{"ver":"2.0.0","at":"2026-12-28T03:21:54Z","ok":true,"ev":-0.0209,"odds":1.91,"p":0.5126,"mm":6,"ms":5.634,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
 "nba|2026-12-28|Suns|Warriors|21:00":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":0.0384,"odds":1.91,"p":0.5437,"mm":9.5,"ms":8.152,"units":1,"bet":true,"min_ev":0.025,"ev_cap":0.08},
 "nba|2026-12-29|Hawks|Bulls|19:00":{"ver":"2.0.0","at":"2026-12-28T23:38:12Z","ok":true,"ev":-0.0383,"odds":1.91,"p":0.5035,"mm":4.5,"ms":4.392,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
+"nba|2026-12-29|Mavericks|Heat|20:00":{"ver":"2.0.0","at":"2026-12-29T01:37:19Z","ok":true,"ev":0.0063,"odds":1.91,"p":0.5269,"mm":-1.5,"ms":-0.672,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2026-12-27|Chiefs|49ers|16:25":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":0.0767,"odds":1.91,"p":0.5637,"mm":-2.479,"ms":-0.225,"units":2,"bet":true,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2026-12-27|Cowboys|Jaguars|20:20":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":-0.0201,"odds":1.91,"p":0.5131,"mm":-3.818,"ms":-4.277,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2026-12-27|Dolphins|Chargers|13:00":{"ver":"2.0.0","at":"2026-12-27T05:40:30Z","ok":true,"ev":0.06,"odds":1.91,"p":0.5549,"mm":-4.313,"ms":-2.398,"units":1.5,"bet":true,"min_ev":0.025,"ev_cap":0.08},
