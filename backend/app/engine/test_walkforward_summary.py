@@ -30,6 +30,8 @@ def test_soccer_summary_preserves_soccer_only_metrics_and_metadata():
     assert summary.sport == "SOC"
     assert summary.scope == "Premier League"
     assert summary.engine_version == "soc-xg-test-v1"
+    assert summary.data_sources == ("api_football",)
+    assert summary.availability_policy == "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff"
     assert (summary.start, summary.end) == (START, END)
     assert (summary.evaluated, summary.skipped, summary.total_candidates) == (42, 8, 50)
     assert [(m.name, m.value, m.unit) for m in summary.metrics] == [
@@ -154,3 +156,26 @@ def test_nba_summary_rejects_invalid_provenance(overrides):
     values.update(overrides)
     with pytest.raises(ValueError):
         summarize_nba_report(NBAWalkForwardReport(**values))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"data_sources": ("manual",)},
+        {"data_sources": ("api_football", "api_football")},
+        {"data_sources": ["api_football"]},
+        {"data_sources": ("",)},
+        {"availability_policy": "updated_at_only"},
+    ],
+)
+def test_soccer_summary_rejects_unverified_data_provenance(overrides):
+    values = dict(
+        league="Premier League", start=START, end=END,
+        evaluated=1, skipped=0, mean_brier=0.5, mean_log_loss=1.0,
+        fixtures=(), engine_version="soc-xg-v1",
+        data_sources=("api_football",),
+        availability_policy="final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff",
+    )
+    values.update(overrides)
+    with pytest.raises(ValueError):
+        summarize_soccer_report(SoccerWalkForwardReport(**values))
