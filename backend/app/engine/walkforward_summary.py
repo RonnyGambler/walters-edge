@@ -30,7 +30,6 @@ class WalkForwardSummary:
     scope: str
     metrics: tuple[WalkForwardMetric, ...]
     normalizer_versions: tuple[str, ...] = ()
-    invalid_targets: int = 0
     data_sources: tuple[str, ...] = ()
     availability_policy: str = ""
     invalid_targets: int = 0
