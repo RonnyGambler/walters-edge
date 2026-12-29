@@ -5,6 +5,8 @@ on:
     paths:
       - "backend/**"
       - "scripts/**"
+      - "docs/data/ledger/**"
+      - "docs/data/ledger_quarantine/**"
       - "docs/top5.js"
       - ".github/workflows/backend-tests.yml"
   push:
