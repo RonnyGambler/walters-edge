@@ -130,6 +130,69 @@ def set_json(key: str, value: Any, ttl: int = 3600) -> None:
         _memory_set(key, value, ttl)
 
 
+
+def reserve_daily_budget(key: str, limit: int, ttl: int = 172800) -> Optional[int]:
+    """Atomically reserve one unit from a shared daily budget.
+
+    Returns the new usage count, or None when the limit is exhausted.
+    Raises on backend failure: a local-memory fallback is unsafe for shared budgets.
+    """
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        raise ValueError("budget limit must be a positive integer")
+    if not isinstance(ttl, int) or isinstance(ttl, bool) or ttl < 1:
+        raise ValueError("budget ttl must be a positive integer")
+
+    if _r is not None:
+        script = """
+        local current = tonumber(redis.call('GET', KEYS[1]) or '0')
+        if current >= tonumber(ARGV[1]) then return 0 end
+        current = redis.call('INCR', KEYS[1])
+        if current == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) end
+        return current
+        """
+        try:
+            result = int(_r.eval(script, 1, key, limit, ttl))
+            return result if result > 0 else None
+        except Exception as exc:
+            logj("error", "daily_budget_reservation_failed", key=key, error=str(exc))
+            raise
+
+    # PostgreSQL advisory transaction lock serializes the read/modify/write
+    # sequence across workers and application instances.
+    from sqlalchemy import select, text
+    from .db import SessionLocal
+    from .models import KvCache
+
+    try:
+        with SessionLocal() as db:
+            db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:budget_key))"),
+                       {"budget_key": key})
+            row = db.scalar(select(KvCache).where(KvCache.key == key).with_for_update())
+            now = _now()
+            current = 0
+            if row is not None and (row.expires_at is None or row.expires_at > now):
+                value = row.value if isinstance(row.value, dict) else {}
+                raw_count = value.get("count", 0)
+                if not isinstance(raw_count, int) or isinstance(raw_count, bool) or raw_count < 0:
+                    raise ValueError("stored daily budget counter is invalid")
+                current = raw_count
+            if current >= limit:
+                db.commit()
+                return None
+            next_count = current + 1
+            expires_at = now + dt.timedelta(seconds=ttl)
+            if row is None:
+                db.add(KvCache(key=key, value={"count": next_count}, expires_at=expires_at))
+            else:
+                row.value = {"count": next_count}
+                row.expires_at = expires_at
+            db.commit()
+            return next_count
+    except Exception as exc:
+        logj("error", "daily_budget_reservation_failed", key=key, error=str(exc))
+        raise
+
+
 def try_lock(name: str, ttl: int = 300) -> Optional[str]:
     """Acquire a distributed owner-token lock. Fail closed if its shared backend is unavailable."""
     key = f"lock:{name}"
