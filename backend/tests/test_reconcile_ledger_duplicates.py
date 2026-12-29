@@ -145,3 +145,56 @@ def test_validate_csv_rejects_rows_that_diverge_from_monthly_json(tmp_path, monk
     csv_path.write_text(csv_path.read_text(encoding="utf-8") + "tampered,row\n", encoding="utf-8")
     with pytest.raises(ValueError, match="JSON/CSV mismatch"):
         validate_ledger.validate_csv("2026-12", [sample])
+
+
+def test_quarantine_merge_rejects_canonical_entry_as_its_own_duplicate():
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None and entry.get("stake") == 0 and entry.get("result", {}).get("status") == "pendiente"
+    )
+    row = {
+        "duplicate_of": {
+            "id": sample["id"],
+            "hash": sample["hash"],
+            "registered_at": sample["registered_at"],
+        },
+        "entry": copy.deepcopy(sample),
+    }
+    with pytest.raises(ValueError, match="current canonical registration"):
+        reconcile._merge_quarantine_rows("2026-12", [sample], [], [row])
+
+
+def test_quarantine_validator_rejects_canonical_row_in_archive():
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None and entry.get("stake") == 0 and entry.get("result", {}).get("status") == "pendiente"
+    )
+    row = {
+        "duplicate_of": {
+            "id": sample["id"],
+            "hash": sample["hash"],
+            "registered_at": sample["registered_at"],
+        },
+        "entry": copy.deepcopy(sample),
+    }
+    archive = {
+        "month": "2026-12",
+        "canonical_count": 1,
+        "duplicate_count": 1,
+        "groups": [{
+            "id": sample["id"],
+            "canonical_hash": sample["hash"],
+            "canonical_registered_at": sample["registered_at"],
+            "duplicate_hashes": [sample["hash"]],
+        }],
+        "entries": [row],
+    }
+    with pytest.raises(ValueError, match="later pending zero-stake duplicate"):
+        validate_ledger.validate_quarantine_archive(
+            "2026-12-duplicates.json",
+            "2026-12-duplicates.json",
+            archive,
+            {sample["id"]: sample},
+            {sample["hash"]},
+            {},
+        )
