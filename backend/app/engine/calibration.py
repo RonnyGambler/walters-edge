@@ -75,12 +75,24 @@ def load_params(path: Optional[str] = None) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f)
-        A, B = float(d["A"]), float(d["B"])
+        if not isinstance(d, dict):
+            raise ValueError("calibration file must contain a JSON object")
+        raw_a, raw_b = d.get("A"), d.get("B")
+        raw_active = d.get("active", False)
+        raw_metrics = d.get("metrics", {})
+        if (
+            isinstance(raw_a, bool) or not isinstance(raw_a, (int, float))
+            or isinstance(raw_b, bool) or not isinstance(raw_b, (int, float))
+            or not isinstance(raw_active, bool)
+            or not isinstance(raw_metrics, dict)
+        ):
+            raise ValueError("calibration parameters have invalid types")
+        A, B = float(raw_a), float(raw_b)
         if not (math.isfinite(A) and math.isfinite(B)) or A <= 0:
             raise ValueError("A debe ser > 0 y finito")
         out = dict(DEFAULT_PARAMS)
         out.update({k: d.get(k, out.get(k)) for k in ("n", "trained_at", "metrics", "reason", "provenance", "eligible_for_admin_activation", "sport", "engine_version")})
-        out.update({"A": A, "B": B, "active": bool(d.get("active", False))})
+        out.update({"A": A, "B": B, "active": raw_active})
         if out["active"]:
             valid_provenance = (activation_provenance_ok_for_sport(d, d.get("sport"))
                                 if d.get("sport") else activation_provenance_ok(d))
@@ -159,6 +171,24 @@ def save_params_for_sport(params: dict, sport: str, path: Optional[str] = None) 
 
 
 def save_params(params: dict, path: Optional[str] = None) -> None:
+    if not isinstance(params, dict):
+        raise ValueError("calibration parameters must be a JSON object")
+    if (
+        isinstance(params.get("A"), bool) or not isinstance(params.get("A"), (int, float))
+        or isinstance(params.get("B"), bool) or not isinstance(params.get("B"), (int, float))
+        or not math.isfinite(float(params["A"])) or not math.isfinite(float(params["B"]))
+        or float(params["A"]) <= 0
+        or not isinstance(params.get("active", False), bool)
+        or not isinstance(params.get("metrics", {}), dict)
+    ):
+        raise ValueError("calibration parameters have invalid types or values")
+    if params.get("active"):
+        provenance_ok = (
+            activation_provenance_ok_for_sport(params, params.get("sport"))
+            if params.get("sport") else activation_provenance_ok(params)
+        )
+        if not provenance_ok:
+            raise ValueError("active calibration requires verified current-engine provenance")
     path = path or DEFAULT_PATH
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
