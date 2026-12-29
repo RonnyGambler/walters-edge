@@ -200,10 +200,17 @@ def sync_next_fixture_page(
         raise RuntimeError("API-Football page iterator returned an unexpected page")
 
     fixture_ids = [fixture.get("fixture_id") for fixture in fixtures]
-    if any(not isinstance(value, int) or value <= 0 for value in fixture_ids):
+    if any(not isinstance(value, int) or isinstance(value, bool) or value <= 0 for value in fixture_ids):
         raise ValueError("provider page contains a missing or invalid fixture ID")
     if len(fixture_ids) != len(set(fixture_ids)):
         raise ValueError("provider page contains duplicate fixture IDs")
+    for fixture in fixtures:
+        kickoff = fixture.get("date")
+        if not isinstance(kickoff, dt.datetime) or kickoff.tzinfo is None or kickoff.utcoffset() is None:
+            raise ValueError("provider page contains a fixture without a timezone-aware kickoff")
+        kickoff_date = kickoff.astimezone(dt.timezone.utc).date()
+        if kickoff_date < start_date or kickoff_date > end_date:
+            raise ValueError("provider page contains a fixture outside the requested UTC date window")
 
     counts = {"inserted": 0, "updated": 0, "skipped": 0}
     for fixture in fixtures:
