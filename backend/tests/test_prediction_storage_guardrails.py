@@ -49,6 +49,8 @@ def test_incomplete_prediction_can_be_persisted_only_without_stake():
     prediction(stake=0.5, units=0.5, p_cal=None),
     prediction(stake=0.5, units=0.5, p_cal=1.1),
     prediction(stake=0.5, units=0.5, p_raw=float("inf")),
+    prediction(stake=0.5, units=0.5, edge=5.49),
+    prediction(stake=0.5, units=0.5, edge=13.0, outlier=False),
 ])
 def test_unsafe_prediction_records_fail_closed(record):
     with pytest.raises(ValueError):
