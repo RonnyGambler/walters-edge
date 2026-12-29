@@ -62,16 +62,22 @@ def validate_prediction_for_storage(output):
     calibrated = calibration.get("calibrated", False)
     complete = flags.get("data_completeness")
     outlier = flags.get("outlier")
-    if not all(isinstance(value, bool) for value in (calibrated, complete, outlier)):
+    rotation_risk = flags.get("rotation_risk", False)
+    if not all(isinstance(value, bool) for value in (calibrated, complete, outlier, rotation_risk)):
         raise ValueError("prediction guardrail flags must be booleans")
     if side == "none" and stake > 0:
         raise ValueError("a no-side prediction cannot carry a stake")
     if stake > 0 and (not complete or outlier or (settings.calibration_required and not calibrated)):
         raise ValueError("prediction stake violates completeness, outlier, or calibration gates")
     if stake > 0:
-        from .calibration import MIN_EDGE, OUTLIER_EDGE
+        from .calibration import MIN_EDGE, OUTLIER_EDGE, units_for_edge
         if edge is None or not MIN_EDGE <= edge < OUTLIER_EDGE:
             raise ValueError("prediction stake violates the live edge band")
+        expected_units = units_for_edge(edge, max_units)
+        if rotation_risk:
+            expected_units = max(0.0, expected_units - 0.5)
+        if expected_units <= 0 or abs(float(stake) - expected_units) > 1e-9:
+            raise ValueError("prediction stake does not match the configured edge schedule")
     if stake > 0 and (odds is None or row.get("p_cal") is None):
         raise ValueError("a staked prediction requires real odds and calibrated probability")
     return True
