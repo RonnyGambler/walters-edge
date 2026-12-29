@@ -219,3 +219,30 @@ This is a staging research capability only. It does not authorize live use,
 automatic scheduling, calibration activation, or stake changes. Before any
 operational invocation, confirm the provider's season convention and the
 configured daily API budget for the account.
+
+
+## Update — NBA observation persistence and first controlled EPL operator (2026-12-29)
+
+### NBA read-only history layer
+- Added migration `0014_nba_team_game_observations.py` and ORM model `NBATeamGameObservation`.
+- The table is append-only and versioned by provider/game/team/observed timestamp. A provider correction is stored as a later observation; prior versions are retained for historical reconstruction.
+- Added `nba_history_store.py`: accepts exactly two reciprocal completed team rows from one provider/game/timestamp, writes within the caller-owned transaction, treats exact repeats as idempotent, and rejects conflicting payloads at an already-used observation timestamp.
+- Added `nba_history_reader.py`: requires one explicit provider and an aware as-of cutoff; selects the latest observation known strictly before that cutoff for each provider/game/team, excludes future games and incomplete/non-reciprocal pairs, and does not blend provider feeds.
+- These modules are research/data plumbing only. No external NBA provider client, scheduler, live pipeline, or model activation is connected.
+
+### Premier League controlled backfill entry point
+- Added `scripts/backfill_epl_history.py` as a bounded operator command over the existing page-at-a-time API-Football worker.
+- The command requires explicit season and date range, defaults to one provider page per invocation, caps a run at ten pages, commits each page and its cursor together, and resumes from the durable cursor when rerun with the same scope.
+- It refuses to call the provider when `API_FOOTBALL_KEY` is absent. `--dry-run` validates and prints the selected scope without provider calls.
+- It is deliberately EPL-only for the first controlled run. LaLiga, Serie A, Bundesliga and Champions League remain later expansion steps after EPL reconciliation and coverage review.
+- No real provider backfill was launched by this code change. Before running one, confirm the configured key, remaining API-Football daily budget, provider season coverage, and intended date window. The default one-page cap is intentional.
+
+### Next sequence remains the original project plan
+1. Finish CI for the NBA append-only store/as-of reader and the EPL CLI.
+2. Run a small, explicitly budgeted Premier League season window, reconcile provider pages against distinct locally stored fixture IDs, and inspect corrections/coverage before extending the range.
+3. Wire selective fixture-statistics enrichment into the on-demand soccer analysis path only after its current cutoff/CI gates are green; preserve the existing shadow-only restriction.
+4. Expand soccer competitions progressively: LaLiga, Serie A, Bundesliga, then Champions League.
+5. Complete an NBA read-only provider pilot only after provider account, licensing, coverage and cost gates are satisfied; compare paired team-game rows against official box scores.
+6. Integrate sport-specific engines in shadow, then perform separate chronological OOS evaluation and calibration (Brier, Log Loss, reliability, market comparison). Manual activation remains a final, evidence-gated step.
+
+No edge, profitability, production readiness, or live-stake eligibility is implied by the presence of these data components.
