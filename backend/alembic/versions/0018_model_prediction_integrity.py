@@ -18,7 +18,7 @@ CONSTRAINTS = {
     "ck_model_predictions_p_raw": "p_raw IS NULL OR (p_raw >= 0 AND p_raw <= 1)",
     "ck_model_predictions_p_cal": "p_cal IS NULL OR (p_cal >= 0 AND p_cal <= 1)",
     "ck_model_predictions_p_implied": "p_implied_novig IS NULL OR (p_implied_novig >= 0 AND p_implied_novig <= 1)",
-    "ck_model_predictions_odds": "odds IS NULL OR odds > 1",
+    "ck_model_predictions_odds": "odds IS NULL OR (odds > 1 AND odds < 1e308)",
     "ck_model_predictions_edge": "edge_pct IS NULL OR (edge_pct >= -100 AND edge_pct <= 100)",
     "ck_model_predictions_result": "result IS NULL OR result IN ('win', 'loss', 'push')",
     "ck_model_predictions_staked_record": (
@@ -47,7 +47,7 @@ def upgrade():
         "OR (p_raw IS NOT NULL AND (p_raw < 0 OR p_raw > 1)) "
         "OR (p_cal IS NOT NULL AND (p_cal < 0 OR p_cal > 1)) "
         "OR (p_implied_novig IS NOT NULL AND (p_implied_novig < 0 OR p_implied_novig > 1)) "
-        "OR (odds IS NOT NULL AND odds <= 1) "
+        "OR (odds IS NOT NULL AND (odds <= 1 OR odds >= 1e308)) "
         "OR (edge_pct IS NOT NULL AND (edge_pct < -100 OR edge_pct > 100)) "
         "OR (result IS NOT NULL AND result NOT IN ('win', 'loss', 'push')) "
         "OR (stake > 0 AND (calibrated = FALSE OR side = 'none' OR odds IS NULL "
