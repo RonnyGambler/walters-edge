@@ -65,7 +65,7 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
     The evaluator is read-only: it does not persist predictions, call providers,
     compare against market odds, calibrate probabilities, or assign stakes.
     """
-    from sqlalchemy import select
+    from sqlalchemy import func, select
     from ..models import Match
 
     if not isinstance(league, str) or not league.strip():
@@ -79,24 +79,36 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
     if first >= last:
         raise ValueError("start must be earlier than end")
 
+    target_scope = (
+        Match.sport == "SOC",
+        Match.league == league,
+        Match.status == "final",
+        Match.kickoff >= first,
+        Match.kickoff < last,
+    )
+    # Find duplicate provider IDs across the full requested window before
+    # applying max_fixtures. Otherwise a duplicate just beyond the SQL limit
+    # could make the first row look unique and enter the evaluation.
+    duplicate_fixture_ids = db.scalars(
+        select(Match.fixture_id)
+        .where(*target_scope, Match.fixture_id.is_not(None))
+        .group_by(Match.fixture_id)
+        .having(func.count(Match.id) > 1)
+    ).all()
     matches = db.scalars(
         select(Match).where(
-            Match.sport == "SOC",
-            Match.league == league,
-            Match.status == "final",
-            Match.kickoff >= first,
-            Match.kickoff < last,
+            *target_scope,
             Match.fixture_id.is_not(None),
             Match.home_score.is_not(None),
             Match.away_score.is_not(None),
+            Match.fixture_id.not_in(duplicate_fixture_ids),
         ).order_by(Match.kickoff, Match.id).limit(max_fixtures)
     ).all()
 
-    # A provider fixture ID must resolve to exactly one target Match row. If
-    # duplicate local rows exist, exclude the entire fixture rather than score
-    # it twice or choose an arbitrary record.
-    by_fixture: dict[int, list] = {}
-    invalid_targets = 0
+    # A provider fixture ID must resolve to exactly one target Match row.
+    # Duplicate IDs are excluded as whole groups above, before the row limit.
+    invalid_targets = len(duplicate_fixture_ids)
+    valid_matches = []
     for match in matches:
         fixture_id = match.fixture_id
         if (isinstance(fixture_id, bool) or not isinstance(fixture_id, int) or fixture_id < 1
@@ -105,14 +117,7 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
                 or match.home_id == match.away_id):
             invalid_targets += 1
             continue
-        by_fixture.setdefault(fixture_id, []).append(match)
-    valid_matches = []
-    for fixture_id, candidates in by_fixture.items():
-        if len(candidates) != 1:
-            invalid_targets += 1
-            continue
-        valid_matches.append(candidates[0])
-    valid_matches.sort(key=lambda item: (_utc(item.kickoff), item.id))
+        valid_matches.append(match)
 
     engine = SoccerXGEngine(min_matches=min_team_matches)
     evaluated: list[SoccerWalkForwardFixture] = []
