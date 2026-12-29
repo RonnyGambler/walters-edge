@@ -1,8 +1,16 @@
 import datetime as dt
 import unittest
 
+import tests._shims  # noqa: F401
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.models import Match, ModelPrediction, Team
 from app.engine import calibration as cal
-from app.engine.sport_calibration import build_candidate, prepare_predictions, split_by_date
+from app.engine.sport_calibration import (
+    build_candidate, load_versioned_prediction_rows, prepare_predictions, split_by_date,
+)
 
 
 class SportCalibrationTests(unittest.TestCase):
@@ -118,6 +126,44 @@ class SportCalibrationTests(unittest.TestCase):
         params["provenance"]["n_oos"] = 300
         params["metrics"]["n_holdout"] = 299
         self.assertFalse(cal.activation_provenance_ok_for_sport(params, "NBA"))
+
+    def test_calibration_loader_excludes_predictions_updated_after_kickoff(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        kickoff = dt.datetime(2026, 12, 1, 20, tzinfo=dt.timezone.utc)
+        with Session(engine) as db:
+            home = Team(sport="NBA", name="Home", short="H")
+            away = Team(sport="NBA", name="Away", short="A")
+            db.add_all([home, away])
+            db.flush()
+            matches = [
+                Match(sport="NBA", league="nba", ext_id=f"cal-{i}",
+                      home_id=home.id, away_id=away.id,
+                      kickoff=kickoff + dt.timedelta(days=i))
+                for i in (0, 1)
+            ]
+            db.add_all(matches)
+            db.flush()
+            db.add_all([
+                ModelPrediction(
+                    match_id=matches[0].id, match_date=matches[0].kickoff,
+                    sport="NBA", market="spread", engine_version=cal.production_engine_version("NBA"),
+                    side="home", p_raw=0.65, result="win",
+                    updated_at=matches[0].kickoff - dt.timedelta(minutes=5),
+                ),
+                ModelPrediction(
+                    match_id=matches[1].id, match_date=matches[1].kickoff,
+                    sport="NBA", market="spread", engine_version=cal.production_engine_version("NBA"),
+                    side="home", p_raw=0.90, result="loss",
+                    updated_at=matches[1].kickoff + dt.timedelta(minutes=5),
+                ),
+            ])
+            db.flush()
+            rows, version = load_versioned_prediction_rows(db, "NBA")
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0][1:], (0.65, 1))
+            self.assertEqual(version, cal.production_engine_version("NBA"))
+        engine.dispose()
 
     def test_insufficient_sample_stays_inactive(self):
         candidate = build_candidate(
