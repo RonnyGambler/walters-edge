@@ -95,6 +95,25 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
         .group_by(Match.fixture_id)
         .having(func.count(Match.id) > 1)
     ).all()
+    # Count malformed targets across the full requested window, not only
+    # the capped evaluation slice. Otherwise rows with no provider identity or
+    # missing final scores silently disappear from the report denominator.
+    missing_fixture_ids = db.scalar(
+        select(func.count(Match.id)).where(
+            *target_scope, Match.fixture_id.is_(None),
+        )
+    ) or 0
+    incomplete_score_fixture_ids = db.scalars(
+        select(Match.fixture_id)
+        .where(
+            *target_scope,
+            Match.fixture_id.is_not(None),
+            Match.fixture_id.not_in(duplicate_fixture_ids),
+            (Match.home_score.is_(None) | Match.away_score.is_(None)),
+        )
+        .group_by(Match.fixture_id)
+    ).all()
+
     matches = db.scalars(
         select(Match).where(
             *target_scope,
@@ -106,8 +125,13 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
     ).all()
 
     # A provider fixture ID must resolve to exactly one target Match row.
-    # Duplicate IDs are excluded as whole groups above, before the row limit.
-    invalid_targets = len(duplicate_fixture_ids)
+    # Duplicate IDs, missing identities and incomplete score groups are
+    # counted once per invalid target (or once per identity-less row).
+    invalid_targets = (
+        len(duplicate_fixture_ids)
+        + int(missing_fixture_ids)
+        + len(incomplete_score_fixture_ids)
+    )
     valid_matches = []
     for match in matches:
         fixture_id = match.fixture_id
