@@ -61,6 +61,8 @@ def test_walk_forward_scores_only_with_pre_kickoff_verified_data():
         )
         assert report.evaluated == 1
         assert report.skipped == 0
+        assert report.data_sources == ("api_football",)
+        assert report.availability_policy == "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff"
         assert report.fixtures[0].match_id == target.id
         assert report.fixtures[0].cutoff == CUTOFF
         assert report.fixtures[0].home_xg < 8.0
