@@ -31,6 +31,8 @@ class WalkForwardSummary:
     metrics: tuple[WalkForwardMetric, ...]
     normalizer_versions: tuple[str, ...] = ()
     invalid_targets: int = 0
+    data_sources: tuple[str, ...] = ()
+    availability_policy: str = ""
 
     @property
     def total_candidates(self) -> int:
@@ -78,11 +80,26 @@ def _metric(name: str, value: float | None, unit: str, *, maximum: float | None 
     return WalkForwardMetric(name=name, value=value, unit=unit)
 
 
+def _validate_soccer_provenance(report) -> tuple[str, ...]:
+    sources = report.data_sources
+    if (not isinstance(sources, tuple)
+            or any(not isinstance(value, str) or not value.strip() for value in sources)
+            or sources != tuple(sorted(set(sources)))):
+        raise ValueError("data_sources must be a sorted tuple of unique non-empty strings")
+    policy = report.availability_policy
+    if policy != "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff":
+        raise ValueError("unsupported SOC availability policy")
+    if sources != ("api_football",):
+        raise ValueError("SOC evaluator requires the verified API-Football source")
+    return sources
+
+
 def summarize_soccer_report(report: SoccerWalkForwardReport) -> WalkForwardSummary:
     if not isinstance(report, SoccerWalkForwardReport):
         raise TypeError("report must be a SoccerWalkForwardReport")
     _validate_counts(report.evaluated, report.skipped)
     _validate_report_metadata(report, report.league)
+    sources = _validate_soccer_provenance(report)
     return WalkForwardSummary(
         sport="SOC",
         engine_version=report.engine_version,
@@ -91,6 +108,8 @@ def summarize_soccer_report(report: SoccerWalkForwardReport) -> WalkForwardSumma
         evaluated=report.evaluated,
         skipped=report.skipped,
         scope=report.league,
+        data_sources=sources,
+        availability_policy=report.availability_policy,
         metrics=(
             _metric("brier_score", report.mean_brier, "multiclass_probability_score", maximum=2.0),
             _metric("log_loss", report.mean_log_loss, "nats_per_fixture"),
