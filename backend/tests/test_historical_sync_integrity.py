@@ -65,3 +65,11 @@ def test_finish_sync_compares_naive_and_aware_window_timestamps_as_utc():
             window_end=dt.datetime(2026, 12, 31, 23, 0),
         )
     assert row.status == "running"
+    assert row.records_fetched == 0
+    assert row.records_inserted == 0
+    assert row.records_updated == 0
+    assert row.records_skipped == 0
+    assert row.records_rejected == 0
+    assert row.window_start is None
+    assert row.window_end is None
+    assert row.last_success_at is None
