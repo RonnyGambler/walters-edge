@@ -48,6 +48,8 @@ def test_walk_forward_predicts_using_only_games_before_tipoff():
         )
         assert report.evaluated == 1
         assert report.skipped == 0
+        assert report.start == CUTOFF
+        assert report.end == CUTOFF + dt.timedelta(days=1)
         game = report.games[0]
         assert game.provider_game_id == "999"
         assert game.cutoff == CUTOFF
