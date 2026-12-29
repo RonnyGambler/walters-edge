@@ -611,19 +611,21 @@ def test_provider_fixture_outside_requested_window_is_rejected_before_upsert():
     engine.dispose()
 
 
-def test_duplicate_provider_team_id_mapping_is_rejected_as_ambiguous():
+def test_duplicate_provider_team_id_mapping_is_rejected_by_database_constraint():
+    from sqlalchemy.exc import IntegrityError
+    from app.models import Team
+
     engine = _db()
     with Session(engine) as db:
-        from app.engine.historical_backfill import _team
-        from app.models import Team
-
         first = Team(sport="SOC", name="Club One", short="C1", api_id=77)
         second = Team(sport="SOC", name="Club Two", short="C2", api_id=77)
-        db.add_all([first, second])
-        db.commit()
-
-        with pytest.raises(ValueError, match="ambiguous team identity"):
-            _team(db, "Club One", 77)
+        db.add(first)
+        db.flush()
+        db.add(second)
+        with pytest.raises(IntegrityError):
+            db.flush()
+        db.rollback()
+        assert db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 77)) is None
     engine.dispose()
 
 
