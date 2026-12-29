@@ -124,7 +124,7 @@ def test_walk_forward_excludes_duplicate_provider_fixture_targets():
 
         report = evaluate_soccer_walk_forward(
             db, "epl", CUTOFF, CUTOFF + dt.timedelta(days=1),
-            min_league_fixtures=30, min_team_matches=5,
+            min_league_fixtures=30, min_team_matches=5, max_fixtures=1,
         )
 
         assert report.evaluated == 0
