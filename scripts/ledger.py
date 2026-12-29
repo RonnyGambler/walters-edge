@@ -324,9 +324,9 @@ def load_month(month):
 def save_month(month, entries):
     os.makedirs(LED, exist_ok=True)
     entries.sort(key=lambda x: (x['kickoff_utc'], x['id']))
-    body = '{"month":"%s","entries":[\\n%s\\n]}\\n' % (
+    body = '{"month":"%s","entries":[\n%s\n]}\n' % (
         month,
-        ',\\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries),
+        ',\n'.join(json.dumps(x, ensure_ascii=False, separators=(',', ':')) for x in entries),
     )
     atomic_write(mpath(month), body)
 
@@ -419,7 +419,7 @@ def run(now=None, fallbacks=None, slate=None, results=None):
     allent = [x for f in sorted(os.listdir(LED)) if f.endswith('.json') for x in load_month(f[:-5])] if os.path.isdir(LED) else []
     atomic_write(
         os.path.join(DATA, 'ledger_summary.json'),
-        json.dumps(summary(allent, now), ensure_ascii=False, indent=1) + '\\n',
+        json.dumps(summary(allent, now), ensure_ascii=False, indent=1) + '\n',
     )
     print('registro: %d nuevos, %d líneas de cierre, %d liquidados, total %d' % (nw, upd, st, len(allent)))
     return allent
