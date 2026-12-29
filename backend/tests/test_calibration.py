@@ -88,7 +88,8 @@ class Platt(unittest.TestCase):
     def test_legacy_active_file_without_provenance_is_forced_inactive(self):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "legacy.json")
-            cal.save_params({"A": 0.8, "B": 0.1, "active": True}, f)
+            with open(f, "w", encoding="utf-8") as stream:
+                json.dump({"A": 0.8, "B": 0.1, "active": True}, stream)
             loaded = cal.load_params(f)
             self.assertFalse(loaded["active"])
             self.assertIn("procedencia", loaded["reason"])
@@ -108,7 +109,8 @@ class Platt(unittest.TestCase):
     def test_roundtrip_and_invalid_file(self):
         with tempfile.TemporaryDirectory() as d:
             f = os.path.join(d, "c.json")
-            cal.save_params({"A": 0.7, "B": 0.1, "active": True, "n": 10}, f)
+            with open(f, "w", encoding="utf-8") as stream:
+                json.dump({"A": 0.7, "B": 0.1, "active": True, "n": 10}, stream)
             self.assertFalse(cal.load_params(f)["active"])  # sin provenance versionada, fail closed
             open(f, "w").write(json.dumps({"A": -1, "B": 0, "active": True}))
             self.assertFalse(cal.load_params(f)["active"])                     # A <= 0 => inválido => inactivo
@@ -277,7 +279,8 @@ class SportCalibrationIsolation(unittest.TestCase):
             path = os.path.join(d, "nba.json")
             params = self.candidate("NBA", engine_version="old-engine")
             params["provenance"]["engine_version"] = "old-engine"
-            cal.save_params(params, path)
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump(params, stream)
             loaded = cal.load_params_for_sport("NBA", path)
             self.assertFalse(loaded["active"])
 
