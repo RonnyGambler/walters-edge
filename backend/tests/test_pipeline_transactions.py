@@ -68,7 +68,7 @@ def test_failed_fixture_rolls_back_its_partial_writes_without_losing_prior_fixtu
 
 
 def test_live_soccer_sync_uses_canonical_provider_fixture_identity(monkeypatch):
-    from app.engine.competition_resolver import resolve_all
+    import app.engine.competition_resolver as resolver
     from app.engine.pipeline import Data
     from app.ingest.api_football import LEAGUE_IDS
 
@@ -98,9 +98,7 @@ def test_live_soccer_sync_uses_canonical_provider_fixture_identity(monkeypatch):
     class NoopClient:
         pass
 
-    monkeypatch.setattr(resolve_all.__module__ and __import__(
-        "app.engine.competition_resolver", fromlist=["resolve_all"]
-    ), "resolve_all", lambda *args, **kwargs: {})
+    monkeypatch.setattr(resolver, "resolve_all", lambda *args, **kwargs: {})
 
     with Session(engine) as db:
         data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
