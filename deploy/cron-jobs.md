@@ -21,6 +21,8 @@ Pestaña **Common**: *Request timeout* = 30 s (la API responde `202` al instante
 
 Opcionales: `refresh-news` (cada 3 h) y `regenerate-top5` (cada 2 h; regenera Top 5 y Combinada entre recálculos diarios).
 
+**Shadow SOC (sin apuestas ni llamadas a proveedores):** añade un job POST a `URL_BASE/api/cron/collect-soccer-shadow` cada 2 horas para guardar pronósticos 1X2 inmutables a partir de datos xG verificados que ya estén en la base de datos. Si falta historial suficiente, el colector omite el partido. NBA no se incluye porque todavía no hay un vínculo verificado entre el calendario interno y el ID de partido del proveedor.
+
 **Primera vez:** lanza UNA vez `POST URL_BASE/api/cron/bootstrap` (puedes usar el botón *Test run* de un job temporal). Carga el histórico, calcula los ratings y genera el primer Top 5.
 
 ## Respuestas
