@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 
 
 OUTCOMES = ("home_win", "draw", "away_win")
@@ -76,8 +76,8 @@ def _utc_timestamp(value, field):
     if not isinstance(value, datetime):
         raise ValueError(f"{field} must be a datetime")
     if value.tzinfo is None or value.utcoffset() is None:
-        return value.replace(tzinfo=__import__("datetime").timezone.utc)
-    return value.astimezone(__import__("datetime").timezone.utc)
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def validate_temporal_integrity(row):
