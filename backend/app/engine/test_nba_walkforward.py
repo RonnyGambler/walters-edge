@@ -148,3 +148,26 @@ def test_walk_forward_does_not_resurrect_target_moved_outside_window():
         assert report.evaluated == 0
         assert report.games == ()
         assert report.invalid_targets == 0
+
+
+
+def test_walk_forward_counts_target_pair_with_inconsistent_game_dates_as_invalid():
+    with Session(_db()) as db:
+        first_date = CUTOFF
+        second_date = CUTOFF + dt.timedelta(minutes=1)
+        _row(
+            db, 990, "A", "B", game_date=first_date,
+            observed_at=CUTOFF + dt.timedelta(hours=2), points=110,
+        )
+        _row(
+            db, 990, "B", "A", game_date=second_date,
+            observed_at=CUTOFF + dt.timedelta(hours=2), points=100,
+        )
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            max_games=1,
+        )
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 1
+        assert report.games == ()
