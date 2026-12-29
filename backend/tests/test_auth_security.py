@@ -60,7 +60,8 @@ def test_client_ip_ignores_untrusted_forwarded_for():
     assert client_ip(request) == "10.0.0.2"
 
 
-def test_client_ip_rejects_invalid_cloudflare_value():
+def test_client_ip_rejects_invalid_cloudflare_value_from_trusted_proxy(monkeypatch):
+    monkeypatch.setattr("app.auth.security.settings.trusted_proxy_ips", "10.0.0.0/8")
     request = SimpleNamespace(
         headers={"cf-connecting-ip": "not-an-ip", "cf-ray": "abc123"},
         client=SimpleNamespace(host="10.0.0.2"),
