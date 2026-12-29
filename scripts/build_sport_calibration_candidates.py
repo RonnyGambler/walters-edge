@@ -50,12 +50,15 @@ def load_rows(db, sport: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out-dir", default=None, help="optional output directory; defaults to runtime calibration directory")
+    parser.add_argument(
+        "--out-dir",
+        default=str(Path(cal.__file__).resolve().parent / "calibration_candidates"),
+        help="candidate output directory (separate from the live calibration files)",
+    )
     parser.add_argument("--min-rows", type=int, default=cal.MIN_VERSIONED_CALIBRATION_ROWS)
     args = parser.parse_args()
-    out_dir = Path(args.out_dir) if args.out_dir else None
-    if out_dir:
-        out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
     with SessionLocal() as db:
         for sport in SPORTS:
