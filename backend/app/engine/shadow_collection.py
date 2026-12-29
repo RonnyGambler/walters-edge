@@ -142,6 +142,8 @@ def collect_soccer_shadow_predictions(
                 "provider": "api_football",
                 "availability_policy": "observed_at_strictly_before_collection_time",
                 "league_fixture_ids": list(baseline.fixture_ids),
+                "home_team_fixture_ids": [row.fixture_id for row in home_history],
+                "away_team_fixture_ids": [row.fixture_id for row in away_history],
             }
             record_shadow_prediction(
                 db,
