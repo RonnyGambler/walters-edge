@@ -16,36 +16,16 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, ROOT)
 import tests._shims  # noqa: E402,F401
 
-from sqlalchemy import select  # noqa: E402
 from app.db import SessionLocal  # noqa: E402
-from app.models import ModelPrediction  # noqa: E402
 from app.engine import calibration as cal  # noqa: E402
-from app.engine.sport_calibration import build_candidate  # noqa: E402
+from app.engine.sport_calibration import build_candidate, load_versioned_prediction_rows  # noqa: E402
 
 
 SPORTS = ("NBA", "SOC")
 
 
 def load_rows(db, sport: str):
-    query = (
-        select(ModelPrediction.match_date, ModelPrediction.p_raw, ModelPrediction.result,
-               ModelPrediction.engine_version)
-        .where(
-            ModelPrediction.sport == sport,
-            ModelPrediction.market == "spread",
-            ModelPrediction.result.in_(("win", "loss")),
-            ModelPrediction.p_raw.is_not(None),
-            ModelPrediction.engine_version == cal.production_engine_version(sport),
-        )
-        .order_by(ModelPrediction.match_date, ModelPrediction.id)
-    )
-    rows = db.execute(query).all()
-    versions = {row.engine_version for row in rows if row.engine_version}
-    if len(versions) > 1:
-        raise RuntimeError(f"{sport}: se encontraron varias versiones de motor: {sorted(versions)}")
-    return [(row.match_date, row.p_raw, int(row.result == "win")) for row in rows], (
-        next(iter(versions)) if versions else cal.production_engine_version(sport)
-    )
+    return load_versioned_prediction_rows(db, sport)
 
 
 def main():
