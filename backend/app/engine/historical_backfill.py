@@ -204,6 +204,12 @@ def sync_next_fixture_page(
         raise ValueError("provider page contains a missing or invalid fixture ID")
     if len(fixture_ids) != len(set(fixture_ids)):
         raise ValueError("provider page contains duplicate fixture IDs")
+    known_ids = state.provider_record_ids or []
+    if not isinstance(known_ids, list) or any(not isinstance(value, str) for value in known_ids):
+        raise ValueError("stored provider fixture manifest is invalid")
+    page_ids = [str(value) for value in fixture_ids]
+    if set(known_ids).intersection(page_ids):
+        raise ValueError("provider fixture ID was already processed in an earlier page")
     for fixture in fixtures:
         kickoff = fixture.get("date")
         if not isinstance(kickoff, dt.datetime) or kickoff.tzinfo is None or kickoff.utcoffset() is None:
@@ -218,6 +224,7 @@ def sync_next_fixture_page(
 
     is_last = current == reported_total
     next_cursor = f"reconcile:{reported_total}" if is_last else f"page:{current + 1};total:{reported_total}"
+    state.provider_record_ids = [*known_ids, *page_ids]
     finish_sync(
         db, state, status="partial", fetched=len(fixtures),
         inserted=counts["inserted"], updated=counts["updated"], skipped=counts["skipped"],
@@ -263,6 +270,7 @@ def restart_fixture_reconciliation(
     state.records_updated = 0
     state.records_skipped = 0
     state.records_rejected = 0
+    state.provider_record_ids = []
     state.error = None
     state.updated_at = dt.datetime.now(dt.timezone.utc)
     return {"status": "reopened", "cursor": state.cursor, "provider_calls": 0}
@@ -292,17 +300,27 @@ def reconcile_fixture_backfill(
     window_end_exclusive = dt.datetime.combine(
         end_date + dt.timedelta(days=1), dt.time.min, tzinfo=dt.timezone.utc
     )
-    stored = db.scalar(
-        select(func.count(func.distinct(Match.fixture_id))).where(
-            Match.sport == "SOC", Match.league == league,
-            Match.ext_id.like("af-%"),
-            Match.fixture_id.is_not(None),
-            Match.kickoff >= window_start,
-            Match.kickoff < window_end_exclusive,
-        )
-    ) or 0
+    stored_ids = {
+        str(value) for value in db.scalars(
+            select(Match.fixture_id).where(
+                Match.sport == "SOC", Match.league == league,
+                Match.ext_id.like("af-%"),
+                Match.fixture_id.is_not(None),
+                Match.kickoff >= window_start,
+                Match.kickoff < window_end_exclusive,
+            )
+        ).all()
+    }
+    stored = len(stored_ids)
     fetched = state.records_fetched
-    if fetched <= 0 or stored <= 0 or stored != fetched:
+    expected_ids = state.provider_record_ids or []
+    manifest_valid = (
+        isinstance(expected_ids, list)
+        and all(isinstance(value, str) for value in expected_ids)
+        and len(expected_ids) == fetched
+        and len(set(expected_ids)) == fetched
+    )
+    if fetched <= 0 or stored <= 0 or stored != fetched or not manifest_valid or stored_ids != set(expected_ids):
         state.status = "partial"
         state.error = (
             "empty provider history cannot be certified"
