@@ -48,6 +48,9 @@ def load_rows(limit):
                 "league": shadow.league,
                 "season": f"{kickoff.year if kickoff.month >= 7 else kickoff.year - 1}-{(kickoff.year if kickoff.month >= 7 else kickoff.year - 1) + 1}",
                 "engine_version": shadow.engine_version,
+                "feature_cutoff": shadow.feature_cutoff,
+                "predicted_at": shadow.predicted_at,
+                "settled_at": shadow.settled_at,
                 "prediction": shadow.prediction,
                 "result": shadow.result,
             })
