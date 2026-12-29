@@ -38,6 +38,7 @@ def settle_soccer_shadow_predictions(db, *, limit: int = 500) -> int:
         )
         .order_by(Match.kickoff.asc(), ShadowPrediction.id.asc())
         .limit(limit)
+        .with_for_update(of=ShadowPrediction, skip_locked=True)
     ).all()
 
     settled = 0
