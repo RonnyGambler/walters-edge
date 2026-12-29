@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import nullcontext
 import datetime as dt
 import math
 import re
@@ -131,11 +132,16 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
         data = Data(db)
     params = params if params is not None else load_params_for_sport(sport)
     res = []
+    transaction_db = db or getattr(data, "db", None)
     for fx in data.fixtures(match_date, sport):
         try:
-            o, od = process(fx, data, params)
-            o["fx"] = fx
-            data.store(fx, o, od)
+            # A fixture is one unit of work. If a later persistence step fails,
+            # roll back only that fixture and keep earlier successful fixtures.
+            transaction = transaction_db.begin_nested() if transaction_db is not None else nullcontext()
+            with transaction:
+                o, od = process(fx, data, params)
+                o["fx"] = fx
+                data.store(fx, o, od)
             res.append(o)
         except Exception as e:  # noqa: BLE001
             logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
