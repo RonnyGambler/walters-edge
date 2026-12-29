@@ -180,6 +180,15 @@ def sync_next_fixture_page(
     The caller must commit the transaction after this function returns. A rollback
     undoes both fixture upserts and cursor advancement, making retry safe.
     """
+    if (
+        not isinstance(start_date, dt.date) or isinstance(start_date, dt.datetime)
+        or not isinstance(end_date, dt.date) or isinstance(end_date, dt.datetime)
+    ):
+        raise ValueError("fixture backfill bounds must be calendar dates")
+    if not isinstance(season, int) or isinstance(season, bool) or season < 2000:
+        raise ValueError("fixture backfill season must be a valid start year")
+    if not isinstance(league, str) or league not in {"epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"}:
+        raise ValueError("fixture backfill league is not supported")
     if end_date < start_date:
         raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
@@ -223,8 +232,16 @@ def sync_next_fixture_page(
         current, reported_total, fixtures = next(iterator)
     except StopIteration:
         raise RuntimeError("API-Football returned no page for the requested cursor") from None
-    if current != page:
-        raise RuntimeError("API-Football page iterator returned an unexpected page")
+    if (
+        not isinstance(current, int) or isinstance(current, bool)
+        or not isinstance(reported_total, int) or isinstance(reported_total, bool)
+        or reported_total < 1 or current != page or current > reported_total
+    ):
+        raise RuntimeError("API-Football page iterator returned invalid pagination metadata")
+    if total_pages is not None and reported_total != total_pages:
+        raise RuntimeError("API-Football page total changed while resuming")
+    if not isinstance(fixtures, list):
+        raise ValueError("provider page fixtures must be a list")
 
     fixture_ids = [fixture.get("fixture_id") for fixture in fixtures]
     if any(not isinstance(value, int) or isinstance(value, bool) or value <= 0 for value in fixture_ids):
