@@ -88,10 +88,11 @@ class SoccerXGEngine:
             played_at = self._utc(obs.played_at)
             if played_at >= cutoff:
                 continue
-            try:
-                xg_for, xg_against = float(obs.xg_for), float(obs.xg_against)
-            except (TypeError, ValueError):
+            if (isinstance(obs.xg_for, bool) or isinstance(obs.xg_against, bool)
+                    or not isinstance(obs.xg_for, Real)
+                    or not isinstance(obs.xg_against, Real)):
                 continue
+            xg_for, xg_against = float(obs.xg_for), float(obs.xg_against)
             if (not isfinite(xg_for) or not isfinite(xg_against)
                     or xg_for < 0 or xg_against < 0):
                 continue
