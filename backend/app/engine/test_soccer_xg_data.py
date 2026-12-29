@@ -161,3 +161,24 @@ def test_league_baseline_excludes_late_stat_corrections_after_as_of_cutoff():
                 updated_at=TARGET + dt.timedelta(minutes=1),
             )
         assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
+
+
+def test_team_loader_excludes_late_counterpart_correction_after_as_of_cutoff():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        played = TARGET - dt.timedelta(days=10)
+        match = Match(sport="SOC", league="epl", ext_id="af-1702", fixture_id=1702,
+                      home_id=home.id, away_id=away.id, kickoff=played, status="final",
+                      home_score=2, away_score=1)
+        db.add(match)
+        db.flush()
+        db.add_all([
+            TeamStat(team_id=home.id, fixture_id=1702, date=played, venue="H",
+                     opponent="Beta FC", gf=2, ga=1, xg_for=1.4, xg_against=1.0,
+                     source="api_football", updated_at=played + dt.timedelta(hours=3)),
+            TeamStat(team_id=away.id, fixture_id=1702, date=played, venue="A",
+                     opponent="Alpha FC", gf=1, ga=2, xg_for=1.0, xg_against=1.4,
+                     source="api_football", updated_at=TARGET + dt.timedelta(minutes=1)),
+        ])
+        db.flush()
+        assert load_verified_team_xg(db, home.id, TARGET) == []
