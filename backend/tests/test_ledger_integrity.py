@@ -55,7 +55,7 @@ def test_month_loader_validates_committed_hashes_and_paper_stake():
 
 
 def test_month_loader_rejects_duplicate_fixture_ids(tmp_path, monkeypatch):
-    sample = ledger.load_month("2026-12")[0]
+    sample = next(entry for entry in ledger.load_month("2026-12") if entry.get("line_home") is not None)
     monkeypatch.setattr(ledger, "LED", str(tmp_path))
     path = tmp_path / "2026-12.json"
     path.write_text(
@@ -67,7 +67,7 @@ def test_month_loader_rejects_duplicate_fixture_ids(tmp_path, monkeypatch):
 
 
 def test_entry_loader_rejects_tampered_immutable_prediction_hash():
-    sample = dict(ledger.load_month("2026-12")[0])
+    sample = dict(next(entry for entry in ledger.load_month("2026-12") if entry.get("line_home") is not None))
     sample["line_home"] = float(sample["line_home"]) + 1
     with pytest.raises(ValueError, match="Hash de ledger inválido"):
         ledger.validate_entry(sample, "2026-12")
