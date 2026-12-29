@@ -32,6 +32,7 @@ def test_soccer_summary_preserves_soccer_only_metrics_and_metadata():
     assert summary.engine_version == "soc-xg-test-v1"
     assert summary.data_sources == ("api_football",)
     assert summary.availability_policy == "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff"
+    assert summary.invalid_targets == 0
     assert (summary.start, summary.end) == (START, END)
     assert (summary.evaluated, summary.skipped, summary.total_candidates) == (42, 8, 50)
     assert [(m.name, m.value, m.unit) for m in summary.metrics] == [
@@ -179,3 +180,13 @@ def test_soccer_summary_rejects_unverified_data_provenance(overrides):
     values.update(overrides)
     with pytest.raises(ValueError):
         summarize_soccer_report(SoccerWalkForwardReport(**values))
+
+
+def test_soccer_summary_rejects_invalid_target_count():
+    report = SoccerWalkForwardReport(
+        league="Premier League", start=START, end=END,
+        evaluated=1, skipped=2, mean_brier=0.5, mean_log_loss=1.0,
+        fixtures=(), invalid_targets=3,
+    )
+    with pytest.raises(ValueError, match="invalid_targets"):
+        summarize_soccer_report(report)
