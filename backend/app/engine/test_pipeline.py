@@ -204,7 +204,8 @@ class StoreLineTests(unittest.TestCase):
             row = {
                 "sport": "NBA", "league": "nba", "side": side, "odds": 1.91,
                 "p_raw": 0.55, "p_cal": 0.55, "p_implied_novig": 0.5,
-                "edge_pct": 0.0, "stake": 0.0, "flags": {"outlier": False},
+                "edge_pct": 0.0, "stake": 0.0,
+                "flags": {"outlier": False, "rotation_risk": False, "neutral_venue": False},
             }
             output = {
                 "p14": row, "side": side, "units": 0.0, "p7": 0.0, "p6": 0.0,
