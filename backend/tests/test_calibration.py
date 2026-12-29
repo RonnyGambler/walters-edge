@@ -82,7 +82,8 @@ class Platt(unittest.TestCase):
             provenance = {"verified": True, "source": "versioned_production_predictions",
                           "engine_version": cal.PRODUCTION_ENGINE_VERSION, "n_versioned": 300}
             metrics = {"brier_before": 0.2, "brier_after": 0.2, "logloss_before": 0.6, "logloss_after": 0.5}
-            cal.save_params({"A": 0.8, "B": 0.1, "active": True, "provenance": provenance, "metrics": metrics}, f)
+            with open(f, "w", encoding="utf-8") as stream:
+                json.dump({"A": 0.8, "B": 0.1, "active": True, "provenance": provenance, "metrics": metrics}, stream)
             self.assertFalse(cal.load_params(f)["active"])
 
     def test_legacy_active_file_without_provenance_is_forced_inactive(self):
@@ -313,7 +314,8 @@ class SportCalibrationIsolation(unittest.TestCase):
             params = self.candidate("NBA")
             params["metrics"] = {"brier_before": 0.20, "brier_after": 0.20,
                                  "logloss_before": 0.60, "logloss_after": 0.50}
-            cal.save_params(params, path)
+            with open(path, "w", encoding="utf-8") as stream:
+                json.dump(params, stream)
             loaded = cal.load_params_for_sport("NBA", path)
             self.assertFalse(loaded["active"])
 
