@@ -65,3 +65,93 @@ def test_failed_fixture_rolls_back_its_partial_writes_without_losing_prior_fixtu
         assert len(stored) == 1
         assert stored[0].match_id == fixtures[0]["id"]
     engine.dispose()
+
+
+def test_live_soccer_sync_uses_canonical_provider_fixture_identity(monkeypatch):
+    from app.engine.competition_resolver import resolve_all
+    from app.engine.pipeline import Data
+    from app.ingest.api_football import LEAGUE_IDS
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    league_id = LEAGUE_IDS["epl"]
+    fixture = {
+        "fixture": {
+            "id": 777, "date": "2026-12-30T15:00:00Z",
+            "status": {"short": "NS"},
+        },
+        "league": {"id": league_id, "round": "Regular Season"},
+        "teams": {
+            "home": {"id": 7001, "name": "Canonical Home"},
+            "away": {"id": 7002, "name": "Canonical Away"},
+        },
+        "goals": {"home": None, "away": None},
+    }
+
+    class FakeApi:
+        async def leagues(self, query):
+            return {"data": []}
+
+        async def fixtures(self, day):
+            return {"data": [fixture]}
+
+    class NoopClient:
+        pass
+
+    monkeypatch.setattr(resolve_all.__module__ and __import__(
+        "app.engine.competition_resolver", fromlist=["resolve_all"]
+    ), "resolve_all", lambda *args, **kwargs: {})
+
+    with Session(engine) as db:
+        data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
+        data._soc_sync("2026-12-30")
+        db.commit()
+        first = db.scalars(select(Match)).all()
+        assert len(first) == 1
+        assert first[0].ext_id == "af-777"
+        assert first[0].fixture_id == 777
+
+        data._soc_sync("2026-12-30")
+        db.commit()
+        assert len(db.scalars(select(Match)).all()) == 1
+    engine.dispose()
+
+
+def test_live_soccer_sync_rejects_invalid_provider_team_identity(monkeypatch):
+    from app.engine.pipeline import Data
+    from app.ingest.api_football import LEAGUE_IDS
+    import app.engine.competition_resolver as resolver
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    fixture = {
+        "fixture": {
+            "id": 778, "date": "2026-12-30T15:00:00Z",
+            "status": {"short": "NS"},
+        },
+        "league": {"id": LEAGUE_IDS["epl"], "round": "Regular Season"},
+        "teams": {
+            "home": {"id": 7001, "name": "Duplicate Club"},
+            "away": {"id": 7001, "name": "Duplicate Club"},
+        },
+        "goals": {"home": None, "away": None},
+    }
+
+    class FakeApi:
+        async def leagues(self, query):
+            return {"data": []}
+
+        async def fixtures(self, day):
+            return {"data": [fixture]}
+
+    class NoopClient:
+        pass
+
+    monkeypatch.setattr(resolver, "resolve_all", lambda *args, **kwargs: {})
+    with Session(engine) as db:
+        data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
+        data._soc_sync("2026-12-30")
+        db.commit()
+        assert db.scalars(select(Match)).all() == []
+        assert db.scalars(select(Team)).all() == []
+    engine.dispose()
