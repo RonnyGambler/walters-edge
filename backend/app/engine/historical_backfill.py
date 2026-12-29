@@ -187,8 +187,8 @@ def sync_next_fixture_page(
         raise ValueError("fixture backfill bounds must be calendar dates")
     if not isinstance(season, int) or isinstance(season, bool) or season < 2000:
         raise ValueError("fixture backfill season must be a valid start year")
-    if not isinstance(league, str) or league not in {"epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"}:
-        raise ValueError("fixture backfill league is not supported")
+    if not isinstance(league, str) or not league.strip() or len(league) > 64:
+        raise ValueError("fixture backfill league must be a non-empty identifier")
     if end_date < start_date:
         raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
