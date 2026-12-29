@@ -203,3 +203,31 @@ def test_team_loader_excludes_counterpart_stat_dated_after_as_of_cutoff():
         ])
         db.flush()
         assert load_verified_team_xg(db, home.id, TARGET) == []
+
+
+
+def test_team_loader_rejects_cross_sport_opponent_identity():
+    with Session(_database()) as db:
+        home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=11)
+        away = Team(sport="NBA", name="Beta FC", short="Beta", api_id=22)
+        db.add_all([home, away])
+        db.flush()
+        played = TARGET - dt.timedelta(days=10)
+        db.add(Match(
+            sport="SOC", league="epl", ext_id="af-cross-sport", fixture_id=1901,
+            home_id=home.id, away_id=away.id, kickoff=played, status="final",
+            home_score=2, away_score=1,
+        ))
+        db.flush()
+        db.add_all([
+            TeamStat(team_id=home.id, fixture_id=1901, date=played, venue="H",
+                     opponent="Beta FC", gf=2, ga=1, xg_for=1.4, xg_against=1.0,
+                     source="api_football", updated_at=played + dt.timedelta(hours=3)),
+            TeamStat(team_id=away.id, fixture_id=1901, date=played, venue="A",
+                     opponent="Alpha FC", gf=1, ga=2, xg_for=1.0, xg_against=1.4,
+                     source="api_football", updated_at=played + dt.timedelta(hours=3)),
+        ])
+        db.flush()
+
+        assert load_verified_team_xg(db, home.id, TARGET) == []
+        assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
