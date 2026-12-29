@@ -98,6 +98,14 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         ))
         if counterpart is None:
             continue
+        # Both provider team-stat rows must reconcile to the canonical final
+        # score before either row is admitted as an xG observation.
+        expected_for = match.home_score if is_home else match.away_score
+        expected_against = match.away_score if is_home else match.home_score
+        if (stat.gf != expected_for or stat.ga != expected_against
+                or counterpart.gf != expected_against
+                or counterpart.ga != expected_for):
+            continue
         # The paired row must also have been available at the target cutoff.
         # Filtering only the selected team's row would admit a later correction
         # from the opponent into an otherwise historical feature snapshot.
@@ -211,6 +219,9 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
         if abs((_utc(aws.date) - played).total_seconds()) > 86400:
             continue
         if hs.venue != "H" or aws.venue != "A":
+            continue
+        if (hs.gf != match.home_score or hs.ga != match.away_score
+                or aws.gf != match.away_score or aws.ga != match.home_score):
             continue
         if not _same_name(hs.opponent, away.name, away.short):
             continue
