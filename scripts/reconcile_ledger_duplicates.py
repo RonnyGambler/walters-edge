@@ -37,7 +37,20 @@ def inspect_month(month: str) -> tuple[list[dict], list[dict], list[dict]]:
     for fixture_id, entries in groups.items():
         entries.sort(key=lambda item: (str(item.get("registered_at", "")), str(item.get("hash", ""))))
         first = entries[0]
-        canonical.append(first)
+        # Keep the earliest registration and its immutable prediction fields,
+        # but carry forward the newest closing-line snapshot from later
+        # registrations. The close is explicitly mutable; the hash, pick,
+        # probability and registration timestamp remain those of the original.
+        canonical_entry = dict(first)
+        latest_close_entry = max(
+            entries,
+            key=lambda item: str((item.get("close") or {}).get("at", "")),
+        )
+        first_close_at = str((first.get("close") or {}).get("at", ""))
+        latest_close_at = str((latest_close_entry.get("close") or {}).get("at", ""))
+        if latest_close_at > first_close_at:
+            canonical_entry["close"] = dict(latest_close_entry["close"])
+        canonical.append(canonical_entry)
         duplicates = entries[1:]
         if not duplicates:
             continue
