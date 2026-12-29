@@ -320,32 +320,34 @@ def test_duplicate_fixture_ids_in_provider_page_are_rejected_before_upserts():
     engine.dispose()
 
     
-def test_reconciliation_ignores_fixture_ids_owned_by_another_provider():
+def test_fixture_id_collision_owned_by_another_provider_is_rejected():
+    import pytest
     from app.models import Team
 
     engine = _db()
-    api = FakeApi([[_fixture(1)]])
     with Session(engine) as db:
-        sync_next_fixture_page(
-            db, league="epl", start_date=START, end_date=END, season=2025, api=api
-        )
-        db.commit()
-
         home = Team(sport="SOC", name="Other Home", short="OH")
         away = Team(sport="SOC", name="Other Away", short="OA")
         db.add_all([home, away])
         db.flush()
-        db.add(Match(
-            sport="SOC", league="epl", ext_id="other-provider-999",
-            fixture_id=999, home_id=home.id, away_id=away.id,
+        existing = Match(
+            sport="SOC", league="epl", ext_id="other-provider-1",
+            fixture_id=1, home_id=home.id, away_id=away.id,
             kickoff=dt.datetime(2025, 8, 3, 15, tzinfo=UTC),
-        ))
+        )
+        db.add(existing)
         db.commit()
 
-        result = reconcile_fixture_backfill(
-            db, league="epl", start_date=START, end_date=END, season=2025
-        )
-        assert result == {"status": "complete", "complete": True, "fetched": 1, "stored": 1}
+        with pytest.raises(ValueError, match="fixture identity conflict"):
+            _upsert = __import__(
+                "app.engine.historical_backfill", fromlist=["_upsert_fixture"]
+            )._upsert_fixture
+            _upsert(db, "epl", _fixture(1))
+        db.rollback()
+        preserved = db.scalar(select(Match).where(Match.ext_id == "other-provider-1"))
+        assert preserved is not None
+        assert preserved.fixture_id == 1
+        assert preserved.home_id == home.id
     engine.dispose()
 
 
