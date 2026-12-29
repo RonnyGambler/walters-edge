@@ -67,6 +67,10 @@ def validate_prediction_for_storage(output):
         raise ValueError("a no-side prediction cannot carry a stake")
     if stake > 0 and (not complete or outlier or (settings.calibration_required and not calibrated)):
         raise ValueError("prediction stake violates completeness, outlier, or calibration gates")
+    if stake > 0:
+        from .calibration import MIN_EDGE, OUTLIER_EDGE
+        if edge is None or not MIN_EDGE <= edge < OUTLIER_EDGE:
+            raise ValueError("prediction stake violates the live edge band")
     if stake > 0 and (odds is None or row.get("p_cal") is None):
         raise ValueError("a staked prediction requires real odds and calibrated probability")
     return True
