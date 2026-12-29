@@ -38,6 +38,29 @@ def _utc(d: dt.datetime) -> dt.datetime:
     return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
 
 
+def _prediction_is_current(prediction, match: Match, now: dt.datetime,
+                           max_age_minutes: int | None = None) -> bool:
+    """Only use positive-stake predictions updated recently and strictly pre-kickoff."""
+    updated_at = getattr(prediction, "updated_at", None)
+    units = getattr(prediction, "units", None)
+    if not isinstance(updated_at, dt.datetime) or isinstance(units, bool) or not isinstance(units, (int, float)) or units <= 0:
+        return False
+    updated, kickoff, current = _utc(updated_at), _utc(match.kickoff), _utc(now)
+    age_seconds = (current - updated).total_seconds()
+    limit = settings.odds_stale_minutes if max_age_minutes is None else max_age_minutes
+    return updated < kickoff and 0 <= age_seconds <= limit * 60
+
+
+def _history_is_current(row: Top5History, now: dt.datetime,
+                        max_age_minutes: int | None = None) -> bool:
+    generated_at = getattr(row, "generated_at", None)
+    if not isinstance(generated_at, dt.datetime):
+        return False
+    age_seconds = (_utc(now) - _utc(generated_at)).total_seconds()
+    limit = settings.odds_stale_minutes if max_age_minutes is None else max_age_minutes
+    return 0 <= age_seconds <= limit * 60
+
+
 def day_window(date_str: str, tz: float = 0.0):
     d0 = dt.datetime.fromisoformat(date_str).replace(tzinfo=dt.timezone.utc) - dt.timedelta(hours=tz)
     return d0, d0 + dt.timedelta(days=1)
@@ -74,7 +97,10 @@ def build_candidates(db: Session, d0: dt.datetime, d1: dt.datetime) -> list:
     for m in ms:
         home, away = db.get(Team, m.home_id), db.get(Team, m.away_id)
         preds = db.scalars(select(Prediction).where(Prediction.match_id == m.id)).all()
-        preds = [p for p in preds if p.side != "none" and p.delta > 0]
+        preds = [
+            p for p in preds
+            if p.side != "none" and p.delta > 0 and _prediction_is_current(p, m, t_now)
+        ]
         if not preds:
             continue
         odds = {o.market: o for o in db.scalars(select(OddsSnap).where(OddsSnap.match_id == m.id)).all()}
@@ -162,7 +188,7 @@ def generate_and_store(db: Session, days: int = 2) -> list:
 
 def _stored(db: Session, date_str: str) -> Optional[dict]:
     row = latest(db, date_str)
-    if not row:
+    if not row or not _history_is_current(row, dt.datetime.now(dt.timezone.utc)):
         return None
     return {**row.payload, "version": row.version, "generated_at": row.generated_at.isoformat()}
 
