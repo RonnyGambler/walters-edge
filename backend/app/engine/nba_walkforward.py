@@ -69,14 +69,14 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
     _positive_int(team_limit, "team_limit")
     _positive_int(min_team_games, "min_team_games")
     _positive_int(min_league_games, "min_league_games")
-    first, last = _utc(start), _utc(end)
-    if first >= last:
+    start_boundary, end_boundary = _utc(start), _utc(end)
+    if start_boundary >= end_boundary:
         raise ValueError("start must be earlier than end")
 
     target_rows = db.scalars(select(NBATeamGameObservation).where(
         NBATeamGameObservation.provider == provider,
-        NBATeamGameObservation.game_date >= first,
-        NBATeamGameObservation.game_date < last,
+        NBATeamGameObservation.game_date >= start_boundary,
+        NBATeamGameObservation.game_date < end_boundary,
         NBATeamGameObservation.status == "final",
     ).order_by(
         NBATeamGameObservation.game_date,
@@ -114,13 +114,13 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
     for game_id, a, b in targets:
         cutoff = _utc(a.game_date)
         # Deterministic side ordering only; there is no venue information in this schema.
-        first, second = sorted((a, b), key=lambda row: row.provider_team_id)
+        first_team, second_team = sorted((a, b), key=lambda row: row.provider_team_id)
         first_rating = load_nba_team_efficiency(
-            db, provider, first.provider_team_id, cutoff,
+            db, provider, first_team.provider_team_id, cutoff,
             lookback_days=lookback_days, limit=team_limit, min_games=min_team_games,
         )
         second_rating = load_nba_team_efficiency(
-            db, provider, second.provider_team_id, cutoff,
+            db, provider, second_team.provider_team_id, cutoff,
             lookback_days=lookback_days, limit=team_limit, min_games=min_team_games,
         )
         league = load_nba_league_efficiency(
@@ -144,15 +144,15 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
             skipped += 1
             continue
         actual_by_team = {a.provider_team_id: a.points, b.provider_team_id: b.points}
-        actual_first = actual_by_team[first.provider_team_id]
-        actual_second = actual_by_team[second.provider_team_id]
+        actual_first = actual_by_team[first_team.provider_team_id]
+        actual_second = actual_by_team[second_team.provider_team_id]
         first_error = abs(projection.home_points - actual_first)
         second_error = abs(projection.away_points - actual_second)
         results.append(NBAWalkForwardGame(
             provider_game_id=game_id,
             cutoff=cutoff,
-            first_team_id=first.provider_team_id,
-            second_team_id=second.provider_team_id,
+            first_team_id=first_team.provider_team_id,
+            second_team_id=second_team.provider_team_id,
             predicted_first_points=projection.home_points,
             predicted_second_points=projection.away_points,
             actual_first_points=actual_first,
@@ -167,7 +167,7 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
     mae = sum(errors) / len(errors) if errors else None
     rmse = math.sqrt(sum(value * value for value in errors) / len(errors)) if errors else None
     return NBAWalkForwardReport(
-        provider=provider, start=first, end=last, evaluated=count,
+        provider=provider, start=start_boundary, end=end_boundary, evaluated=count,
         skipped=skipped, mean_absolute_error=mae,
         root_mean_squared_error=rmse, games=tuple(results),
     )
