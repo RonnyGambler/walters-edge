@@ -112,3 +112,27 @@ def test_xg_engine_rejects_invalid_team_ids_and_home_multiplier():
         SoccerXGEngine.expected_goals(fitted, True, 2)
     with pytest.raises(ValueError, match="home_multiplier"):
         SoccerXGEngine.expected_goals(fitted, 1, 2, home_multiplier=True)
+
+
+def test_walk_forward_predictions_are_invariant_to_later_observations():
+    engine = SoccerXGEngine(min_matches=5)
+    prior = rows(1, 1.7, 0.9, count=6)
+    cutoff = AS_OF
+    later = [
+        XGObservation(1, 900 + i, cutoff + dt.timedelta(days=i + 1), 8.0, 0.1)
+        for i in range(4)
+    ]
+    before = engine.fit(prior, as_of=cutoff, league_xg=1.4)
+    with_future_rows = engine.fit(prior + later, as_of=cutoff, league_xg=1.4)
+    assert with_future_rows == before
+
+
+def test_xg_observations_do_not_coerce_booleans_or_numeric_strings():
+    engine = SoccerXGEngine(min_matches=5)
+    valid = rows(1, 1.5, 1.2, count=5)
+    malformed = [
+        XGObservation(1, 901, AS_OF - dt.timedelta(days=1), True, 1.0),
+        XGObservation(1, 902, AS_OF - dt.timedelta(days=2), "1.5", 1.0),
+    ]
+    fitted = engine.fit(valid + malformed, as_of=AS_OF, league_xg=1.4)
+    assert fitted.teams[1].matches == 5
