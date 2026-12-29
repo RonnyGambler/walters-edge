@@ -185,8 +185,11 @@ class ApiFootball:
             data = self._get_page(path, {**params, "page": page})
             paging = data.get("paging") or {}
             current, reported_total = paging.get("current"), paging.get("total")
-            if not isinstance(current, int) or not isinstance(reported_total, int):
-                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
+            if (
+                not isinstance(current, int) or isinstance(current, bool)
+                or not isinstance(reported_total, int) or isinstance(reported_total, bool)
+            ):
+                raise SourceError("API-Football: paginación ausente o inválida; no se puede certificar el backfill")
             if current != page or reported_total < 1 or (
                 total_pages is not None and reported_total != total_pages
             ):
