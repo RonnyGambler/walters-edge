@@ -32,7 +32,7 @@ class NBAEfficiencyShadowEngine:
 
 class SoccerXGShadowEngine:
     sport = "SOC"
-    version = f"{SoccerXGEngine.__name__}:{SOC_MODEL_VERSION}"
+    version = f"{SoccerXGEngine.MODEL_VERSION}+{SOC_MODEL_VERSION}"
 
     def __init__(self, xg_engine: SoccerXGEngine | None = None) -> None:
         self.xg_engine = xg_engine or SoccerXGEngine()
