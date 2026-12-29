@@ -516,7 +516,11 @@ def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
     try:
         with ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(worker)
-            assert page_one_entered.wait(timeout=5)
+            if not page_one_entered.wait(timeout=5):
+                # Surface the worker's original exception instead of masking it
+                # as an opaque event timeout in PostgreSQL CI.
+                first.result(timeout=1)
+                pytest.fail("first worker did not reach the provider page")
             second = pool.submit(worker, mark_started=True)
             assert second_started.wait(timeout=2)
             with pytest.raises(TimeoutError):
