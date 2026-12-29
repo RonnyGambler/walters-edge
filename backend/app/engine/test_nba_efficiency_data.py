@@ -88,7 +88,7 @@ def test_team_loader_reports_normalizer_versions_from_both_paired_rows():
             db, "test-provider", "A", CUTOFF, min_games=1
         )
         assert result is not None
-        assert result.normalizer_versions == ("v1", "normalizer-v2")
+        assert result.normalizer_versions == ("normalizer-v2", "v1")
 
 
 def test_loader_fails_closed_for_unpaired_or_malformed_games():
