@@ -112,7 +112,7 @@ def test_begin_sync_rejects_invalid_timestamp_before_state_creation():
         ({"end_date": dt.datetime(2026, 5, 31, tzinfo=dt.timezone.utc)}, "calendar dates"),
         ({"season": True}, "valid start year"),
         ({"season": 2025.0}, "valid start year"),
-        ({"league": "unknown"}, "not supported"),
+        ({"league": ""}, "non-empty identifier"),
     ],
 )
 def test_fixture_backfill_rejects_malformed_scope_before_database_access(kwargs, message):
