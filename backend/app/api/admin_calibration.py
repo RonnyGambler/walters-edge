@@ -24,7 +24,10 @@ def _state(db: Session) -> dict:
     return {"active": p["active"], "A": p["A"], "B": p["B"], "n_train": p["n"], "trained_at": p["trained_at"], "reason": p["reason"],
             "metrics": p["metrics"], "provenance": p.get("provenance"), "eligible_for_admin_activation": eligible,
             "file": cal.DEFAULT_PATH, "settled_predictions": settled, "outliers_logged": outliers,
-            "note": "Sin calibración activa el backend NO recomienda apuestas (CALIBRATION_REQUIRED=true)."}
+            "scope": "legacy_global_not_used_by_live_walterscore",
+            "live_scope": "sport_isolated",
+            "live_endpoints": "/api/admin/calibration/sports/{NBA|SOC}",
+            "note": "Este estado corresponde al archivo global heredado y no controla el pipeline WaltersCore live. Para NBA/SOC consulta y activa únicamente /sports/{sport}. Sin calibración aislada activa, el pipeline live mantiene stake cero."}
 
 
 @router.get("")
