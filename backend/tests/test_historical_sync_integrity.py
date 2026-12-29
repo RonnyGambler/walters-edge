@@ -102,3 +102,28 @@ def test_begin_sync_rejects_invalid_timestamp_before_state_creation():
             scope=SyncScope("test", "SOC", "epl", "fixtures"),
             at="2026-12-29T00:00:00Z",
         )
+
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"start_date": dt.datetime(2025, 8, 1, tzinfo=dt.timezone.utc)}, "calendar dates"),
+        ({"end_date": dt.datetime(2026, 5, 31, tzinfo=dt.timezone.utc)}, "calendar dates"),
+        ({"season": True}, "valid start year"),
+        ({"season": 2025.0}, "valid start year"),
+        ({"league": "unknown"}, "not supported"),
+    ],
+)
+def test_fixture_backfill_rejects_malformed_scope_before_database_access(kwargs, message):
+    from app.engine.historical_backfill import sync_next_fixture_page
+
+    args = {
+        "league": "epl",
+        "start_date": dt.date(2025, 8, 1),
+        "end_date": dt.date(2026, 5, 31),
+        "season": 2025,
+    }
+    args.update(kwargs)
+    with pytest.raises(ValueError, match=message):
+        sync_next_fixture_page(db=None, **args)
