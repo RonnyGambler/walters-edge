@@ -17,7 +17,7 @@ celery.conf.beat_schedule = {
     "news-3h": {"task": "app.scheduler.refresh_news", "schedule": 3 * 3600},
     "weather-6h": {"task": "app.scheduler.refresh_weather", "schedule": 6 * 3600},
     "top5-2h": {"task": "app.scheduler.regenerate_top5", "schedule": settings.top5_interval_hours * 3600},
-    "soc-shadow-2h": {"task": "app.scheduler.collect_soccer_shadow", "schedule": settings.top5_interval_hours * 3600},
+    "soc-shadow-2h": {"task": "app.scheduler.collect_soccer_shadow", "schedule": settings.soccer_shadow_interval_hours * 3600},
     "combo-2h": {"task": "app.scheduler.regenerate_combo", "schedule": settings.top5_interval_hours * 3600},
     "heartbeat-2min": {"task": "app.scheduler.celery_heartbeat", "schedule": 2 * 60},
     "self-ping-5min": {"task": "app.scheduler.self_ping", "schedule": 5 * 60},
