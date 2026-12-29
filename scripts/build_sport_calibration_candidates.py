@@ -72,9 +72,13 @@ def main():
             if candidate["eligible_for_admin_activation"]:
                 candidate["reason"] = "mejora ambas métricas en holdout; requiere revisión y activación manual"
 
-            path = (out_dir / f"calibration_candidate_{sport.lower()}.json") if out_dir else Path(cal.sport_calibration_path(sport))
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(candidate, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            path = out_dir / f"calibration_candidate_{sport.lower()}.json"
+            temporary_path = path.with_suffix(path.suffix + ".tmp")
+            temporary_path.write_text(
+                json.dumps(candidate, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            os.replace(temporary_path, path)
             status = "ELEGIBLE PARA REVISIÓN MANUAL" if candidate["eligible_for_admin_activation"] else "NO ELEGIBLE"
             print(f"{sport}: n={candidate['n']} -> {path} (INACTIVO / {status})")
     return 0
