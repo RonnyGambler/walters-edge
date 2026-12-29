@@ -122,16 +122,20 @@ class ApiFootball:
             raise SourceError(f"API-Football: competición no soportada ({league})")
         if d2 < d1:
             raise ValueError("d2 must be on or after d1")
-        if not isinstance(start_page, int) or start_page < 1:
+        if not isinstance(d1, dt.date) or isinstance(d1, dt.datetime) or not isinstance(d2, dt.date) or isinstance(d2, dt.datetime):
+            raise ValueError("fixture date bounds must be calendar dates")
+        if not isinstance(start_page, int) or isinstance(start_page, bool) or start_page < 1:
             raise ValueError("start_page must be a positive integer")
         if start_page > 1 and expected_total_pages is None:
             raise ValueError("resuming after page 1 requires expected_total_pages")
         if expected_total_pages is not None and (
-            not isinstance(expected_total_pages, int) or expected_total_pages < start_page
+            not isinstance(expected_total_pages, int)
+            or isinstance(expected_total_pages, bool)
+            or expected_total_pages < start_page
         ):
             raise ValueError("expected_total_pages must be >= start_page")
         selected_season = season if season is not None else season_for(d1)
-        if not isinstance(selected_season, int) or selected_season < 2000:
+        if not isinstance(selected_season, int) or isinstance(selected_season, bool) or selected_season < 2000:
             raise ValueError("season must be a valid four-digit start year")
         params = {
             "league": LEAGUE_IDS[league], "season": selected_season,
@@ -145,8 +149,11 @@ class ApiFootball:
             data = self._get_page("fixtures", {**params, "page": page})
             paging = data.get("paging") or {}
             current, reported_total = paging.get("current"), paging.get("total")
-            if not isinstance(current, int) or not isinstance(reported_total, int):
-                raise SourceError("API-Football: paginación ausente; no se puede certificar el backfill")
+            if (
+                not isinstance(current, int) or isinstance(current, bool)
+                or not isinstance(reported_total, int) or isinstance(reported_total, bool)
+            ):
+                raise SourceError("API-Football: paginación ausente o inválida; no se puede certificar el backfill")
             if current != page or reported_total < 1 or (
                 total_pages is not None and reported_total != total_pages
             ):
