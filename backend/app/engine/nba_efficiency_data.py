@@ -194,7 +194,7 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
                                lookback_days: int = 420, limit: int = 500,
                                min_games: int = 30) -> NBALeagueEfficiency | None:
     """Calculate a league efficiency/pace baseline from paired, as-of games."""
-    from sqlalchemy import select
+    from sqlalchemy import func, select
     from ..models import NBATeamGameObservation
 
     if not isinstance(provider, str) or not provider.strip():
@@ -204,26 +204,42 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
     _positive_int(min_games, "min_games")
     target = _utc(cutoff)
     since = target - dt.timedelta(days=lookback_days)
-    stmt = select(NBATeamGameObservation).where(
-        NBATeamGameObservation.provider == provider,
-        NBATeamGameObservation.game_date >= since,
-        NBATeamGameObservation.game_date < target,
-        NBATeamGameObservation.observed_at < target,
-        NBATeamGameObservation.status == "final",
-    ).order_by(
-        NBATeamGameObservation.observed_at.desc(),
-        NBATeamGameObservation.id.desc(),
-        NBATeamGameObservation.game_date.desc(),
+    # Rank every version known by the historical cutoff before applying
+    # game-date/status filters, preventing stale final rows from resurfacing.
+    ranked = (
+        select(
+            NBATeamGameObservation.id.label("observation_id"),
+            func.row_number().over(
+                partition_by=(
+                    NBATeamGameObservation.provider_game_id,
+                    NBATeamGameObservation.provider_team_id,
+                ),
+                order_by=(
+                    NBATeamGameObservation.observed_at.desc(),
+                    NBATeamGameObservation.id.desc(),
+                ),
+            ).label("version_rank"),
+        )
+        .where(
+            NBATeamGameObservation.provider == provider,
+            NBATeamGameObservation.observed_at < target,
+        )
+        .subquery()
+    )
+    stmt = (
+        select(NBATeamGameObservation)
+        .join(ranked, NBATeamGameObservation.id == ranked.c.observation_id)
+        .where(
+            ranked.c.version_rank == 1,
+            NBATeamGameObservation.game_date >= since,
+            NBATeamGameObservation.game_date < target,
+            NBATeamGameObservation.status == "final",
+        )
     )
     rows = db.scalars(stmt).all()
-    latest: dict[tuple[str, str], object] = {}
-    for row in rows:
-        key = (row.provider_game_id, row.provider_team_id)
-        if key not in latest:
-            latest[key] = row
 
     by_game: dict[str, list] = {}
-    for row in latest.values():
+    for row in rows:
         by_game.setdefault(row.provider_game_id, []).append(row)
 
     eligible = []
