@@ -98,6 +98,33 @@ def test_backfill_rollback_retries_same_page_without_duplicate_rows():
     engine.dispose()
 
 
+@pytest.mark.parametrize(
+    "home_goals,away_goals",
+    [
+        (None, 1),
+        (1, None),
+        (-1, 0),
+        (0, -1),
+        (True, 0),
+        (0, False),
+        ("2", 1),
+    ],
+)
+def test_final_fixture_rejects_invalid_or_incomplete_goal_totals(home_goals, away_goals):
+    import pytest
+    from app.engine.historical_backfill import _upsert_fixture
+
+    engine = _db()
+    with Session(engine) as db:
+        with pytest.raises(ValueError, match="invalid or incomplete goal totals"):
+            _upsert_fixture(
+                db, "epl", _fixture(1, home_goals=home_goals, away_goals=away_goals)
+            )
+        db.rollback()
+        assert db.scalar(select(Match)) is None
+    engine.dispose()
+
+
 def test_incomplete_provider_response_does_not_erase_final_score():
     engine = _db()
     api = FakeApi([[_fixture(1)], [_fixture(1, status="NS", home_goals=None, away_goals=None)]])
