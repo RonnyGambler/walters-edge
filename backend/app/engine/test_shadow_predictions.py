@@ -119,3 +119,10 @@ def test_shadow_record_is_idempotent_and_immutable():
                 source_snapshot=values["source_snapshot"],
             )
     engine.dispose()
+
+
+def test_shadow_input_rejects_prediction_at_or_after_kickoff():
+    values = _valid()
+    values["predicted_at"] = KICKOFF
+    with pytest.raises(ValueError, match="strictly before kickoff"):
+        validate_shadow_input(**values)
