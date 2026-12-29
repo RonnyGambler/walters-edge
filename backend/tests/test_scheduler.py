@@ -1,3 +1,5 @@
+"""Regression coverage for independent scheduled task cadence."""
+
 from app.config import settings
 from app.scheduler import celery
 
