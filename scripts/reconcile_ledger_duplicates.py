@@ -66,28 +66,97 @@ def inspect_month(month: str) -> tuple[list[dict], list[dict], list[dict]]:
     return canonical, archived, manifest
 
 
-def apply_month(month: str) -> dict:
-    canonical, archived, manifest = inspect_month(month)
-    if not archived:
-        return {"month": month, "canonical": len(canonical), "duplicates": 0}
+def _merge_quarantine_rows(
+    month: str,
+    canonical: list[dict],
+    existing_rows: list[dict],
+    new_rows: list[dict],
+) -> tuple[list[dict], list[dict]]:
+    canonical_by_id = {entry["id"]: entry for entry in canonical}
+    by_hash: dict[str, dict] = {}
 
+    for item in [*existing_rows, *new_rows]:
+        if not isinstance(item, dict) or not isinstance(item.get("entry"), dict):
+            raise ValueError("invalid existing quarantine row")
+        entry = item["entry"]
+        ledger.validate_entry(entry, month)
+        meta = item.get("duplicate_of")
+        original = canonical_by_id.get(entry["id"])
+        if (
+            not isinstance(meta, dict)
+            or meta.get("id") != entry["id"]
+            or original is None
+            or meta.get("hash") != original["hash"]
+            or meta.get("registered_at") != original["registered_at"]
+        ):
+            raise ValueError("quarantine row does not match current canonical registration: " + entry["id"])
+        if entry.get("stake") != 0 or (entry.get("result") or {}).get("status") != "pendiente":
+            raise ValueError("only pending zero-stake duplicates may be quarantined: " + entry["id"])
+        digest = entry["hash"]
+        previous = by_hash.get(digest)
+        if previous is not None and previous != item:
+            raise ValueError("conflicting quarantine rows share hash: " + digest)
+        by_hash[digest] = item
+
+    merged = sorted(
+        by_hash.values(),
+        key=lambda item: (
+            item["entry"]["id"],
+            str(item["entry"].get("registered_at", "")),
+            item["entry"]["hash"],
+        ),
+    )
+    grouped: dict[str, list[str]] = {}
+    for item in merged:
+        grouped.setdefault(item["entry"]["id"], []).append(item["entry"]["hash"])
+    manifest = [
+        {
+            "id": fixture_id,
+            "canonical_hash": canonical_by_id[fixture_id]["hash"],
+            "canonical_registered_at": canonical_by_id[fixture_id]["registered_at"],
+            "duplicate_hashes": hashes,
+        }
+        for fixture_id, hashes in sorted(grouped.items())
+    ]
+    return merged, manifest
+
+
+def apply_month(month: str) -> dict:
+    canonical, archived, _manifest = inspect_month(month)
     quarantine_dir = os.path.join(ledger.DATA, "ledger_quarantine")
     os.makedirs(quarantine_dir, exist_ok=True)
     archive_path = os.path.join(quarantine_dir, month + "-duplicates.json")
-    if os.path.exists(archive_path):
-        raise FileExistsError("quarantine archive already exists: " + archive_path)
 
+    existing_rows: list[dict] = []
+    if os.path.exists(archive_path):
+        with open(archive_path, "r", encoding="utf-8") as stream:
+            existing = json.load(stream)
+        if not isinstance(existing, dict) or existing.get("month") != month or not isinstance(existing.get("entries"), list):
+            raise ValueError("invalid existing quarantine archive: " + archive_path)
+        existing_rows = existing["entries"]
+
+    if not archived and not existing_rows:
+        return {"month": month, "canonical": len(canonical), "duplicates": 0}
+
+    merged, manifest = _merge_quarantine_rows(month, canonical, existing_rows, archived)
     archive = {
         "month": month,
         "reason": "Repeated future-month registrations before the ledger preloaded all slate months.",
-        "policy": "Keep the earliest registered_at entry; preserve every later duplicate unchanged here.",
+        "policy": "Keep the earliest registered_at entry; preserve every later pending zero-stake duplicate here.",
         "canonical_count": len(canonical),
-        "duplicate_count": len(archived),
+        "duplicate_count": len(merged),
         "groups": manifest,
-        "entries": archived,
+        "entries": merged,
     }
-    ledger.atomic_write(archive_path, json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n")
-    ledger.save_month(month, canonical)
+
+    # Write the archive first. If a later write fails, rerunning this command is
+    # safe: existing hashes are merged idempotently instead of aborting.
+    ledger.atomic_write(
+        archive_path,
+        json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+    )
+    if archived:
+        ledger.save_month(month, canonical)
 
     all_entries: list[dict] = []
     for filename in sorted(os.listdir(ledger.LED)):
@@ -99,15 +168,14 @@ def apply_month(month: str) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     ledger.atomic_write(
         os.path.join(ledger.DATA, "ledger_summary.json"),
-        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\n",
+        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\\n",
     )
     return {
         "month": month,
         "canonical": len(canonical),
-        "duplicates": len(archived),
+        "duplicates": len(merged),
         "archive": os.path.relpath(archive_path, os.path.dirname(ledger.DATA)),
     }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
