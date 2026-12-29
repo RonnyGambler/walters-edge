@@ -36,8 +36,8 @@ No completar campos ausentes con estimaciones disfrazadas de datos reales. Cada 
 - Además, cada equipo necesita al menos 5 partidos completos previos dentro de los últimos 420 días; los registros con marcador incompleto no entran en el recálculo.
 - El motor mantiene bloqueada la apuesta si falta rating o si los datos críticos no son suficientes.
 - La versión del motor subió a `walters-core-v2`; una calibración vinculada a una versión anterior no debe reactivarse.
-- **Pendiente matemático antes de activar stakes:** el calibrador actual entrena un único par Platt `A/B` agrupando deportes. NBA y fútbol tienen distribuciones y fuentes distintas; hay que evaluar calibración independiente por deporte y exigir suficientes predicciones versionadas/hold-out para cada uno. No se debe activar una calibración agrupada solo porque mejore el promedio conjunto.
-- En el repositorio no hay un `calibration.json` de producción y `calibration_required` permanece activado. Por tanto, la calibración está inactiva y el motor mantiene stakes en cero hasta completar el proceso de validación y activación manual.
+- **Calibración separada por deporte implementada en staging:** los parámetros se almacenan en `calibration_nba.json` y `calibration_soc.json`; el runtime selecciona el archivo según el deporte y valida versión, procedencia y muestra. Esto separa los parámetros, pero no convierte todavía los motores predictivos en sistemas live independientes: la ruta operativa sigue usando `walters-core-v2` compartido.
+- **Validación aún pendiente:** no hay suficientes predicciones reales, versionadas y OOS para demostrar calibración útil en NBA o SOC. Los motores `nba-efficiency-pace-v1` y `soccer-poisson-xg-v1` continúan en shadow/offline; no se han conectado a stakes. `calibration_required` permanece activado y los stakes siguen bloqueados hasta completar la evidencia y una activación manual por deporte.
 
 ## Restricción real de The Odds API
 
@@ -56,11 +56,11 @@ El proveedor consulta primero el endpoint gratuito `/sports` para saltar competi
 
 ## Orden recomendado de integración
 
-1. **NFL:** integrar nflverse para histórico, estadísticas, rosters y reportes de lesiones; versionar y atribuir cada dataset.
-2. **Fútbol:** usar API-Football dentro del presupuesto de 85 peticiones/día, priorizar pocas ligas y añadir lineups con estado confirmado/provisional.
-3. **Cuotas:** rediseñar el plan de créditos mensual y la rotación de ligas antes de habilitar los jobs de 5/15 minutos. Una sola región y un mercado por petición es el punto de partida más económico, si el mercado existe para esa liga.
-4. **MLB/NBA/NHL:** añadir adaptadores gratuitos solo después de probar cobertura, estabilidad, licencia y frescura con fixtures reales; no basar picks en feeds comunitarios no verificados.
-5. **Lesiones y alineaciones:** si no existe una fuente gratuita y verificable, mostrar “no disponible” y bloquear los picks que requieran ese dato. No comprar RotoWire/SportsDataIO mientras el presupuesto sea cero.
+1. **Fútbol (SOC):** prioridad inicial Premier League y después LaLiga, Serie A, Bundesliga y Champions League. Mantener API-Football dentro del presupuesto de 85 peticiones/día; completar la cobertura verificable de xG/estadísticas y, cuando sea viable, lineups con estado confirmado/provisional.
+2. **NBA:** seleccionar primero un proveedor con licencia, cobertura histórica y estadísticas avanzadas prepartido suficientes. BALLDONTLIE gratuito sirve para calendario básico, no para alimentar por sí solo el motor de eficiencia. No ejecutar backfills ni consumir créditos hasta aprobar proveedor, presupuesto y alcance.
+3. **Cuotas:** mantener el presupuesto de créditos y la rotación de ligas; una sola región y un mercado por petición es el punto de partida más económico, si el mercado existe para esa liga.
+4. **Lesiones y alineaciones:** si no existe una fuente gratuita y verificable, mostrar “no disponible” y bloquear los picks que requieran ese dato. No comprar RotoWire/SportsDataIO mientras el presupuesto sea cero.
+5. **NFL/MLB/NHL:** quedan en segundo plano. Integrar nflverse u otros adaptadores solo después de completar las prioridades SOC/NBA y verificar cobertura, estabilidad, licencia y frescura.
 
 ## Referencias
 
