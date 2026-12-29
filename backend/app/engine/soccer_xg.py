@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import exp, isfinite
+from numbers import Real
 from typing import Iterable
 
 
@@ -46,7 +47,11 @@ class SoccerXGEngine:
 
     def __init__(self, *, min_matches: int = 5, half_life_days: float = 180.0,
                  prior_strength: float = 5.0) -> None:
-        if min_matches < 1 or half_life_days <= 0 or prior_strength < 0:
+        if (isinstance(min_matches, bool) or not isinstance(min_matches, int) or min_matches < 1
+                or isinstance(half_life_days, bool) or not isinstance(half_life_days, Real)
+                or not isfinite(half_life_days) or half_life_days <= 0
+                or isinstance(prior_strength, bool) or not isinstance(prior_strength, Real)
+                or not isfinite(prior_strength) or prior_strength < 0):
             raise ValueError("invalid xG engine configuration")
         self.min_matches = min_matches
         self.half_life_days = half_life_days
@@ -54,6 +59,8 @@ class SoccerXGEngine:
 
     @staticmethod
     def _utc(value: datetime) -> datetime:
+        if not isinstance(value, datetime):
+            raise ValueError("as_of/played_at must be a datetime")
         if value.tzinfo is None:
             return value.replace(tzinfo=timezone.utc)
         return value.astimezone(timezone.utc)
@@ -61,12 +68,19 @@ class SoccerXGEngine:
     def fit(self, observations: Iterable[XGObservation], *, as_of: datetime,
             league_xg: float) -> SoccerXGRatings:
         cutoff = self._utc(as_of)
-        if not isfinite(league_xg) or league_xg <= 0:
+        if (isinstance(league_xg, bool) or not isinstance(league_xg, Real)
+                or not isfinite(league_xg) or league_xg <= 0):
             raise ValueError("league_xg must be a finite positive value")
 
         seen: set[tuple[int, int]] = set()
         grouped: dict[int, list[tuple[float, float, float]]] = {}
         for obs in observations:
+            if not isinstance(obs, XGObservation):
+                raise ValueError("observations must contain XGObservation values")
+            if (isinstance(obs.team_id, bool) or not isinstance(obs.team_id, int)
+                    or obs.team_id < 1 or isinstance(obs.fixture_id, bool)
+                    or not isinstance(obs.fixture_id, int) or obs.fixture_id < 1):
+                raise ValueError("team_id and fixture_id must be positive integers")
             key = (obs.team_id, obs.fixture_id)
             if key in seen:
                 raise ValueError("duplicate team/fixture xG observation")
@@ -110,8 +124,12 @@ class SoccerXGEngine:
     @staticmethod
     def expected_goals(ratings: SoccerXGRatings, home_id: int, away_id: int,
                        *, home_multiplier: float = 1.08) -> tuple[float, float]:
-        if not isfinite(home_multiplier) or home_multiplier <= 0:
+        if (isinstance(home_multiplier, bool) or not isinstance(home_multiplier, Real)
+                or not isfinite(home_multiplier) or home_multiplier <= 0):
             raise ValueError("home_multiplier must be finite and positive")
+        if (isinstance(home_id, bool) or not isinstance(home_id, int) or home_id < 1
+                or isinstance(away_id, bool) or not isinstance(away_id, int) or away_id < 1):
+            raise ValueError("team IDs must be positive integers")
         home = ratings.teams.get(home_id)
         away = ratings.teams.get(away_id)
         if home is None or away is None:
