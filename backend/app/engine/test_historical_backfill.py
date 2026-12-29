@@ -609,3 +609,35 @@ def test_provider_fixture_outside_requested_window_is_rejected_before_upsert():
         db.rollback()
         assert db.scalar(select(Match)) is None
     engine.dispose()
+
+
+def test_duplicate_provider_team_id_mapping_is_rejected_as_ambiguous():
+    engine = _db()
+    with Session(engine) as db:
+        from app.engine.historical_backfill import _team
+        from app.models import Team
+
+        first = Team(sport="SOC", name="Club One", short="C1", api_id=77)
+        second = Team(sport="SOC", name="Club Two", short="C2", api_id=77)
+        db.add_all([first, second])
+        db.commit()
+
+        with pytest.raises(ValueError, match="ambiguous team identity"):
+            _team(db, "Club One", 77)
+    engine.dispose()
+
+
+def test_provider_team_id_cannot_alias_another_existing_team_name():
+    engine = _db()
+    with Session(engine) as db:
+        from app.engine.historical_backfill import _team
+        from app.models import Team
+
+        by_id = Team(sport="SOC", name="Old Club Name", short="OLD", api_id=88)
+        by_name = Team(sport="SOC", name="Current Club Name", short="CUR", api_id=99)
+        db.add_all([by_id, by_name])
+        db.commit()
+
+        with pytest.raises(ValueError, match="name belongs to team"):
+            _team(db, "Current Club Name", 88)
+    engine.dispose()
