@@ -426,6 +426,15 @@ def _predict_totals(db: Session, m: Match, odds: dict) -> None:
 
 
 def _save_pred(db, match_id, market, side, delta, units, edge, p_mod, p_mkt, tip, reasoning, detail, m=None, line=None) -> None:
+    # The legacy writer is called with m; the versioned WaltersCore writer
+    # calls this helper without m. Do not let the legacy path replace either
+    # the audit row or the UI Prediction owned by the versioned pipeline.
+    if m is not None:
+        owned = db.scalar(select(ModelPrediction).where(
+            ModelPrediction.match_id == match_id, ModelPrediction.market == market
+        ))
+        if owned is not None and owned.engine_version is not None:
+            return
     p = db.scalar(select(Prediction).where(Prediction.match_id == match_id, Prediction.market == market)) or Prediction(match_id=match_id, market=market)
     p.side, p.delta, p.units, p.edge_pct, p.prob_model, p.prob_market = side, round(delta, 2), units, edge, p_mod, p_mkt
     p.tip, p.reasoning, p.detail, p.updated_at = tip, reasoning[:600], detail, now()
@@ -444,7 +453,7 @@ def _log_model_pred(db: Session, m: Match, market: str, side: str, units: float,
     # The legacy WaltersEngine path must never overwrite a row owned by the
     # versioned WaltersCore pipeline. Both paths share the unique
     # (match_id, market) key, so an engine-owned row is immutable here.
-    if r is not None and r.engine_version:
+    if r is not None and r.engine_version is not None:
         return
     if r is None:
         r = ModelPrediction(match_id=m.id, market=market, match_date=_utc(m.kickoff))
