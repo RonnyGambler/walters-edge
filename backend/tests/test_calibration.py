@@ -411,7 +411,7 @@ class StrictCalibrationFileValidation(unittest.TestCase):
     def test_save_params_requires_valid_oos_metrics_for_activation(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "invalid_active.json")
-            with self.assertRaises(ValueError, match="valid OOS metrics"):
+            with self.assertRaisesRegex(ValueError, "valid OOS metrics"):
                 cal.save_params({
                     "A": 0.8, "B": 0.1, "active": True,
                     "provenance": {
