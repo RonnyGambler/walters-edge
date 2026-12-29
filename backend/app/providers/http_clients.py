@@ -48,6 +48,10 @@ class Base:
             return True
         n, per = self.budget
         k = f"budget:{self.name}:{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d' if per == 'day' else '%Y%m')}"
+        if self.name == "api_football" and per == "day":
+            # All API-Football adapters share the same atomic reservation.
+            from .. import cache
+            return cache.reserve_daily_budget(k, n, 2 * 86400) is not None
         used = self.cg(k) or 0
         if used >= n:
             return False
