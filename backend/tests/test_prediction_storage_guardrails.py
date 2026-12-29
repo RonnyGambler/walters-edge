@@ -1,6 +1,4 @@
 """Persistence guardrails for model predictions and financial stake fields."""
-import math
-
 import pytest
 
 import tests._shims  # noqa: F401
