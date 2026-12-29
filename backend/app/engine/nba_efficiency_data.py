@@ -82,9 +82,9 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         NBATeamGameObservation.observed_at < target,
         NBATeamGameObservation.status == "final",
     ).order_by(
-        NBATeamGameObservation.game_date.desc(),
         NBATeamGameObservation.observed_at.desc(),
         NBATeamGameObservation.id.desc(),
+        NBATeamGameObservation.game_date.desc(),
     )
     rows = db.scalars(stmt).all()
 
@@ -196,9 +196,9 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
         NBATeamGameObservation.observed_at < target,
         NBATeamGameObservation.status == "final",
     ).order_by(
-        NBATeamGameObservation.game_date.desc(),
         NBATeamGameObservation.observed_at.desc(),
         NBATeamGameObservation.id.desc(),
+        NBATeamGameObservation.game_date.desc(),
     )
     rows = db.scalars(stmt).all()
     latest: dict[tuple[str, str], object] = {}
