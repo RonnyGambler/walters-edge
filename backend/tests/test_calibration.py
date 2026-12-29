@@ -383,5 +383,46 @@ class StrictCalibrationFileValidation(unittest.TestCase):
         self.assertEqual(result.excluded["edge<3%"], 1)
 
 
+    def test_load_params_rejects_impossible_oos_metrics(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "invalid_metrics.json")
+            provenance = {
+                "verified": True,
+                "source": "versioned_production_predictions",
+                "engine_version": cal.PRODUCTION_ENGINE_VERSION,
+                "n_versioned": 300,
+            }
+            invalid_metrics = (
+                {"brier_before": 0.2, "brier_after": -0.1, "logloss_before": 0.6, "logloss_after": 0.5},
+                {"brier_before": 0.2, "brier_after": 1.2, "logloss_before": 0.6, "logloss_after": 0.5},
+                {"brier_before": 0.2, "brier_after": 0.1, "logloss_before": 0.6, "logloss_after": -0.1},
+                {"brier_before": 0.2, "brier_after": 0.1, "logloss_before": 0.6},
+            )
+            for metrics in invalid_metrics:
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump({
+                        "A": 0.8, "B": 0.1, "active": True,
+                        "provenance": provenance, "metrics": metrics,
+                    }, stream)
+                self.assertFalse(cal.load_params(path)["active"])
+
+    def test_save_params_requires_valid_oos_metrics_for_activation(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "invalid_active.json")
+            with self.assertRaises(ValueError, match="valid OOS metrics"):
+                cal.save_params({
+                    "A": 0.8, "B": 0.1, "active": True,
+                    "provenance": {
+                        "verified": True,
+                        "source": "versioned_production_predictions",
+                        "engine_version": cal.PRODUCTION_ENGINE_VERSION,
+                        "n_versioned": 300,
+                    },
+                    "metrics": {
+                        "brier_before": 0.2, "brier_after": -1,
+                        "logloss_before": 0.6, "logloss_after": 0.5,
+                    },
+                }, path)
+
 if __name__ == "__main__":
     unittest.main()
