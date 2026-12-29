@@ -38,3 +38,15 @@ def test_invalid_inputs_fail_closed():
         project_game(**{**BASE, "home_pace": 0})
     with pytest.raises(ValueError):
         project_game(**{**BASE, "home_off_rating": float("nan")})
+
+
+@pytest.mark.parametrize("bad_value", [True, False, "115.0", "nan", float("inf")])
+def test_malformed_numeric_inputs_are_rejected(bad_value):
+    with pytest.raises(ValueError):
+        project_game(**{**BASE, "home_off_rating": bad_value})
+
+
+@pytest.mark.parametrize("bad_adjustment", [True, "1.0", float("nan")])
+def test_adjustments_must_be_real_finite_numbers(bad_adjustment):
+    with pytest.raises(ValueError):
+        project_game(**BASE, home_adjustment=bad_adjustment)
