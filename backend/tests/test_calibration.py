@@ -335,3 +335,38 @@ class SportCalibrationIsolation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_load_params_rejects_truthy_string_active_and_boolean_coefficients(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "malformed.json")
+            provenance = {
+                "verified": True,
+                "source": "versioned_production_predictions",
+                "engine_version": cal.PRODUCTION_ENGINE_VERSION,
+                "n_versioned": 300,
+            }
+            metrics = {
+                "brier_before": 0.3, "brier_after": 0.2,
+                "logloss_before": 0.8, "logloss_after": 0.7,
+            }
+            for payload in (
+                {"A": 0.8, "B": 0.1, "active": "false", "provenance": provenance, "metrics": metrics},
+                {"A": True, "B": 0.1, "active": True, "provenance": provenance, "metrics": metrics},
+                {"A": 0.8, "B": False, "active": True, "provenance": provenance, "metrics": metrics},
+                {"A": 0.8, "B": 0.1, "active": True, "provenance": provenance, "metrics": []},
+            ):
+                with open(path, "w", encoding="utf-8") as stream:
+                    json.dump(payload, stream)
+                self.assertFalse(cal.load_params(path)["active"])
+
+    def test_save_params_rejects_non_boolean_active_flag_and_boolean_coefficients(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "invalid.json")
+            for payload in (
+                {"A": 1.0, "B": 0.0, "active": "false"},
+                {"A": True, "B": 0.0, "active": False},
+                {"A": 1.0, "B": False, "active": False},
+            ):
+                with self.assertRaises(ValueError):
+                    cal.save_params(payload, path)
