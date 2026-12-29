@@ -2,6 +2,7 @@ import datetime as dt
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+import pytest
 
 from app.db import Base
 from app.engine.soccer_xg_data import load_verified_team_xg, load_verified_league_xg
@@ -101,3 +102,38 @@ def test_league_baseline_fails_closed_on_small_or_wrong_league_sample():
             _fixture(db, home, away, 1000 + i, days_ago=10 + i)
         assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=30) is None
         assert load_verified_league_xg(db, "la_liga", TARGET, min_fixtures=1) is None
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"lookback_days": True}, {"lookback_days": 1.5},
+    {"limit": False}, {"limit": 0}, {"team_id": True},
+])
+def test_team_loader_rejects_invalid_query_limits(kwargs):
+    with Session(_database()) as db:
+        home, _ = _teams(db)
+        args = {"team_id": home.id, "kickoff": TARGET}
+        args.update(kwargs)
+        with pytest.raises(ValueError):
+            load_verified_team_xg(db, **args)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"min_fixtures": True}, {"min_fixtures": 1.5},
+    {"lookback_days": False}, {"lookback_days": 0},
+    {"league": ""},
+])
+def test_league_loader_rejects_invalid_configuration(kwargs):
+    with Session(_database()) as db:
+        args = {"db": db, "league": "epl", "kickoff": TARGET}
+        args.update(kwargs)
+        with pytest.raises(ValueError):
+            load_verified_league_xg(**args)
+
+
+def test_loaders_reject_non_datetime_cutoff():
+    with Session(_database()) as db:
+        home, _ = _teams(db)
+        with pytest.raises(ValueError, match="datetime"):
+            load_verified_team_xg(db, home.id, "2026-12-28")
+        with pytest.raises(ValueError, match="datetime"):
+            load_verified_league_xg(db, "epl", "2026-12-28")
