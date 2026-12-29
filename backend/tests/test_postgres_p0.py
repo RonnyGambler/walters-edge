@@ -2,6 +2,7 @@
 import concurrent.futures
 import datetime as dt
 import os
+import threading
 import unittest
 import uuid
 
@@ -18,7 +19,7 @@ from app import cache
 cache._r = None  # force the PostgreSQL path; CI intentionally has no Redis service
 from app.auth.jwt_handler import hash_token, new_refresh_token
 from app.auth.models import AuthorizedUser, RefreshToken, TaskLock, WsTicket
-from app.auth.routes import RefreshIn, refresh
+from app.auth.routes import RefreshIn, UserPatch, patch_user, refresh
 from app.auth.dependencies import authenticate_websocket_ticket
 from app.db import SessionLocal, init_db
 
@@ -138,3 +139,53 @@ def test_websocket_ticket_rejects_expired_ticket_and_suspended_user():
             if user:
                 db.delete(user)
                 db.commit()
+
+
+
+def test_concurrent_admin_reductions_cannot_remove_last_active_admin():
+    ids = [uuid.uuid4(), uuid.uuid4()]
+    emails = [f"{value.hex}@example.test" for value in ids]
+    with SessionLocal() as db:
+        for user_id, email in zip(ids, emails):
+            db.add(AuthorizedUser(
+                id=user_id, email=email, hashed_password="unused",
+                role="admin", status="active",
+            ))
+        db.commit()
+
+    barrier = threading.Barrier(2)
+
+    def reduce_admin(email):
+        with SessionLocal() as db:
+            barrier.wait(timeout=5)
+            try:
+                patch_user(
+                    email=email,
+                    body=UserPatch(status="suspended"),
+                    admin=type("Actor", (), {"email": "ci-actor@example.test"})(),
+                    db=db,
+                )
+                return "suspended"
+            except HTTPException as exc:
+                db.rollback()
+                return exc.status_code
+
+    try:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(reduce_admin, emails))
+        assert sorted(str(value) for value in results) == ["409", "suspended"]
+        with SessionLocal() as db:
+            active_admins = db.scalars(
+                select(AuthorizedUser).where(
+                    AuthorizedUser.role == "admin",
+                    AuthorizedUser.status == "active",
+                )
+            ).all()
+            assert len(active_admins) == 1
+    finally:
+        with SessionLocal() as db:
+            for user_id in ids:
+                user = db.get(AuthorizedUser, user_id)
+                if user:
+                    db.delete(user)
+            db.commit()
