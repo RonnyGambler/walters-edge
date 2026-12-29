@@ -59,6 +59,7 @@ def test_backfill_saves_each_page_and_cursor_in_same_transaction():
         db.commit()
         state = db.scalar(select(HistoricalSyncState))
         assert state.cursor == "page:2;total:2"
+        assert state.provider_record_ids == ["1"]
         assert db.scalar(select(Match).where(Match.fixture_id == 1)) is not None
 
         second = sync_next_fixture_page(
@@ -75,6 +76,7 @@ def test_backfill_saves_each_page_and_cursor_in_same_transaction():
         state = db.scalar(select(HistoricalSyncState))
         assert state.status == "complete"
         assert state.cursor == "complete:2"
+        assert state.provider_record_ids == ["1", "2"]
     engine.dispose()
 
 
@@ -268,6 +270,8 @@ def test_completed_window_can_be_reopened_for_bounded_score_corrections():
         )
         assert reopened == {"status": "reopened", "cursor": "page:1", "provider_calls": 0}
         db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.provider_record_ids == []
 
         correction_api = FakeApi([[_fixture(1, home_goals=3, away_goals=1)]])
         page = sync_next_fixture_page(
