@@ -76,3 +76,39 @@ def test_xg_engine_ignores_missing_and_non_finite_observations():
     non_finite = XGObservation(1, 102, AS_OF - dt.timedelta(days=1), float("nan"), 1.0)
     fitted = engine.fit(valid + [missing, non_finite], as_of=AS_OF, league_xg=1.4)
     assert fitted.teams[1].matches == 5
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"min_matches": True}, {"min_matches": 1.5},
+    {"half_life_days": True}, {"half_life_days": float("inf")},
+    {"prior_strength": True}, {"prior_strength": float("nan")},
+])
+def test_xg_engine_rejects_invalid_configuration(kwargs):
+    with pytest.raises(ValueError, match="configuration"):
+        SoccerXGEngine(**kwargs)
+
+
+@pytest.mark.parametrize("league_xg", [True, "1.4", float("inf"), float("nan")])
+def test_xg_engine_rejects_non_numeric_or_non_finite_league_average(league_xg):
+    with pytest.raises(ValueError, match="league_xg"):
+        SoccerXGEngine().fit([], as_of=AS_OF, league_xg=league_xg)
+
+
+def test_xg_engine_rejects_invalid_observation_identity_and_type():
+    engine = SoccerXGEngine()
+    bad_id = XGObservation(True, 1, AS_OF - dt.timedelta(days=1), 1.0, 1.0)
+    with pytest.raises(ValueError, match="positive integers"):
+        engine.fit([bad_id], as_of=AS_OF, league_xg=1.4)
+    with pytest.raises(ValueError, match="XGObservation"):
+        engine.fit([object()], as_of=AS_OF, league_xg=1.4)
+
+
+def test_xg_engine_rejects_invalid_team_ids_and_home_multiplier():
+    fitted = SoccerXGEngine().fit(
+        rows(1, 1.5, 1.2) + rows(2, 1.1, 1.3, start=20),
+        as_of=AS_OF, league_xg=1.4,
+    )
+    with pytest.raises(ValueError, match="team IDs"):
+        SoccerXGEngine.expected_goals(fitted, True, 2)
+    with pytest.raises(ValueError, match="home_multiplier"):
+        SoccerXGEngine.expected_goals(fitted, 1, 2, home_multiplier=True)
