@@ -11,6 +11,9 @@ on:
     branches: ["staging/p0-security"]
     paths:
       - "backend/**"
+      - "scripts/**"
+      - "docs/data/ledger/**"
+      - "docs/data/ledger_quarantine/**"
       - ".github/workflows/backend-tests.yml"
   workflow_dispatch:
 permissions:
