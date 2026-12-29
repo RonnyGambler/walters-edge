@@ -1,0 +1,87 @@
+import datetime as dt
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.engine.nba_walkforward import evaluate_nba_walk_forward
+from app.models import NBATeamGameObservation
+
+
+UTC = dt.timezone.utc
+CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
+
+
+def _db():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    return engine
+
+
+def _row(db, game_id, team, opponent, *, game_date, observed_at,
+         points=110, status="final"):
+    db.add(NBATeamGameObservation(
+        provider="test-provider", provider_game_id=str(game_id),
+        provider_team_id=team, opponent_provider_team_id=opponent,
+        game_date=game_date, observed_at=observed_at, status=status,
+        points=points, field_goals_attempted=85, free_throws_attempted=20,
+        offensive_rebounds=10, turnovers=12, normalizer_version="v1",
+    ))
+
+
+def _game(db, game_id, date, *, observed_at=None, first_points=110, second_points=100):
+    observed = observed_at or date + dt.timedelta(hours=2)
+    _row(db, game_id, "A", "B", game_date=date, observed_at=observed, points=first_points)
+    _row(db, game_id, "B", "A", game_date=date, observed_at=observed, points=second_points)
+
+
+def test_walk_forward_predicts_using_only_games_before_tipoff():
+    with Session(_db()) as db:
+        for index in range(35):
+            date = CUTOFF - dt.timedelta(days=10 + index)
+            _game(db, index + 1, date)
+        # Target labels are observed after tipoff, as expected for settled outcomes.
+        _game(db, 999, CUTOFF, first_points=115, second_points=105)
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            min_team_games=5, min_league_games=30,
+        )
+        assert report.evaluated == 1
+        assert report.skipped == 0
+        game = report.games[0]
+        assert game.provider_game_id == "999"
+        assert game.cutoff == CUTOFF
+        assert game.predicted_first_points > 0
+        assert game.predicted_second_points > 0
+        assert report.mean_absolute_error >= 0
+        assert report.root_mean_squared_error >= 0
+
+
+def test_walk_forward_skips_without_sufficient_pregame_history():
+    with Session(_db()) as db:
+        _game(db, 999, CUTOFF)
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+            min_team_games=5, min_league_games=30,
+        )
+        assert report.evaluated == 0
+        assert report.skipped == 1
+        assert report.mean_absolute_error is None
+        assert report.root_mean_squared_error is None
+
+
+def test_walk_forward_rejects_invalid_window_and_limits():
+    with Session(_db()) as db:
+        try:
+            evaluate_nba_walk_forward(db, "test-provider", CUTOFF, CUTOFF)
+            assert False, "expected invalid date range"
+        except ValueError:
+            pass
+        try:
+            evaluate_nba_walk_forward(
+                db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+                max_games=True,
+            )
+            assert False, "expected invalid limit"
+        except ValueError:
+            pass
