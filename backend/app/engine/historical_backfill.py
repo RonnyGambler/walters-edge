@@ -74,6 +74,15 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
     kickoff = fixture.get("date")
     if not isinstance(kickoff, dt.datetime) or kickoff.tzinfo is None or kickoff.utcoffset() is None:
         raise ValueError("fixture kickoff must be a timezone-aware datetime")
+    status = fixture.get("status")
+    if not isinstance(status, str) or not status.strip():
+        raise ValueError("fixture contains an invalid provider status")
+    home_score, away_score = fixture.get("home_goals"), fixture.get("away_goals")
+    if status in FINAL_STATUSES and (
+        not isinstance(home_score, int) or isinstance(home_score, bool) or home_score < 0
+        or not isinstance(away_score, int) or isinstance(away_score, bool) or away_score < 0
+    ):
+        raise ValueError("final fixture contains invalid or incomplete goal totals")
 
     ext_id = f"af-{fixture_id}"
     match = db.scalar(
@@ -117,18 +126,6 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
         match.kickoff = kickoff
     match.fixture_id = fixture_id
 
-    status = fixture.get("status")
-    if not isinstance(status, str) or not status.strip():
-        raise ValueError("fixture contains an invalid provider status")
-    home_score, away_score = fixture.get("home_goals"), fixture.get("away_goals")
-    if status in FINAL_STATUSES:
-        # A final provider record must contain a complete, non-negative integer score.
-        # Reject malformed final data instead of treating it as a harmless partial update.
-        if (
-            not isinstance(home_score, int) or isinstance(home_score, bool) or home_score < 0
-            or not isinstance(away_score, int) or isinstance(away_score, bool) or away_score < 0
-        ):
-            raise ValueError("final fixture contains invalid or incomplete goal totals")
     # Never erase a verified result with an incomplete or non-final provider response.
     if status in FINAL_STATUSES and home_score is not None and away_score is not None:
         if match.status == "final" and (
