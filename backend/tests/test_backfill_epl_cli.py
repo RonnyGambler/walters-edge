@@ -52,3 +52,17 @@ def test_epl_backfill_rejects_page_budget_above_hard_limit_before_provider_use()
 
     assert result.returncode == 2
     assert "--max-pages must be between 1 and 10" in result.stderr
+
+def test_epl_backfill_rejects_dates_outside_selected_season_boundaries():
+    for start, end in (
+        ("2025-06-30", "2025-08-01"),
+        ("2026-06-30", "2026-07-01"),
+    ):
+        result = _run(
+            "--season", "2025",
+            "--start", start,
+            "--end", end,
+            "--max-pages", "1",
+        )
+        assert result.returncode == 2
+        assert "date range must fall within the selected football season" in result.stderr
