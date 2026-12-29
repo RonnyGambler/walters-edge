@@ -44,7 +44,7 @@ def collect_soccer_shadow_predictions(
     db,
     *,
     now: dt.datetime | None = None,
-    window_hours: int = 48,
+    window_hours: int = 12,
     max_fixtures: int = 100,
     min_team_matches: int = 5,
     min_league_fixtures: int = 30,
