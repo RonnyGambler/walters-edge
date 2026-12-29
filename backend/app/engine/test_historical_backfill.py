@@ -337,6 +337,29 @@ def test_only_completed_fixture_windows_can_be_reopened():
     engine.dispose()
 
 
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"start_date": dt.datetime(2025, 8, 1, tzinfo=UTC)}, "calendar dates"),
+        ({"end_date": dt.datetime(2026, 5, 31, tzinfo=UTC)}, "calendar dates"),
+        ({"season": True}, "valid start year"),
+        ({"season": 2025.0}, "valid start year"),
+        ({"league": ""}, "non-empty identifier"),
+        ({"league": "x" * 65}, "non-empty identifier"),
+    ],
+)
+def test_reopen_rejects_malformed_scope_before_database_access(kwargs, message):
+    args = {
+        "league": "epl",
+        "start_date": START,
+        "end_date": END,
+        "season": 2025,
+    }
+    args.update(kwargs)
+    with pytest.raises(ValueError, match=message):
+        restart_fixture_reconciliation(db=None, **args)
+
+
 def test_duplicate_fixture_ids_in_provider_page_are_rejected_before_upserts():
     import pytest
 
