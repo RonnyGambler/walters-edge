@@ -10,7 +10,6 @@ from datetime import timezone
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend")
 sys.path.insert(0, ROOT)
-import tests._shims  # noqa: E402,F401
 from app.db import SessionLocal  # noqa: E402
 from app.engine.soccer_shadow_evaluation import evaluate_shadow_rows  # noqa: E402
 from app.models import Match, ShadowPrediction  # noqa: E402
@@ -72,7 +71,7 @@ def main():
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     if args.out:
         with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(rendered + "\\n")
+            handle.write(rendered + "\n")
     else:
         print(rendered)
     return 0 if report["n_holdout"] else 2
