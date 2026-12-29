@@ -14,7 +14,14 @@ UTC = dt.timezone.utc
 
 
 def _utc(value: dt.datetime) -> dt.datetime:
+    if not isinstance(value, dt.datetime):
+        raise ValueError("kickoff must be a datetime")
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _positive_int(value, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
 
 
 def _name(value: str | None) -> str:
@@ -39,6 +46,9 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
     from sqlalchemy.orm import aliased
     from ..models import Match, Team, TeamStat
 
+    _positive_int(team_id, "team_id")
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(limit, "limit")
     target = _utc(kickoff)
     since = target - dt.timedelta(days=lookback_days)
     home_team, away_team = aliased(Team), aliased(Team)
@@ -140,8 +150,10 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
     from sqlalchemy.orm import aliased
     from ..models import Match, TeamStat, Team
 
-    if not league or min_fixtures < 1 or lookback_days < 1:
-        raise ValueError("invalid league baseline configuration")
+    if not isinstance(league, str) or not league.strip():
+        raise ValueError("league must be a non-empty string")
+    _positive_int(min_fixtures, "min_fixtures")
+    _positive_int(lookback_days, "lookback_days")
     target = _utc(kickoff)
     since = target - dt.timedelta(days=lookback_days)
     home_team, away_team = aliased(Team), aliased(Team)
