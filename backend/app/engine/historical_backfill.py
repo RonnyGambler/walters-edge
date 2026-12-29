@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -211,16 +212,17 @@ def sync_next_fixture_page(
         db.flush()
 
     cursor = state.cursor or "page:1"
-    if cursor.startswith("reconcile:"):
+    reconcile_match = re.fullmatch(r"reconcile:([1-9][0-9]*)", cursor)
+    if reconcile_match:
+        if state.status != "partial":
+            raise ValueError("reconciliation cursor requires a partial sync state")
         return {"status": "awaiting_reconciliation", "done": True, "inserted": 0, "updated": 0, "skipped": 0}
-    if not cursor.startswith("page:"):
-        raise ValueError("unrecognized historical sync cursor")
-    try:
-        page = int(cursor.split(":", 1)[1].split(";", 1)[0])
-        total_pages = int(cursor.split("total:", 1)[1]) if ";total:" in cursor else None
-    except (TypeError, ValueError):
-        raise ValueError("malformed historical sync cursor") from None
-    if page < 1 or (total_pages is not None and total_pages < page):
+    page_match = re.fullmatch(r"page:([1-9][0-9]*)(?:;total:([1-9][0-9]*))?", cursor)
+    if page_match is None:
+        raise ValueError("malformed historical sync cursor")
+    page = int(page_match.group(1))
+    total_pages = int(page_match.group(2)) if page_match.group(2) is not None else None
+    if total_pages is not None and total_pages < page:
         raise ValueError("invalid page cursor")
 
     state = begin_sync(db, scope)
@@ -311,7 +313,10 @@ def restart_fixture_reconciliation(
         raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
     state = get_or_create_sync_state(db, scope)
-    if state.status != "complete" or not (state.cursor or "").startswith("complete:"):
+    if (
+        state.status != "complete"
+        or re.fullmatch(r"complete:[1-9][0-9]*", state.cursor or "") is None
+    ):
         raise ValueError("only a completed fixture window can be reopened")
     if state.window_start is None or state.window_end is None:
         raise ValueError("completed fixture window has no pinned dates")
@@ -355,11 +360,21 @@ def reconcile_fixture_backfill(
         raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
     state = get_or_create_sync_state(db, scope)
-    if not state.cursor or not state.cursor.startswith("reconcile:"):
+    cursor_match = re.fullmatch(r"reconcile:([1-9][0-9]*)", state.cursor or "")
+    if state.status != "partial" or cursor_match is None:
         raise ValueError("fixture pages have not all been processed")
-    expected_pages = int(state.cursor.split(":", 1)[1])
-    if expected_pages < 1:
-        raise ValueError("a completed backfill must contain at least one provider page")
+    expected_pages = int(cursor_match.group(1))
+    if (
+        not isinstance(state.records_fetched, int)
+        or isinstance(state.records_fetched, bool)
+        or state.records_fetched < 0
+    ):
+        raise ValueError("historical sync fetched counter is invalid")
+    if (
+        not isinstance(state.provider_record_ids, list)
+        or any(not isinstance(value, str) for value in state.provider_record_ids)
+    ):
+        raise ValueError("stored provider fixture manifest is invalid")
     if state.window_start is None or state.window_end is None:
         raise ValueError("historical sync window was not pinned")
     if state.window_start.date() != start_date or state.window_end.date() != end_date:
@@ -385,11 +400,9 @@ def reconcile_fixture_backfill(
     )
     stored = len(stored_ids)
     fetched = state.records_fetched
-    expected_ids = state.provider_record_ids or []
+    expected_ids = state.provider_record_ids
     manifest_valid = (
-        isinstance(expected_ids, list)
-        and all(isinstance(value, str) for value in expected_ids)
-        and len(expected_ids) == fetched
+        len(expected_ids) == fetched
         and len(set(expected_ids)) == fetched
     )
     if fetched <= 0 or stored <= 0 or stored != fetched or not manifest_valid or not external_ids_valid or stored_ids != set(expected_ids):
