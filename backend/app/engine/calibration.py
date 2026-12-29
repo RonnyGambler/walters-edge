@@ -68,6 +68,26 @@ def log_loss(probs: Sequence[float], ys: Sequence[int]) -> float:
     return -sum(y * math.log(clip(p)) + (1 - y) * math.log(1 - clip(p)) for p, y in zip(probs, ys)) / max(len(ys), 1)
 
 
+def activation_metrics_ok(metrics: dict) -> bool:
+    """Require finite, physically valid OOS metrics and improvement in both scores."""
+    if not isinstance(metrics, dict):
+        return False
+    values = [metrics.get(key) for key in (
+        "brier_before", "brier_after", "logloss_before", "logloss_after",
+    )]
+    if any(
+        isinstance(value, bool) or not isinstance(value, (int, float))
+        or not math.isfinite(float(value))
+        for value in values
+    ):
+        return False
+    brier_before, brier_after, logloss_before, logloss_after = map(float, values)
+    if not (0 <= brier_before <= 1 and 0 <= brier_after <= 1
+            and logloss_before >= 0 and logloss_after >= 0):
+        return False
+    return should_activate(brier_before, brier_after, logloss_before, logloss_after)
+
+
 # ------------------------------------------------------------------ parámetros
 def load_params(path: Optional[str] = None) -> dict:
     """Lee calibration.json. Si no existe o es inválido => calibración INACTIVA (A=1, B=0)."""
@@ -101,10 +121,9 @@ def load_params(path: Optional[str] = None) -> dict:
                 out["reason"] = "calibración inactiva: falta procedencia versionada del motor vigente"
             else:
                 metrics = out.get("metrics") or {}
-                if not metrics or not should_activate(metrics.get("brier_before", 9), metrics.get("brier_after", 9),
-                                                      metrics.get("logloss_before", 9), metrics.get("logloss_after", 9)):
+                if not activation_metrics_ok(metrics):
                     out["active"] = False
-                    out["reason"] = "calibración inactiva: no mejora Brier y log-loss en hold-out"
+                    out["reason"] = "calibración inactiva: métricas OOS ausentes, inválidas o sin mejora simultánea"
         return out
     except (OSError, ValueError, KeyError, TypeError):
         return dict(DEFAULT_PARAMS)
@@ -189,6 +208,8 @@ def save_params(params: dict, path: Optional[str] = None) -> None:
         )
         if not provenance_ok:
             raise ValueError("active calibration requires verified current-engine provenance")
+        if not activation_metrics_ok(params.get("metrics")):
+            raise ValueError("active calibration requires valid OOS metrics with simultaneous Brier and log-loss improvement")
     path = path or DEFAULT_PATH
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
