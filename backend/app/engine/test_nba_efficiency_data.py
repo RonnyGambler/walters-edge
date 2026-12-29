@@ -76,6 +76,21 @@ def test_later_correction_does_not_leak_into_earlier_cutoff():
         assert result.normalizer_versions == ("v1",)
 
 
+def test_team_loader_reports_normalizer_versions_from_both_paired_rows():
+    with Session(_db()) as db:
+        _game(db, 702)
+        # The latest opponent-side version uses a different normalizer.
+        _row(db, 702, "B", "A", days_ago=10, observed_days_ago=8,
+             version="normalizer-v2")
+        db.flush()
+
+        result = load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1
+        )
+        assert result is not None
+        assert result.normalizer_versions == ("v1", "normalizer-v2")
+
+
 def test_loader_fails_closed_for_unpaired_or_malformed_games():
     with Session(_db()) as db:
         _row(db, 1, "A", "B")
