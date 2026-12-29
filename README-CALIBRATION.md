@@ -53,6 +53,11 @@ Dato crítico ausente (clima al aire libre, xG en fútbol, línea real, cuotas) 
 
 El Top 5 solo acepta predicciones con stake positivo, actualizadas dentro de `odds_stale_minutes` y estrictamente antes del kickoff. La caché persistida del Top 5 expira con la misma ventana de frescura; si caduca, la API vuelve a calcular con predicciones vigentes en lugar de servir picks antiguos.
 
+## Recolección shadow SOC
+`app.engine.shadow_collection.collect_soccer_shadow_predictions` genera predicciones 1X2 inmutables para partidos SOC programados en las próximas 48 horas, usando únicamente xG verificado que ya estaba disponible en el momento de la ejecución. Guarda el corte temporal, IDs de fixtures históricos y proveedor en la procedencia; no consulta proveedores, no activa calibración y no escribe stakes ni predicciones live. Se programa cada 2 horas mediante Celery (`soc-shadow-2h`) o, en Render, con el endpoint autenticado `POST /api/cron/collect-soccer-shadow`.
+
+El colector omite partidos sin baseline de liga o historial de ambos equipos suficiente y no reemplaza predicciones existentes para la misma versión de motor. La liquidación shadow SOC existente registra el resultado final posteriormente. **NBA no se recolecta automáticamente:** el esquema actual no ofrece una relación verificada entre `Match` y `provider_game_id`; se mantiene bloqueado hasta resolver esa identidad y el proveedor de datos.
+
 ## Copas y supercopas
 Catálogo sin ids en `config/competitions.py`; `engine/competition_resolver.py` busca el id con `/leagues?search=<nombre>&type=cup`, filtra por país y lo cachea; si no se resuelve queda **inactiva**.
 Neutral (home_advantage = 0): Community Shield, Supercopa de España, UEFA Super Cup y finales a partido único. LaLiga Hypermotion usa la Copa del Rey.
