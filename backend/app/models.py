@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -51,7 +51,22 @@ class Match(Base):
 class OddsSnap(Base):
     """Última cuota conocida por partido y mercado (spread, h2h, totals, btts)."""
     __tablename__ = "odds"
-    __table_args__ = (UniqueConstraint("match_id", "market"),)
+    __table_args__ = (
+        UniqueConstraint("match_id", "market"),
+        CheckConstraint("stake >= 0 AND stake <= 3", name="ck_model_predictions_stake_bounds"),
+        CheckConstraint("side IN ('home', 'away', 'none')", name="ck_model_predictions_side"),
+        CheckConstraint("p_raw IS NULL OR (p_raw >= 0 AND p_raw <= 1)", name="ck_model_predictions_p_raw"),
+        CheckConstraint("p_cal IS NULL OR (p_cal >= 0 AND p_cal <= 1)", name="ck_model_predictions_p_cal"),
+        CheckConstraint("p_implied_novig IS NULL OR (p_implied_novig >= 0 AND p_implied_novig <= 1)", name="ck_model_predictions_p_implied"),
+        CheckConstraint("odds IS NULL OR odds > 1", name="ck_model_predictions_odds"),
+        CheckConstraint("edge_pct IS NULL OR (edge_pct >= -100 AND edge_pct <= 100)", name="ck_model_predictions_edge"),
+        CheckConstraint("result IS NULL OR result IN ('win', 'loss', 'push')", name="ck_model_predictions_result"),
+        CheckConstraint(
+            "stake = 0 OR (calibrated = TRUE AND side <> 'none' AND odds > 1 "
+            "AND p_cal IS NOT NULL AND edge_pct >= 5.5 AND edge_pct < 13 AND outlier = FALSE)",
+            name="ck_model_predictions_staked_record",
+        ),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
     market: Mapped[str] = mapped_column(String(12))
