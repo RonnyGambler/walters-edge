@@ -28,7 +28,7 @@ from ..models import Match, OddsSnap, Prediction, RatingRec, Team, TeamStat, Top
 router = APIRouter()
 SPORT_OUT = {"NFL": "nfl", "NBA": "nba", "MLB": "mlb", "SOC": "soccer"}
 SPORT_IN = {"nfl": "nfl", "nba": "nba", "mlb": "mlb", "soccer": "soccer", "futbol": "soccer", "fútbol": "soccer"}
-METHOD = "Ranking por Delta normalizado + confianza + diversificación de mercado (máx. 2 por deporte, 1 por liga, 2 por mercado; edge mínimo 3 %)."
+METHOD = "Ranking por Delta normalizado + confianza + diversificación de mercado (máx. 2 por deporte, 1 por liga, 2 por mercado; edge mínimo 5.5 %)."
 SRC_NAME = {"odds_api": "The Odds API", "odds_api_io": "Odds-API.io", "api_football": "API-Football", "rotowire": "RotoWire",
             "sportsdata_injuries": "SportsDataIO", "api_football_injuries": "API-Football", "file_injuries": "Archivo local de lesiones",
             "open_meteo": "Open-Meteo", "openweather": "OpenWeatherMap", "newsapi": "NewsAPI"}
