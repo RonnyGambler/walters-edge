@@ -51,6 +51,8 @@ Dato crítico ausente (clima al aire libre, xG en fútbol, línea real, cuotas) 
 ## Anti-fuga de datos
 `WaltersEngine.power_ratings(..., as_of=fecha)` usa solo partidos con fecha **estrictamente anterior** (test en `tests/test_calibration.py`).
 
+El Top 5 solo acepta predicciones con stake positivo, actualizadas dentro de `odds_stale_minutes` y estrictamente antes del kickoff. La caché persistida del Top 5 expira con la misma ventana de frescura; si caduca, la API vuelve a calcular con predicciones vigentes en lugar de servir picks antiguos.
+
 ## Copas y supercopas
 Catálogo sin ids en `config/competitions.py`; `engine/competition_resolver.py` busca el id con `/leagues?search=<nombre>&type=cup`, filtra por país y lo cachea; si no se resuelve queda **inactiva**.
 Neutral (home_advantage = 0): Community Shield, Supercopa de España, UEFA Super Cup y finales a partido único. LaLiga Hypermotion usa la Copa del Rey.
