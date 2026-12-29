@@ -748,7 +748,7 @@ def test_reconciliation_rejects_noncanonical_cursor_without_mutating_state(curso
     engine.dispose()
 
 
-def test_reconciliation_rejects_corrupt_fetched_counter_before_mutation():
+def test_reconciliation_rejects_negative_fetched_counter_before_mutation():
     engine = _db()
     with Session(engine) as db:
         sync_next_fixture_page(
@@ -757,7 +757,7 @@ def test_reconciliation_rejects_corrupt_fetched_counter_before_mutation():
         )
         db.commit()
         state = db.scalar(select(HistoricalSyncState))
-        state.records_fetched = True
+        state.records_fetched = -1
         db.commit()
 
         with pytest.raises(ValueError, match="fetched counter is invalid"):
@@ -766,7 +766,7 @@ def test_reconciliation_rejects_corrupt_fetched_counter_before_mutation():
             )
         db.refresh(state)
         assert state.status == "partial"
-        assert state.records_fetched is True
+        assert state.records_fetched == -1
     engine.dispose()
 
 
