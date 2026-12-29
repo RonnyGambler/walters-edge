@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.engine.nba_efficiency_data import load_nba_team_efficiency
+from app.engine.nba_efficiency_data import (load_nba_team_efficiency, load_nba_league_efficiency)
 from app.models import NBATeamGameObservation
 
 
@@ -108,3 +108,32 @@ def test_loader_rejects_invalid_provider_identity_and_cutoff():
             load_nba_team_efficiency(db, "test-provider", "", CUTOFF)
         with pytest.raises(ValueError, match="datetime"):
             load_nba_team_efficiency(db, "test-provider", "A", "2026-12-29")
+
+
+def test_league_baseline_uses_only_paired_games_known_before_cutoff():
+    with Session(_db()) as db:
+        for index in range(30):
+            _game(db, index + 100, days_ago=10 + index)
+        _row(db, 999, "A", "B", days_ago=2, observed_days_ago=-1,
+             points=500, version="late-correction")
+        db.flush()
+        baseline = load_nba_league_efficiency(
+            db, "test-provider", CUTOFF, min_games=30
+        )
+        assert baseline is not None
+        assert baseline.games == 30
+        assert baseline.offensive_rating == pytest.approx(
+            210 / (2 * (85 + .44 * 20 - 10 + 12)) * 100
+        )
+        assert baseline.pace == pytest.approx(85 + .44 * 20 - 10 + 12)
+        assert set(baseline.game_ids) == {str(i) for i in range(100, 130)}
+        assert baseline.normalizer_versions == ("v1",)
+
+
+def test_league_baseline_returns_none_without_minimum_history():
+    with Session(_db()) as db:
+        for index in range(4):
+            _game(db, index + 1, days_ago=10 + index)
+        assert load_nba_league_efficiency(
+            db, "test-provider", CUTOFF, min_games=5
+        ) is None
