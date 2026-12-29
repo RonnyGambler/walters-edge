@@ -21,8 +21,6 @@ def upgrade():
             sa.Column("user_id", postgresql.UUID(as_uuid=True), sa.ForeignKey("authorized_users.id", ondelete="CASCADE"), nullable=False),
             sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         )
-        op.create_index("ix_ws_tickets_user_id", "ws_tickets", ["user_id"])
-        op.create_index("ix_ws_tickets_expires_at", "ws_tickets", ["expires_at"])
     if "task_locks" not in tables:
         op.create_table(
             "task_locks",
@@ -30,12 +28,35 @@ def upgrade():
             sa.Column("owner_token", sa.String(64), nullable=False),
             sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
         )
-        op.create_index("ix_task_locks_expires_at", "task_locks", ["expires_at"])
+
+    # Reconcile indexes independently of table creation. This also repairs a
+    # pre-existing ORM-created table or a partially provisioned schema.
+    for table, expected in (
+        ("ws_tickets", {
+            "ix_ws_tickets_user_id": ["user_id"],
+            "ix_ws_tickets_expires_at": ["expires_at"],
+        }),
+        ("task_locks", {
+            "ix_task_locks_expires_at": ["expires_at"],
+        }),
+    ):
+        indexes = {item["name"] for item in sa.inspect(bind).get_indexes(table)}
+        for name, columns in expected.items():
+            if name not in indexes:
+                op.create_index(name, table, columns)
 
 
 def downgrade():
-    op.drop_index("ix_task_locks_expires_at", table_name="task_locks")
-    op.drop_table("task_locks")
-    op.drop_index("ix_ws_tickets_expires_at", table_name="ws_tickets")
-    op.drop_index("ix_ws_tickets_user_id", table_name="ws_tickets")
-    op.drop_table("ws_tickets")
+    bind = op.get_bind()
+    tables = set(sa.inspect(bind).get_table_names())
+    for table, names in (
+        ("task_locks", ("ix_task_locks_expires_at",)),
+        ("ws_tickets", ("ix_ws_tickets_expires_at", "ix_ws_tickets_user_id")),
+    ):
+        if table not in tables:
+            continue
+        indexes = {item["name"] for item in sa.inspect(bind).get_indexes(table)}
+        for name in names:
+            if name in indexes:
+                op.drop_index(name, table_name=table)
+        op.drop_table(table)
