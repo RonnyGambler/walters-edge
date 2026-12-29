@@ -440,8 +440,17 @@ def _log_model_pred(db: Session, m: Match, market: str, side: str, units: float,
     """Registra la predicción (una fila por partido+mercado, actualizada hasta que empieza el partido)."""
     if _utc(m.kickoff) <= dt.datetime.now(dt.timezone.utc):
         return                                         # el registro se congela al inicio: no se reescribe con datos posteriores
-    r = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == m.id, ModelPrediction.market == market)) \
-        or ModelPrediction(match_id=m.id, market=market, match_date=_utc(m.kickoff))
+    r = db.scalar(select(ModelPrediction).where(ModelPrediction.match_id == m.id, ModelPrediction.market == market))
+    # The legacy WaltersEngine path must never overwrite a row owned by the
+    # versioned WaltersCore pipeline. Both paths share the unique
+    # (match_id, market) key, so an engine-owned row is immutable here.
+    if r is not None and r.engine_version:
+        return
+    if r is None:
+        r = ModelPrediction(match_id=m.id, market=market, match_date=_utc(m.kickoff))
+    # Legacy predictions have no versioned provenance and must remain excluded
+    # from sport-specific calibration candidate datasets.
+    r.engine_version = None
     r.sport, r.league = m.sport, m.league
     r.side, r.line, r.odds = side, line, detail.get("odds")
     r.p_raw, r.p_cal, r.calibrated, r.p_implied_novig = detail.get("p_raw"), detail.get("p_cal"), bool(detail.get("calibrated")), detail.get("p_implied_novig")
