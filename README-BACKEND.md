@@ -68,7 +68,7 @@ Consulta [`docs/data-sources.md`](docs/data-sources.md) para conocer las fuentes
 
 ## Cómo funciona
 - **Fórmula Walters** (`engine/walters.py`): power ratings, ajustes (lesiones, viaje, descanso, clima, localía por liga), Delta frente a la línea real de la casa, Edge en puntos porcentuales.
-- **Unidades por Edge** (`calcular_stake`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.9 → 2u · 13–14.9 → 2.5u · ≥15 → 3u. Techo absoluto 3u (3 % del bankroll). Kelly fraccional al 15 % solo como referencia.
+- **Unidades por Edge** (`calibration.units_for_edge`): <5.5 % → 0 · 5.5–6.9 → 0.5u · 7–8.9 → 1u · 9–10.9 → 1.5u · 11–12.99 → 2u · ≥13 % → outlier y 0u. La escala live actual llega a 2u; el techo absoluto de código es 3u y las copas/supercopas se limitan a 1u. Kelly fraccional al 15 % solo como referencia.
 - **Top 5** (`engine/top5.py`): Delta>0, edge≥5.5 %, datos completos, confianza≥media, diversificación por deporte/liga/mercado/partido.
 - **Combinada** (`engine/combo.py`): 2–5 patas, nunca dos del mismo partido ni equipo, edge combinado ≥5 %, siempre 1u, nunca “segura”.
 - **Datos incompletos → el pick se descarta.** No se rellena nada a mano.
