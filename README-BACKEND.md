@@ -28,8 +28,10 @@ El repo `walters-edge` ya contiene `docs/` (la página). Añade a la raíz las c
 3. El código convierte `postgresql://` en `postgresql+psycopg://` solo; si usas el host con `-pooler` desactiva los prepared statements automáticamente.
 
 ## Paso 3 — Backend en Render
-1. render.com → *New +* → **Blueprint** → elige tu repo (lee `render.yaml`). *(O *Web Service* manual: Root Directory `backend`, Build `pip install -r requirements.txt`, Start `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'`.)*
+1. render.com → *New +* → **Blueprint** → elige tu repo (lee `render.yaml`). *(O *Web Service* manual: Root Directory `backend`, Build `pip install -r requirements.txt`, Start `alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers`.)*
 2. Variables de entorno (panel *Environment*). `JWT_SECRET` y `CRON_SECRET` se generan solos.
+
+La configuración manual desactiva los headers de proxy por defecto. No uses `--forwarded-allow-ips='*'`: solo habilita proxy headers si puedes restringirlos a los CIDR exactos de los proxies que controlas y has verificado; la aplicación solo confía en `CF-Connecting-IP` cuando el peer TCP coincide con `TRUSTED_PROXY_IPS`.
 
 | Variable | Valor |
 |---|---|
