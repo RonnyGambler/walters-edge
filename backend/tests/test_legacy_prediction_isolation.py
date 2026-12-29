@@ -42,8 +42,9 @@ def test_legacy_writer_does_not_overwrite_versioned_engine_prediction():
         db.commit()
 
         legacy_pipeline._log_model_pred(
-            db, match, "spread", "away", 1.0, 1.0, 8.0, 0.72, 0.50,
-            "Legacy away", "legacy model", {"p_raw": 0.72}, 3.5,
+            db, match, "spread", "away", 1.0, 8.0,
+            {"p_raw": 0.72, "p_cal": 0.70, "odds": 1.91},
+            3.5,
         )
         db.flush()
 
@@ -65,8 +66,9 @@ def test_new_legacy_prediction_is_explicitly_unversioned():
     engine, db, match = _database()
     try:
         legacy_pipeline._log_model_pred(
-            db, match, "spread", "home", 1.0, 0.0, 0.0, 0.58, 0.50,
-            "Legacy home", "legacy model", {"p_raw": 0.58}, -1.5,
+            db, match, "spread", "home", 0.0, 0.0,
+            {"p_raw": 0.58, "p_cal": 0.58, "odds": 1.91},
+            -1.5,
         )
         db.flush()
 
