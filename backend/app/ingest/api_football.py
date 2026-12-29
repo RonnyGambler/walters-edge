@@ -65,11 +65,13 @@ class ApiFootball:
             return hit
         budget = max(0, int(settings.api_football_daily_request_budget))
         day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
-        used = int(cache.get_json(day_key) or 0)
-        if budget and used >= budget:
-            raise SourceError(f"API-Football: presupuesto diario agotado ({used}/{budget}); no se realiza la petición")
         if budget:
-            cache.set_json(day_key, used + 1, 2 * 86400)  # cuenta antes de llamar; los fallos también consumen margen
+            try:
+                reserved = cache.reserve_daily_budget(day_key, budget, 2 * 86400)
+            except Exception as exc:
+                raise SourceError("API-Football: no se pudo reservar presupuesto compartido; petición bloqueada") from exc
+            if reserved is None:
+                raise SourceError(f"API-Football: presupuesto diario agotado ({budget}/{budget}); no se realiza la petición")
         data = self.http.get(path, params)
         if data.get("errors"):
             raise SourceError(f"API-Football: {data['errors']}")
@@ -88,14 +90,19 @@ class ApiFootball:
             return hit
         budget = max(0, int(settings.api_football_daily_request_budget))
         day_key = f"budget:api_football:{dt.datetime.now(dt.timezone.utc):%Y%m%d}"
-        used = int(cache.get_json(day_key) or 0)
-        if budget and used >= budget:
-            raise SourceError(
-                f"API-Football: presupuesto diario agotado ({used}/{budget}); "
-                "backfill incompleto y reanudable"
-            )
         if budget:
-            cache.set_json(day_key, used + 1, 2 * 86400)
+            try:
+                reserved = cache.reserve_daily_budget(day_key, budget, 2 * 86400)
+            except Exception as exc:
+                raise SourceError(
+                    "API-Football: no se pudo reservar presupuesto compartido; "
+                    "backfill bloqueado y reanudable"
+                ) from exc
+            if reserved is None:
+                raise SourceError(
+                    f"API-Football: presupuesto diario agotado ({budget}/{budget}); "
+                    "backfill incompleto y reanudable"
+                )
         data = self.http.get(path, params)
         if data.get("errors"):
             raise SourceError(f"API-Football: {data['errors']}")
