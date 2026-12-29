@@ -63,7 +63,8 @@ class OddsSnap(Base):
         CheckConstraint("result IS NULL OR result IN ('win', 'loss', 'push')", name="ck_model_predictions_result"),
         CheckConstraint(
             "stake = 0 OR (calibrated = TRUE AND side <> 'none' AND odds > 1 "
-            "AND p_cal IS NOT NULL AND edge_pct >= 5.5 AND edge_pct < 13 AND outlier = FALSE)",
+            "AND odds IS NOT NULL AND p_cal IS NOT NULL AND edge_pct IS NOT NULL "
+            "AND edge_pct >= 5.5 AND edge_pct < 13 AND outlier = FALSE)",
             name="ck_model_predictions_staked_record",
         ),
     )
