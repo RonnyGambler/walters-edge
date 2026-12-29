@@ -110,11 +110,13 @@ def recalculate_ratings_and_top5():
     with session_scope() as db:
         pipeline.ingest_results(db)
         pipeline.settle_predictions(db)
+        from .engine.shadow_settlement import settle_soccer_shadow_predictions
+        shadow_settled = settle_soccer_shadow_predictions(db)
         pipeline.recompute_ratings(db)
         from .engine.pipeline import run_all
         run_all(db)
         r = top5.generate_and_store(db)
-    logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r])
+    logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r], shadow_settled=shadow_settled)
 
 
 @_guard("bootstrap")
