@@ -282,6 +282,7 @@ class HistoricalSyncState(Base):
     records_updated: Mapped[int] = mapped_column(Integer, default=0)
     records_skipped: Mapped[int] = mapped_column(Integer, default=0)
     records_rejected: Mapped[int] = mapped_column(Integer, default=0)
+    provider_record_ids: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
     normalizer_version: Mapped[str] = mapped_column(String(40), default="v1")
     error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now)
