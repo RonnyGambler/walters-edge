@@ -333,10 +333,7 @@ class SportCalibrationIsolation(unittest.TestCase):
             cal.load_params_for_sport("TENNIS")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
+class StrictCalibrationFileValidation(unittest.TestCase):
     def test_load_params_rejects_truthy_string_active_and_boolean_coefficients(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "malformed.json")
@@ -381,3 +378,7 @@ if __name__ == "__main__":
         )
         result = Top5Selector().select([candidate], now=NOW, min_edge=3.0)
         self.assertEqual(result.excluded["edge<3%"], 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
