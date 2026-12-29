@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T21:48:28Z",
+ "generated": "2026-12-29T22:32:34Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -8,11 +8,11 @@
   "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
- "sellados": 2934,
+ "sellados": 2998,
  "nuevos_en_esta_ejecucion": 0,
- "pendientes_apostaria": 299,
+ "pendientes_apostaria": 303,
  "apostaria": {
-  "liquidados": 9,
+  "liquidados": 10,
   "ganadas": 4,
   "perdidas": 5,
   "acierto": 0.4444,
@@ -20,28 +20,28 @@
    0.1888,
    0.7334
   ],
-  "unidades_apostadas": 13.5,
+  "unidades_apostadas": 14,
   "pnl_unidades": -2.04,
-  "roi_pct": -15.11,
-  "clv_medio_pts": 0.694,
-  "clv_n": 9,
+  "roi_pct": -14.57,
+  "clv_medio_pts": 0.65,
+  "clv_n": 10,
   "clv_fresco_pts": 0,
   "clv_fresco_n": 1
  },
  "no_apostaria": {
-  "liquidados": 34,
+  "liquidados": 35,
   "ganadas": 20,
-  "perdidas": 12.5,
-  "acierto": 0.6154,
+  "perdidas": 13.5,
+  "acierto": 0.597,
   "ic95": [
-   0.4445,
-   0.7618
+   0.4294,
+   0.7447
   ],
   "unidades_apostadas": 0,
   "pnl_unidades": 0,
   "roi_pct": null,
   "clv_medio_pts": -0.007,
-  "clv_n": 34,
+  "clv_n": 35,
   "clv_fresco_pts": 0,
   "clv_fresco_n": 4
  },
@@ -98,7 +98,7 @@
    "clv_fresco_n": 0
   },
   "SOC": {
-   "liquidados": 0,
+   "liquidados": 1,
    "ganadas": 0,
    "perdidas": 0,
    "acierto": null,
@@ -106,11 +106,11 @@
     null,
     null
    ],
-   "unidades_apostadas": 0,
+   "unidades_apostadas": 0.5,
    "pnl_unidades": 0,
-   "roi_pct": null,
-   "clv_medio_pts": null,
-   "clv_n": 0,
+   "roi_pct": 0,
+   "clv_medio_pts": 0.25,
+   "clv_n": 1,
    "clv_fresco_pts": null,
    "clv_fresco_n": 0
   }
@@ -134,7 +134,7 @@
    "clv_fresco_n": 1
   },
   "referencia": {
-   "liquidados": 2,
+   "liquidados": 3,
    "ganadas": 0,
    "perdidas": 2,
    "acierto": 0,
@@ -142,11 +142,11 @@
     0,
     0.6576
    ],
-   "unidades_apostadas": 3,
+   "unidades_apostadas": 3.5,
    "pnl_unidades": -3,
-   "roi_pct": -100,
-   "clv_medio_pts": -0.125,
-   "clv_n": 2,
+   "roi_pct": -85.71,
+   "clv_medio_pts": 0,
+   "clv_n": 3,
    "clv_fresco_pts": null,
    "clv_fresco_n": 0
   }
