@@ -402,6 +402,29 @@ def test_reconciliation_requires_exact_provider_fixture_identity_set():
 
 
 
+def test_reconciliation_rejects_mismatched_external_and_numeric_fixture_ids():
+    engine = _db()
+    api = FakeApi([[_fixture(1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        match.ext_id = "af-999"
+        db.commit()
+
+        result = reconcile_fixture_backfill(
+            db, league="epl", start_date=START, end_date=END, season=2025
+        )
+        assert result == {"status": "partial", "complete": False, "fetched": 1, "stored": 1}
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.status == "partial"
+        assert "coverage mismatch" in state.error
+    engine.dispose()
+
+
 def test_postgres_concurrent_fixture_workers_claim_distinct_pages():
     import os
     import threading
