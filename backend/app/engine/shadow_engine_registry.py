@@ -11,7 +11,7 @@ from typing import Any
 
 from .nba_model import MODEL_VERSION as NBA_MODEL_VERSION, project_game
 from .soccer_score_model import MODEL_VERSION as SOC_MODEL_VERSION, predict_scoreline
-from .soccer_xg import SoccerXGEngine, SoccerXGRatings
+from .soccer_xg import MODEL_VERSION as SOC_XG_MODEL_VERSION, SoccerXGEngine, SoccerXGRatings
 
 
 @dataclass(frozen=True)
@@ -32,7 +32,7 @@ class NBAEfficiencyShadowEngine:
 
 class SoccerXGShadowEngine:
     sport = "SOC"
-    version = f"{SoccerXGEngine.MODEL_VERSION}+{SOC_MODEL_VERSION}"
+    version = f"{SOC_XG_MODEL_VERSION}+{SOC_MODEL_VERSION}"
 
     def __init__(self, xg_engine: SoccerXGEngine | None = None) -> None:
         self.xg_engine = xg_engine or SoccerXGEngine()
