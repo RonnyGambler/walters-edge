@@ -56,5 +56,6 @@ jobs:
           python -m py_compile ../scripts/ledger.py ../scripts/walkforward_calibrate.py
           node --check ../scripts/ledger_v2.js
           node --test ../scripts/ledger_v2.test.js
+          python ../scripts/validate_ledger.py
       - name: Run backend and ledger tests (including PostgreSQL concurrency)
         run: python -m pytest -q tests app/engine
