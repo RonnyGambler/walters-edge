@@ -4,6 +4,10 @@
 (`p_cal = sigmoid(A·logit(p_raw) + B)`, parámetros en `calibration_nba.json` o `calibration_soc.json`) y `edge = p_cal − p_implícita sin margen`.
 **Sin calibración activa el backend no recomienda apuestas** (`CALIBRATION_REQUIRED=true` por defecto). Es intencional.
 
+**Importante sobre compatibilidad:** `GET /api/admin/calibration` y sus acciones globales `/activate` y `/deactivate` se conservan solo para el flujo heredado basado en `CALIBRATION_FILE`; no controlan el pipeline WaltersCore live. Para NBA y SOC, usa exclusivamente `/api/admin/calibration/sports/{sport}` y sus acciones. El estado global se devuelve marcado como `legacy_global_not_used_by_live_walterscore`.
+
+En `ModelPrediction`, `line` siempre representa la línea del lado seleccionado: hándicap home para `side=home` y hándicap away para `side=away`. `OddsSnap.line` conserva la convención relativa al local. El escritor versionado normaliza esta diferencia antes de persistir y la liquidación suma margen del equipo seleccionado + línea seleccionada.
+
 ## Pasos exactos
 ```bash
 # 1) dependencias SOLO para entrenar (offline)
@@ -59,12 +63,6 @@ Calibrar no crea ventaja: si el modelo no tiene valor real, la calibración lo m
 `evaluate(m, market, odds, rl, rv, players, params)` devuelve p1…p14 (+ `p14` = fila lista para `model_predictions`). Umbrales únicos en `calibration.py` (outlier ≥ 13 %).
 `p_raw = sigmoid(1.702·|Delta|/sd_deporte)` (aproximación logística de la normal; el Delta NO es probabilidad). Sin Platt activo `p_cal = p_raw` pero **no se apuesta** (`sin_calibracion`).
 Fuentes: `walters_core.SRC` fija el orden primario→respaldo; `cascade()` aplica fallo→caché→`data_completeness=False`. No incluye clientes HTTP nuevos.
-```python
-from app.engine import walters_core as W
-from app.models import ModelPrediction
-o = W.evaluate(m, "spread", {"home": ph, "away": pa}, rl, rv, players)      # m: dict con sport, lg, comp, rd, line, id, date, ...
-r = o["p14"]; db.merge(ModelPrediction(match_id=r["match_id"], match_date=r["match_date"], sport=r["sport"], league=r["league"],
-    market=r["market"], side=r["side"], odds=r["odds"], p_raw=r["p_raw"], p_cal=r["p_cal"], p_implied_novig=r["p_implied_novig"],
-    edge_pct=r["edge_pct"], stake=r["stake"], outlier=r["flags"]["outlier"], flags=r["flags"]))   # registrar TODO, también sin apuesta
-```
+La persistencia de producción se centraliza en `engine.pipeline.Data.store`: valida el objeto completo, fija `engine_version`, normaliza `ModelPrediction.line` al lado seleccionado y guarda en una transacción por fixture. No insertes manualmente filas de `ModelPrediction` para calibración sin versión de motor y procedencia; esas filas quedan excluidas del conjunto elegible.
+
 Walk-forward sobre predicciones históricas (`date,p_raw,y`): `python scripts/walkforward.py --csv preds.csv` (o `--db`).
