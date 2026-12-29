@@ -515,3 +515,20 @@ def test_fixture_with_invalid_team_identity_is_rejected_before_writes():
         db.rollback()
         assert db.scalar(select(Match)) is None
     engine.dispose()
+
+
+def test_provider_fixture_outside_requested_window_is_rejected_before_upsert():
+    import pytest
+
+    engine = _db()
+    outside = _fixture(1)
+    outside["date"] = dt.datetime(2025, 7, 31, 23, 59, tzinfo=UTC)
+    with Session(engine) as db:
+        with pytest.raises(ValueError, match="outside the requested UTC date window"):
+            sync_next_fixture_page(
+                db, league="epl", start_date=START, end_date=END,
+                season=2025, api=FakeApi([[outside]]),
+            )
+        db.rollback()
+        assert db.scalar(select(Match)) is None
+    engine.dispose()
