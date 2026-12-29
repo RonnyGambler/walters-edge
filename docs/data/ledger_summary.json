@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-29T11:43:34.657Z",
+ "generated": "2026-12-29T11:44:13.991Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -76,7 +76,7 @@
     0.4048,
     0.6375
    ],
-   "unidades": -0.19,
+   "unidades": -0.18,
    "roi_pct": -0.28,
    "clv_medio_pts": 0.187,
    "disputados": 0
