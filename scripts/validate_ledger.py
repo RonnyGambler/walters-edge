@@ -12,12 +12,13 @@ import ledger  # noqa: E402
 def main() -> int:
     seen: dict[str, str] = {}
     total = 0
+    month_count = 0
     for filename in sorted(os.listdir(ledger.LED)):
         if not filename.endswith(".json"):
             continue
         month = filename[:-5]
         entries = ledger.load_month(month)
-        ledger.months[month] = entries
+        month_count += 1
         for entry in entries:
             previous = seen.get(entry["id"])
             if previous is not None:
@@ -27,7 +28,7 @@ def main() -> int:
                 )
             seen[entry["id"]] = month
         total += len(entries)
-    print(f"Ledger integrity OK: {total} unique entries across {len(ledger.months)} months.")
+    print(f"Ledger integrity OK: {total} unique entries across {month_count} months.")
     return 0
 
 
