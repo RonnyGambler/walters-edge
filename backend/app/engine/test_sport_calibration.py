@@ -64,6 +64,28 @@ class SportCalibrationTests(unittest.TestCase):
         )
         self.assertFalse(candidate["active"])
 
+    def test_candidate_coefficients_are_fit_only_on_training_partition(self):
+        start = dt.date(2025, 1, 1)
+        rows = []
+        for day in range(100):
+            for index in range(4):
+                probability = 0.35 if index % 2 == 0 else 0.65
+                result = int((day + index) % 3 != 0)
+                rows.append((start + dt.timedelta(days=day), probability, result))
+        clean = prepare_predictions(rows)
+        train, holdout = split_by_date(clean, 0.60)
+        expected_a, expected_b = cal.fit_platt(
+            [p for _, p, _ in train], [y for _, _, y in train],
+        )
+        candidate = build_candidate(
+            "NBA", rows, engine_version="walters-core-v2",
+            source="versioned_production_predictions",
+        )
+        self.assertEqual(candidate["metrics"]["n_train"], len(train))
+        self.assertEqual(candidate["metrics"]["n_holdout"], len(holdout))
+        self.assertAlmostEqual(candidate["A"], expected_a)
+        self.assertAlmostEqual(candidate["B"], expected_b)
+
     def test_candidates_are_sport_specific_and_never_auto_activate(self):
         rows = []
         start = dt.date(2024, 1, 1)
