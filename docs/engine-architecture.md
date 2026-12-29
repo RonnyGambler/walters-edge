@@ -225,3 +225,32 @@ or schedule data. Before a real provider client is approved, verify stable IDs,
 game status semantics, field definitions, historical depth, correction policy,
 licensing/retention/display rights, rate limits, and total cost. The NBA model
 remains disconnected from the active prediction pipeline.
+
+
+### NBA provider research — preliminary decision (2026-12-29)
+
+The provider review does **not** authorize a paid subscription or production ingestion.
+It narrows the candidates and records the remaining verification gates.
+
+| Candidate | Verified public capabilities | Cost/access evidence | Main limitation / decision |
+|---|---|---|---|
+| BALLDONTLIE | NBA games, box scores, team season averages (1996+), game advanced stats (1996+ V1; 2015+ V2). V2 includes possessions, pace, ORtg/DRtg fields, but these are attached to player-on-court records. | Published NBA GOAT tier: USD 39.99/month; advanced stats and box scores require GOAT. | Box-score endpoint exposes player rows and explicitly says it is not a complete roster. Do not sum those rows and call the result a verified team box score. Good secondary/player-data pilot, not yet approved as the sole team-game input. |
+| SportQuanta | NBA game/box-score, matchup, team season stats, team defense, play types, shot types, tracking, and archived injury reports. Coverage varies by competition and endpoint. | Public docs advertise a one-time 100-request/30-day trial without a credit card. Paid pricing page could not be verified from the public documentation session. | Stronger documented team/game workflow candidate. Must inspect actual team-stat payloads, season depth, correction behavior, terms and paid quote before selection. |
+| Sportradar | Official-source NBA B2B API; on-venue statisticians and in-house data-entry monitoring; game boxscore, schedule, team/player feeds and advanced metrics. | Requires account/API key; commercial pricing is quote-based/not public in the docs reviewed. | Strong data-quality candidate but likely higher-cost enterprise route. Obtain coverage, historical access and rights quote before any commitment. |
+
+**Current recommendation:** do not commit to a paid vendor yet. Use SportQuanta's limited trial, if an account is made available, to inspect one or two explicitly requested teams and a small completed-game sample. In parallel, use BALLDONTLIE documentation as a lower-cost secondary comparison. A provider becomes eligible only after the same sample is reconciled against official NBA box scores, both teams' game rows are complete, stable IDs and timestamps are confirmed, and commercial/display/retention rights are acceptable. Sportradar remains the benchmark option if the lower-cost feeds fail quality gates.
+
+Important source caveats:
+- BALLDONTLIE's current terms expressly permit lawful commercial use and model training/backtesting of lawfully obtained data, but say the provider is not the original producer, cannot grant rights held by leagues/teams/other third parties, and supplies best-effort data that may be incomplete, duplicated, stale or corrected. Independent verification remains mandatory.
+- SportQuanta documentation says coverage varies by league/source; data reads consume quota; the free trial is a fixed 100-request lifetime allowance over 30 days.
+- Sportradar describes its NBA feed as an official-source B2B feed with on-venue statisticians and in-house monitoring. This does not itself settle WolfEdge's redistribution/display rights; those must be confirmed in the contract.
+
+Official documentation reviewed:
+- BALLDONTLIE NBA API and plans: https://docs.balldontlie.io/
+- BALLDONTLIE terms: https://www.balldontlie.io/terms.html
+- SportQuanta basketball: https://docs.sportquanta.com/api/basketball/
+- SportQuanta coverage and trial: https://docs.sportquanta.com/coverage/
+- SportQuanta rate limits: https://docs.sportquanta.com/guides/rate-limits-and-quota/
+- Sportradar NBA API basics: https://developer.sportradar.com/basketball/docs/nba-ig-api-basics
+
+No API key was added, no provider was activated, no subscription was purchased, and no NBA data was downloaded by this research step.
