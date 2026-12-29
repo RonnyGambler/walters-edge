@@ -97,12 +97,18 @@ def finish_sync(
     if status not in {"partial", "complete", "failed"}:
         raise ValueError("status must be partial, complete or failed")
     counts = (fetched, inserted, updated, skipped, rejected)
-    if any(not isinstance(value, int) or value < 0 for value in counts):
+    if any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in counts):
         raise ValueError("sync counters must be non-negative integers")
-    if window_start and window_end and window_end < window_start:
+    if window_start is not None and not isinstance(window_start, dt.datetime):
+        raise ValueError("sync window_start must be a datetime")
+    if window_end is not None and not isinstance(window_end, dt.datetime):
+        raise ValueError("sync window_end must be a datetime")
+    if window_start is not None and window_end is not None and _utc(window_end) < _utc(window_start):
         raise ValueError("sync window_end cannot precede window_start")
-    if len(normalizer_version) > 40 or (error is not None and len(error) > 500):
-        raise ValueError("sync metadata exceeds storage limits")
+    if not isinstance(normalizer_version, str) or not normalizer_version.strip() or len(normalizer_version) > 40:
+        raise ValueError("sync normalizer_version must be a non-empty string of at most 40 characters")
+    if error is not None and (not isinstance(error, str) or len(error) > 500):
+        raise ValueError("sync error must be a string of at most 500 characters")
 
     stamp = at or now()
     row.status = status
