@@ -11,7 +11,7 @@ Algoritmo (6 pasos de la especificación):
  4. Diversificación: máx. 2 por deporte, 1 por liga, 2 por mercado (y 1 por partido). Si faltan, se permite un 3.º del
     mismo deporte (con advertencia) y, al final, candidatos con delta < 1.5 marcados "baja confianza (delta < 1.5)".
  5. Orden: delta * confianza/100, desempate por edge.
- 6. Unidades: delta >= 5 -> 3u; >= 3 -> 2u; >= 1.5 -> 1u.
+ 6. Unidades por Edge: 5.5–7 % -> 0.5u; 7–9 % -> 1u; 9–11 % -> 1.5u; 11–13 % -> 2u; >=13 % -> outlier y 0u. Copas: máximo 1u.
 """
 from __future__ import annotations
 
