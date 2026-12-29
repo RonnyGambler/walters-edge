@@ -49,8 +49,13 @@ def main() -> int:
         parser.error("season must be >= 2000 and --max-pages must be between 1 and 10")
     if args.end < args.start:
         parser.error("--end cannot precede --start")
-    if args.start.year not in (args.season, args.season + 1) or args.end.year not in (args.season, args.season + 1):
-        parser.error("date range must fall within the selected season's two calendar years")
+    season_start = dt.date(args.season, 7, 1)
+    season_end = dt.date(args.season + 1, 6, 30)
+    if args.start < season_start or args.end > season_end:
+        parser.error(
+            "date range must fall within the selected football season "
+            f"({season_start.isoformat()} through {season_end.isoformat()})"
+        )
 
     plan = {
         "provider": "api_football",
