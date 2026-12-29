@@ -202,3 +202,26 @@ Before ingestion is enabled, the selected provider must be checked for field
 definitions, possession semantics, historical coverage, stable game/team IDs,
 correction behavior, rate limits, licensing, retention/display rights, and cost.
 Historical backfills must remain progressive by requested team/game windows.
+
+
+### NBA canonical normalization and progressive history windows (2026-12-29)
+
+`backend/app/engine/nba_ingestion.py` adds a provider-neutral boundary. A
+provider-specific client must explicitly map its response into the canonical
+game/team fields; the normalizer then requires a stable provider game ID,
+exactly two reciprocal team identities, timezone-aware game/observation
+timestamps, a completed status, and valid box-score counts. No provider API,
+credentials, or vendor-specific field assumptions are embedded in this layer.
+
+The history planner accepts only explicitly requested team IDs and a bounded
+date range. It returns at most the configured number of small, newest-first
+windows (maximum 31 days per window and 10 windows per call). The caller can
+persist each completed window using the existing `HistoricalSyncState`
+bookkeeping and resume further back in a later run. This prevents an accidental
+league-wide/full-history download.
+
+The adapter and planner are still pure functions. They do not fetch, persist,
+or schedule data. Before a real provider client is approved, verify stable IDs,
+game status semantics, field definitions, historical depth, correction policy,
+licensing/retention/display rights, rate limits, and total cost. The NBA model
+remains disconnected from the active prediction pipeline.
