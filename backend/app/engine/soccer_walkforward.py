@@ -51,6 +51,7 @@ class SoccerWalkForwardReport:
     engine_version: str = "soccer-xg-baseline-v0+soccer-poisson-xg-v1"
     data_sources: tuple[str, ...] = ("api_football",)
     availability_policy: str = "final_match_and_both_team_stats_date_and_updated_at_before_target_kickoff"
+    invalid_targets: int = 0
 
 
 def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.datetime, *,
@@ -91,10 +92,32 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
         ).order_by(Match.kickoff, Match.id).limit(max_fixtures)
     ).all()
 
+    # A provider fixture ID must resolve to exactly one target Match row. If
+    # duplicate local rows exist, exclude the entire fixture rather than score
+    # it twice or choose an arbitrary record.
+    by_fixture: dict[int, list] = {}
+    invalid_targets = 0
+    for match in matches:
+        fixture_id = match.fixture_id
+        if (isinstance(fixture_id, bool) or not isinstance(fixture_id, int) or fixture_id < 1
+                or isinstance(match.home_score, bool) or not isinstance(match.home_score, int) or match.home_score < 0
+                or isinstance(match.away_score, bool) or not isinstance(match.away_score, int) or match.away_score < 0
+                or match.home_id == match.away_id):
+            invalid_targets += 1
+            continue
+        by_fixture.setdefault(fixture_id, []).append(match)
+    valid_matches = []
+    for fixture_id, candidates in by_fixture.items():
+        if len(candidates) != 1:
+            invalid_targets += 1
+            continue
+        valid_matches.append(candidates[0])
+    valid_matches.sort(key=lambda item: (_utc(item.kickoff), item.id))
+
     engine = SoccerXGEngine(min_matches=min_team_matches)
     evaluated: list[SoccerWalkForwardFixture] = []
-    skipped = 0
-    for match in matches:
+    skipped = invalid_targets
+    for match in valid_matches:
         cutoff = _utc(match.kickoff)
         baseline = load_verified_league_xg(
             db, league, cutoff, lookback_days=lookback_days,
@@ -163,4 +186,5 @@ def evaluate_soccer_walk_forward(db, league: str, start: dt.datetime, end: dt.da
         mean_brier=(sum(row.brier_score for row in evaluated) / count) if count else None,
         mean_log_loss=(sum(row.log_loss for row in evaluated) / count) if count else None,
         fixtures=tuple(evaluated),
+        invalid_targets=invalid_targets,
     )
