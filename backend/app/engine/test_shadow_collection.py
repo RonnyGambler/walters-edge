@@ -77,10 +77,12 @@ def test_soc_shadow_collection_records_traceable_pregame_forecast_once():
         assert row.match_id == target.id
         assert row.market == "1x2"
         assert row.sport == "SOC"
-        assert row.predicted_at == NOW
-        assert row.feature_cutoff == NOW
-        assert row.predicted_at < target.kickoff
-        assert row.feature_cutoff < target.kickoff
+        # SQLite drops timezone metadata for DateTime(timezone=True); normalize
+        # the round-tripped value before comparing it with the UTC input.
+        assert row.predicted_at.replace(tzinfo=UTC) == NOW
+        assert row.feature_cutoff.replace(tzinfo=UTC) == NOW
+        assert row.predicted_at.replace(tzinfo=UTC) < target.kickoff
+        assert row.feature_cutoff.replace(tzinfo=UTC) < target.kickoff
         assert row.engine_version == report.engine_version
         assert row.source_snapshot["provider"] == "api_football"
         assert len(row.source_snapshot["home_team_fixture_ids"]) == 20
