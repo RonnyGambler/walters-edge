@@ -171,7 +171,7 @@ class ModelPrediction(Base):
     __table_args__ = (
         UniqueConstraint("match_id", "market"),
         CheckConstraint("stake >= 0 AND stake <= 3", name="ck_model_predictions_stake_bounds"),
-        CheckConstraint("side IN ('home', 'away', 'none')", name="ck_model_predictions_side"),
+        CheckConstraint("side IN ('home', 'away', 'none', 'over', 'under', 'yes', 'no')", name="ck_model_predictions_side"),
         CheckConstraint("p_raw IS NULL OR (p_raw >= 0 AND p_raw <= 1)", name="ck_model_predictions_p_raw"),
         CheckConstraint("p_cal IS NULL OR (p_cal >= 0 AND p_cal <= 1)", name="ck_model_predictions_p_cal"),
         CheckConstraint("p_implied_novig IS NULL OR (p_implied_novig >= 0 AND p_implied_novig <= 1)", name="ck_model_predictions_p_implied"),
