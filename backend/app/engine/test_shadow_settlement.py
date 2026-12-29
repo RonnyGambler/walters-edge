@@ -74,6 +74,22 @@ def test_pending_match_is_not_settled(db):
     assert row.settled_at is None
 
 
+def test_final_match_cannot_be_settled_before_kickoff(db):
+    row, match = _prediction(db)
+    before_kickoff = KICKOFF - dt.timedelta(seconds=1)
+    assert settle_soccer_shadow_predictions(db, now=before_kickoff) == 0
+    assert row.result is None
+    assert row.settled_at is None
+    assert settle_soccer_shadow_predictions(db, now=KICKOFF) == 1
+    assert row.settled_at.replace(tzinfo=UTC) == KICKOFF
+
+
+def test_settlement_rejects_naive_clock(db):
+    _prediction(db)
+    with pytest.raises(ValueError, match="timezone-aware"):
+        settle_soccer_shadow_predictions(db, now=dt.datetime(2026, 12, 29, 12))
+
+
 def test_settlement_is_idempotent_and_does_not_overwrite(db):
     original = {"outcome": "away_win", "home_score": 0, "away_score": 1,
                 "settlement_method": "manual_verified"}
