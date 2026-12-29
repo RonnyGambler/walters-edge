@@ -3,6 +3,8 @@ import ipaddress
 
 from passlib.context import CryptContext
 
+from ..config import settings
+
 _ctx = CryptContext(schemes=["bcrypt"], deprecated="auto")
 # hash ficticio válido: se compara siempre aunque el email no exista (evita revelar qué emails existen por tiempo de respuesta)
 _DUMMY = _ctx.hash("dummy-password-wolfedge")
@@ -33,7 +35,27 @@ def password_ok(pw: str) -> bool:
 
 
 def client_ip(request) -> str:
-    """Use Cloudflare's authenticated client-IP header on Render; never trust caller-supplied X-Forwarded-For."""
+    """Trust Cloudflare client-IP metadata only when the socket peer is a configured trusted proxy."""
+    client = getattr(request, "client", None)
+    peer = client.host if client and client.host else "unknown"
+    try:
+        peer_ip = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+
+    trusted = []
+    for item in settings.trusted_proxy_ips.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            trusted.append(ipaddress.ip_network(item, strict=False))
+        except ValueError:
+            # An invalid proxy range must never broaden the trust boundary.
+            continue
+    if not any(peer_ip in network for network in trusted):
+        return str(peer_ip)
+
     headers = request.headers
     cf_ip = headers.get("cf-connecting-ip")
     if cf_ip and headers.get("cf-ray"):
@@ -41,5 +63,4 @@ def client_ip(request) -> str:
             return str(ipaddress.ip_address(cf_ip.strip()))
         except ValueError:
             pass
-    client = getattr(request, "client", None)
-    return client.host if client and client.host else "unknown"
+    return str(peer_ip)
