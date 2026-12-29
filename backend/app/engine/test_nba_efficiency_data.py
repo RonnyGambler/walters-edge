@@ -163,3 +163,21 @@ def test_latest_observation_wins_when_provider_corrects_game_date_backwards():
         assert league is not None
         assert league.offensive_rating == pytest.approx(250 / (2 * possessions) * 100)
         assert league.normalizer_versions == ("corrected-v2",)
+
+
+def test_latest_correction_outside_lookback_does_not_resurrect_old_final_row():
+    with Session(_db()) as db:
+        _game(db, 701, days_ago=8)
+        # Latest version moves the game beyond the as-of cutoff.
+        _row(db, 701, "A", "B", days_ago=-1, observed_days_ago=7,
+             points=130, version="corrected-v2")
+        _row(db, 701, "B", "A", days_ago=-1, observed_days_ago=7,
+             points=120, version="corrected-v2")
+        db.flush()
+
+        assert load_nba_team_efficiency(
+            db, "test-provider", "A", CUTOFF, min_games=1
+        ) is None
+        assert load_nba_league_efficiency(
+            db, "test-provider", CUTOFF, min_games=1
+        ) is None
