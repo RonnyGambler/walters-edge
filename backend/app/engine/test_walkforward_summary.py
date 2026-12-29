@@ -64,7 +64,7 @@ def test_nba_summary_preserves_point_error_metrics_only():
     ]
 
 
-@pytest.mark.parametrize("value", [True, -0.1, float("nan"), float("inf")])
+@pytest.mark.parametrize("value", [True, -0.1, 2.01, float("nan"), float("inf")])
 def test_soccer_summary_rejects_invalid_metric_values(value):
     report = SoccerWalkForwardReport(
         league="Premier League", start=START, end=END,
@@ -94,3 +94,35 @@ def test_summary_rejects_wrong_sport_report_type():
     )
     with pytest.raises(TypeError):
         summarize_soccer_report(report)
+
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"start": dt.datetime(2026, 1, 1)},
+        {"start": END, "end": START},
+        {"engine_version": "   "},
+        {"league": "   "},
+    ],
+)
+def test_soccer_summary_rejects_invalid_report_metadata(overrides):
+    values = dict(
+        league="Premier League", start=START, end=END,
+        evaluated=0, skipped=0, mean_brier=None, mean_log_loss=None,
+        fixtures=(), engine_version="soc-xg-v1",
+    )
+    values.update(overrides)
+    report = SoccerWalkForwardReport(**values)
+    with pytest.raises(ValueError):
+        summarize_soccer_report(report)
+
+
+def test_nba_summary_rejects_empty_provider_scope():
+    report = NBAWalkForwardReport(
+        provider=" ", start=START, end=END,
+        evaluated=0, skipped=0, mean_absolute_error=None,
+        root_mean_squared_error=None, games=(),
+    )
+    with pytest.raises(ValueError):
+        summarize_nba_report(report)
