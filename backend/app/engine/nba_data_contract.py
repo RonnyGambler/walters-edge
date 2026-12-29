@@ -101,19 +101,24 @@ def paired_games(rows: list[NBATeamGame], *, as_of: dt.datetime) -> list[tuple[N
     cutoff = _aware(as_of, "as_of")
     grouped: dict[tuple[str, str], list[NBATeamGame]] = defaultdict(list)
     seen: set[tuple[str, str, str]] = set()
+    duplicate_games: set[tuple[str, str]] = set()
     for raw in rows:
         row = validate_team_game(raw)
         game_date, observed_at = _aware(row.game_date, "game_date"), _aware(row.observed_at, "observed_at")
         if game_date >= cutoff or observed_at >= cutoff:
             continue
         key = (row.provider, row.provider_game_id, row.provider_team_id)
+        game_key = (row.provider, row.provider_game_id)
         if key in seen:
+            duplicate_games.add(game_key)
             continue
         seen.add(key)
-        grouped[(row.provider, row.provider_game_id)].append(row)
+        grouped[game_key].append(row)
 
     pairs = []
-    for game_rows in grouped.values():
+    for game_key, game_rows in grouped.items():
+        if game_key in duplicate_games:
+            continue
         if len(game_rows) != 2:
             continue
         a, b = game_rows
