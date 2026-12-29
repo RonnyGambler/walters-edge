@@ -8,6 +8,7 @@ on:
       - "docs/data/ledger/**"
       - "docs/data/ledger_quarantine/**"
       - "docs/top5.js"
+      - "docs/p0-security-checklist.md"
       - ".github/workflows/backend-tests.yml"
   push:
     branches: ["staging/p0-security"]
