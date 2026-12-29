@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
     login_rate_limit: str = "5/15 minutes"
+    trusted_proxy_ips: str = ""  # comma-separated CIDRs allowed to supply CF-Connecting-IP
     # --- Salud / monitorización ---
     cron_secret: str = ""                   # Bearer para /api/cron/* (cron-job.org). Vacío = endpoints cron desactivados
     health_check_token: str = ""            # opcional: si se define, /health?token=... añade detalle de proveedores
