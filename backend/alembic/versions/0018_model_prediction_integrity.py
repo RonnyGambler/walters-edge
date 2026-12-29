@@ -61,8 +61,13 @@ def upgrade():
         )
 
     existing = {item["name"] for item in sa.inspect(bind).get_check_constraints(TABLE)}
-    for name, condition in CONSTRAINTS.items():
-        if name not in existing:
+    missing = [(name, condition) for name, condition in CONSTRAINTS.items() if name not in existing]
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table(TABLE) as batch:
+            for name, condition in missing:
+                batch.create_check_constraint(name, condition)
+    else:
+        for name, condition in missing:
             op.create_check_constraint(name, TABLE, condition)
 
 
@@ -71,6 +76,11 @@ def downgrade():
     if TABLE not in sa.inspect(bind).get_table_names():
         return
     existing = {item["name"] for item in sa.inspect(bind).get_check_constraints(TABLE)}
-    for name in reversed(list(CONSTRAINTS)):
-        if name in existing:
+    present = [name for name in reversed(list(CONSTRAINTS)) if name in existing]
+    if bind.dialect.name == "sqlite":
+        with op.batch_alter_table(TABLE) as batch:
+            for name in present:
+                batch.drop_constraint(name, type_="check")
+    else:
+        for name in present:
             op.drop_constraint(name, TABLE, type_="check")
