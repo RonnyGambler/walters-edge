@@ -296,6 +296,17 @@ def restart_fixture_reconciliation(
     Per-run counters are reset so reconciliation compares this pass with the
     local distinct fixture coverage rather than cumulative historical totals.
     """
+    # Apply the same strict scope validation as the normal page worker before
+    # constructing a ledger key or touching the database.
+    if (
+        not isinstance(start_date, dt.date) or isinstance(start_date, dt.datetime)
+        or not isinstance(end_date, dt.date) or isinstance(end_date, dt.datetime)
+    ):
+        raise ValueError("fixture backfill bounds must be calendar dates")
+    if not isinstance(season, int) or isinstance(season, bool) or season < 2000:
+        raise ValueError("fixture backfill season must be a valid start year")
+    if not isinstance(league, str) or not league.strip() or len(league) > 64:
+        raise ValueError("fixture backfill league must be a non-empty identifier")
     if end_date < start_date:
         raise ValueError("end_date cannot precede start_date")
     scope = _scope(league, season, start_date, end_date)
