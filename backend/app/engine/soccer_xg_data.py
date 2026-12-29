@@ -169,6 +169,7 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
             Match.home_score.is_not(None), Match.away_score.is_not(None),
             Match.kickoff >= since, Match.kickoff < target,
             TeamStat.date >= since, TeamStat.date < target,
+            TeamStat.updated_at < target,
         )
         .order_by(Match.kickoff.desc())
     )
