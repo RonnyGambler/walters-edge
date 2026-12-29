@@ -100,12 +100,14 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         # from the opponent into an otherwise historical feature snapshot.
         if _utc(counterpart.updated_at) >= target:
             continue
+        counterpart_time = _utc(counterpart.date)
+        if counterpart_time < since or counterpart_time >= target:
+            continue
 
         expected_venue = "H" if is_home else "A"
         opposite_venue = "A" if is_home else "H"
         match_time = _utc(match.kickoff)
         stat_time = _utc(stat.date)
-        counterpart_time = _utc(counterpart.date)
         if abs((stat_time - match_time).total_seconds()) > 86400:
             continue
         if abs((counterpart_time - match_time).total_seconds()) > 86400:
