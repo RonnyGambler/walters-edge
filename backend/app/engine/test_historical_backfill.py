@@ -349,7 +349,9 @@ def test_fixture_id_collision_owned_by_another_provider_is_rejected():
     engine.dispose()
 
 
-def test_duplicate_fixture_across_provider_pages_cannot_be_certified_complete():
+def test_duplicate_fixture_across_provider_pages_is_rejected_before_cursor_advance():
+    import pytest
+
     engine = _db()
     api = FakeApi([[_fixture(1)], [_fixture(1, home_goals=3, away_goals=0)]])
     with Session(engine) as db:
@@ -359,16 +361,35 @@ def test_duplicate_fixture_across_provider_pages_cannot_be_certified_complete():
         assert first["status"] == "partial"
         db.commit()
 
-        second = sync_next_fixture_page(
+        with pytest.raises(ValueError, match="already processed in an earlier page"):
+            sync_next_fixture_page(
+                db, league="epl", start_date=START, end_date=END, season=2025, api=api
+            )
+        db.rollback()
+        state = db.scalar(select(HistoricalSyncState))
+        assert state.cursor == "page:2;total:2"
+        assert state.records_fetched == 1
+        assert state.provider_record_ids == ["1"]
+        assert len(db.scalars(select(Match)).all()) == 1
+    engine.dispose()
+
+
+def test_reconciliation_requires_exact_provider_fixture_identity_set():
+    engine = _db()
+    api = FakeApi([[_fixture(1)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
             db, league="epl", start_date=START, end_date=END, season=2025, api=api
         )
-        assert second["status"] == "awaiting_reconciliation"
+        db.commit()
+        match = db.scalar(select(Match).where(Match.fixture_id == 1))
+        match.fixture_id = 999
         db.commit()
 
         result = reconcile_fixture_backfill(
             db, league="epl", start_date=START, end_date=END, season=2025
         )
-        assert result == {"status": "partial", "complete": False, "fetched": 2, "stored": 1}
+        assert result == {"status": "partial", "complete": False, "fetched": 1, "stored": 1}
         db.commit()
         state = db.scalar(select(HistoricalSyncState))
         assert state.status == "partial"
