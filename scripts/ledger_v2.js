@@ -10,7 +10,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 function atomicWrite(file, content) {
   const dir = path.dirname(file);
-  const temp = path.join(dir, '.' + path.basename(file) + '.' + process.pid + '.' + Date.now() + '.tmp');
+  const temp = path.join(dir, '.' + path.basename(file) + '.' + process.pid + '.' + process.hrtime.bigint().toString() + '.tmp');
   let fd = null;
   try {
     fd = fs.openSync(temp, 'wx');
