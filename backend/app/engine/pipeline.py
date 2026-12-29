@@ -1,5 +1,6 @@
 import asyncio
 import datetime as dt
+import math
 import re
 import unicodedata
 
@@ -14,6 +15,61 @@ ODDS_KEYS = {"NFL": "americanfootball_nfl", "NBA": "basketball_nba", "NHL": "ice
              "la_liga": "soccer_spain_la_liga", "serie_a": "soccer_italy_serie_a", "bundesliga": "soccer_germany_bundesliga", "ligue_1": "soccer_france_ligue_one",
              "champions_league": "soccer_uefa_champs_league", "mls": "soccer_usa_mls", "laliga2": "soccer_spain_segunda_division"}
 STMAP = (("out", "Out"), ("injured reserve", "Out"), ("ir", "Out"), ("doubtful", "Doubtful"), ("questionable", "Questionable"), ("day", "Questionable"), ("probable", "Probable"))
+
+
+def validate_prediction_for_storage(output):
+    """Fail closed before persisting a model row that could imply an unsafe stake."""
+    if not isinstance(output, dict) or not isinstance(output.get("p14"), dict):
+        raise ValueError("prediction output is missing its persistence record")
+    row = output["p14"]
+    flags = row.get("flags")
+    calibration = output.get("p9") or {}
+    decision = output.get("p12") or {}
+    if not isinstance(flags, dict) or not isinstance(calibration, dict) or not isinstance(decision, dict):
+        raise ValueError("prediction output contains malformed guardrail metadata")
+
+    side = row.get("side")
+    if side not in ("home", "away", "none"):
+        raise ValueError("prediction side is invalid")
+    def finite_number(value):
+        return (
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value))
+        )
+
+    for key in ("p_raw", "p_cal", "p_implied_novig"):
+        value = row.get(key)
+        if value is not None and (not finite_number(value) or not 0 <= value <= 1):
+            raise ValueError(f"prediction {key} must be a finite probability in [0, 1]")
+    odds = row.get("odds")
+    if odds is not None and (not finite_number(odds) or odds <= 1):
+        raise ValueError("prediction odds must be finite and greater than 1")
+    edge = row.get("edge_pct")
+    if edge is not None and not finite_number(edge):
+        raise ValueError("prediction edge must be finite")
+
+    stake = row.get("stake")
+    units = output.get("units")
+    max_units = decision.get("max_units", 3.0)
+    if not finite_number(stake) or stake < 0:
+        raise ValueError("prediction stake must be a finite non-negative number")
+    if not finite_number(units) or units < 0 or abs(float(units) - float(stake)) > 1e-9:
+        raise ValueError("prediction units and persisted stake do not match")
+    if not finite_number(max_units) or max_units < 0 or max_units > 3.0 or stake > max_units:
+        raise ValueError("prediction stake exceeds its valid maximum")
+
+    calibrated = calibration.get("calibrated")
+    complete = flags.get("data_completeness")
+    outlier = flags.get("outlier")
+    if not all(isinstance(value, bool) for value in (calibrated, complete, outlier)):
+        raise ValueError("prediction guardrail flags must be booleans")
+    if side == "none" and stake > 0:
+        raise ValueError("a no-side prediction cannot carry a stake")
+    if stake > 0 and (not complete or outlier or (settings.calibration_required and not calibrated)):
+        raise ValueError("prediction stake violates completeness, outlier, or calibration gates")
+    if stake > 0 and (odds is None or row.get("p_cal") is None):
+        raise ValueError("a staked prediction requires real odds and calibrated probability")
+    return True
 
 
 def keys_ok(sport):
@@ -276,6 +332,7 @@ class Data:
         from .. import pipeline as P
         from ..models import ModelPrediction, OddsSnap
         from . import calibration as cal
+        validate_prediction_for_storage(o)
         r, db, now = o["p14"], self.db, dt.datetime.now(dt.timezone.utc)
         if fx["kickoff"] <= now:
             return
