@@ -218,16 +218,19 @@ def test_inspect_month_keeps_earliest_prediction_and_latest_closing_line(tmp_pat
     duplicate_early = _with_registration(
         sample, (base_time + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
+    original_close_at = dt.datetime.strptime(
+        original_close["at"], "%Y-%m-%dT%H:%M:%SZ"
+    )
     duplicate_early["close"] = {
         "line_home": original_close.get("line_home"),
-        "at": "2026-12-29T17:00:00Z",
+        "at": (original_close_at + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     duplicate_late = _with_registration(
         sample, (base_time + dt.timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     )
     duplicate_late["close"] = {
         "line_home": 1.25,
-        "at": "2026-12-29T18:00:00Z",
+        "at": (original_close_at + dt.timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
     (ledger_dir / "2026-12.json").write_text(
