@@ -71,18 +71,42 @@ def season_for(kickoff):
     return f"{start}-{start + 1}"
 
 
+def _utc_timestamp(value, field):
+    """Normalize database timestamps; naive SQLite round-trips are stored as UTC."""
+    if not isinstance(value, datetime):
+        raise ValueError(f"{field} must be a datetime")
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=__import__("datetime").timezone.utc)
+    return value.astimezone(__import__("datetime").timezone.utc)
+
+
+def validate_temporal_integrity(row):
+    """Independently verify that forecast features/prediction precede kickoff and settlement does not."""
+    kickoff = _utc_timestamp(row.get("kickoff"), "kickoff")
+    feature_cutoff = _utc_timestamp(row.get("feature_cutoff"), "feature_cutoff")
+    predicted_at = _utc_timestamp(row.get("predicted_at"), "predicted_at")
+    settled_at = _utc_timestamp(row.get("settled_at"), "settled_at")
+    if feature_cutoff >= kickoff:
+        raise ValueError("feature_cutoff must be strictly before kickoff")
+    if predicted_at < feature_cutoff:
+        raise ValueError("predicted_at cannot precede feature_cutoff")
+    if predicted_at >= kickoff:
+        raise ValueError("predicted_at must be strictly before kickoff")
+    if settled_at < kickoff:
+        raise ValueError("settled_at cannot precede kickoff")
+    return kickoff
+
+
 def evaluate_shadow_rows(rows, *, train_fraction=0.7, min_group=30):
-    """Validate rows, produce chronological holdout metrics and descriptive groups."""
+    """Validate temporal provenance and outcomes before chronological holdout metrics."""
     if isinstance(min_group, bool) or not isinstance(min_group, int) or min_group < 1:
         raise ValueError("min_group must be a positive integer")
     valid, rejected = [], 0
     for row in rows:
         try:
             probs, outcome = validate_observation(row["prediction"], row["result"])
-            kickoff = row["kickoff"]
-            if not isinstance(kickoff, (date, datetime)):
-                raise ValueError("invalid kickoff")
-            valid.append({**row, "probs": probs, "outcome": outcome})
+            kickoff = validate_temporal_integrity(row)
+            valid.append({**row, "kickoff": kickoff, "probs": probs, "outcome": outcome})
         except (KeyError, TypeError, ValueError):
             rejected += 1
 
@@ -118,6 +142,7 @@ def evaluate_shadow_rows(rows, *, train_fraction=0.7, min_group=30):
         "notes": [
             "Holdout is strictly later than the training dates.",
             "Group metrics are descriptive; groups below min_group are low-sample.",
+            "Rows without valid pre-kickoff feature/prediction timestamps or post-kickoff settlement are rejected.",
             "A holdout below 300 observations is insufficient for performance conclusions.",
             "No calibration, live prediction, stake, or activation is performed.",
         ],
