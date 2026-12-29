@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -15,7 +15,10 @@ def now():
 
 class Team(Base):
     __tablename__ = "teams"
-    __table_args__ = (UniqueConstraint("sport", "name"),)
+    __table_args__ = (
+        UniqueConstraint("sport", "name"),
+        Index("uq_teams_sport_api_id", "sport", "api_id", unique=True),
+    )
     id: Mapped[int] = mapped_column(primary_key=True)
     sport: Mapped[str] = mapped_column(String(4), index=True)
     name: Mapped[str] = mapped_column(String(80))
