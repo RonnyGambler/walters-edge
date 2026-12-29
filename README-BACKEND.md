@@ -16,7 +16,7 @@ Los **Términos de Servicio de Render (sección 1.8, control de exportaciones)**
 | Planificador | **cron-job.org** | Llama a `/api/cron/*` (en lugar de Celery) |
 | Anti-sleep + vigilancia | **UptimeRobot** | Ping a `/api/ping` y chequeo de `/health` |
 
-Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. Si Redis o PostgreSQL no responden, las lecturas y escrituras de caché usan un respaldo en memoria del proceso; es temporal, no se comparte entre instancias y se pierde al reiniciar. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.) El limitador de login usa memoria local si no hay `REDIS_URL` (solo una instancia); para escalar horizontalmente configura Redis. Si Redis está configurado y deja de responder, el login falla cerrado en vez de degradar a contadores locales. En Render, Uvicorn no confía en `X-Forwarded-For`; el límite de login y la auditoría usan `CF-Connecting-IP` validado como IP y solo cuando también está presente `CF-Ray` (la entrada pública de Render pasa por Cloudflare). Si falta ese contexto, se usa la IP del socket, que puede ser compartida por el proxy. No habilites `--forwarded-allow-ips='*'` sin verificar una cadena de proxies confiable.
+Sin Redis y sin Celery: la caché vive en la tabla `kv_cache` de PostgreSQL. Si Redis o PostgreSQL no responden, las lecturas y escrituras de caché usan un respaldo en memoria del proceso; es temporal, no se comparte entre instancias y se pierde al reiniciar. (Existe además una variante con VM propia, Celery y Redis: `deploy/oracle-setup.sh`, `backend/requirements-extras.txt`.) El limitador de login usa memoria local si no hay `REDIS_URL` (solo una instancia); para escalar horizontalmente configura Redis. Si Redis está configurado y deja de responder, el login falla cerrado en vez de degradar a contadores locales. La IP usada por el límite de login y la auditoría parte siempre del peer TCP. `CF-Connecting-IP` solo se acepta cuando ese peer pertenece a un CIDR configurado en `TRUSTED_PROXY_IPS`; la mera presencia de `CF-Ray` no autentica un proxy. Por defecto la lista está vacía y se ignoran los headers de IP reenviada. Configura únicamente rangos de proxies que hayas verificado y no uses `--forwarded-allow-ips='*'`.
 
 ---
 ## Paso 1 — Subir el código a GitHub
@@ -39,6 +39,7 @@ El repo `walters-edge` ya contiene `docs/` (la página). Añade a la raíz las c
 | `API_FOOTBALL_KEY` | API-Football (100 peticiones/día gratis) |
 | `NEWSAPI_KEY`, `ROTOWIRE_KEY` | opcionales |
 | `CORS_ORIGINS` | ya viene: `https://ronnygambler.github.io,http://localhost:5173` |
+| `TRUSTED_PROXY_IPS` | opcional; CIDR separados por comas de los proxies TCP de confianza que establecen `CF-Connecting-IP`; vacío = ignorar headers reenviados |
 
 3. Render no tiene consola en el plan gratuito, por eso **el arranque crea el admin solo** si no existe ninguno. Cuando veas en los logs `ensure_admin … creado`, **borra `ADMIN_PASSWORD`** del panel.
 4. Comprueba: `https://<tu-servicio>.onrender.com/api/ping` → `{"status":"alive"}` y `/health`.
@@ -96,9 +97,9 @@ Consulta [`docs/data-sources.md`](docs/data-sources.md) para conocer las fuentes
 
 ## Desarrollo y pruebas
 ```
-cd backend && python -m pytest -q tests          # pruebas de lógica (unidades, JWT, refresh, combo, health)
+cd backend && python -m pytest -q tests app/engine
 ```
-Las rutas con base de datos (login, refresh, admin, cron) **no están cubiertas por pruebas automáticas** y no se han ejecutado contra PostgreSQL real: pruébalas tras el despliegue (checklist en `deploy/`).
+La CI crea PostgreSQL 16, aplica todas las migraciones y ejecuta pruebas de integración para locks, rotación de refresh, tickets WebSocket, suspensión/logout concurrentes y protección del último administrador. Las pruebas PostgreSQL locales requieren `DATABASE_URL` apuntando a una base de pruebas aislada.
 
 ## Seguridad
-JWT HS256 con algoritmo fijado, `iss`/`aud`/`exp` obligatorios, access 30 min, refresh 7 días con rotación y revocación de toda la familia si se reutiliza; bcrypt; 5 logins/15 min por IP; CRON_SECRET con comparación en tiempo constante; ninguna clave de API en el frontend (`grep -r API_KEY docs/` vacío). Los tokens del navegador están en `localStorage` (así lo pide el diseño): un fallo XSS los expondría, por eso toda salida se escapa.
+JWT HS256 con algoritmo fijado, `iss`/`aud`/`exp` obligatorios, access 30 min y refresh 7 días con rotación. Refresh, logout y suspensión se serializan sobre la fila del usuario para impedir que una renovación concurrente sobreviva a una revocación; reutilizar un refresh revoca su familia. Bcrypt; 5 logins/15 min; headers de IP solo desde CIDR proxy confiables; CRON_SECRET con comparación en tiempo constante. WebSockets requieren tickets aleatorios de un solo uso, de 60 s, vinculados a usuarios activos y con validación de Origin. La reducción concurrente de privilegios no puede dejar el sistema sin administrador activo. Las salidas del ledger se escriben mediante reemplazo atómico. Ninguna clave de API en el frontend (`grep -r API_KEY docs/` vacío). Los tokens del navegador están en `localStorage` (así lo pide el diseño): un fallo XSS los expondría, por eso toda salida se escapa.
