@@ -6,7 +6,7 @@ Corrections must arrive as a new observation timestamp, preserving as-of history
 """
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import datetime, timezone
 from typing import Iterable
 
 from sqlalchemy import select
@@ -21,6 +21,16 @@ def _utc(value):
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("NBA observation timestamps must be timezone-aware")
     return value.astimezone(timezone.utc)
+
+
+def _same_stored_value(existing, expected):
+    if isinstance(expected, datetime) and isinstance(existing, datetime):
+        # SQLite drops timezone metadata for DateTime(timezone=True); treat its
+        # naive round-trip as UTC because writes are normalized before storage.
+        if existing.tzinfo is None:
+            existing = existing.replace(tzinfo=timezone.utc)
+        return existing.astimezone(timezone.utc) == expected.astimezone(timezone.utc)
+    return existing == expected
 
 
 def store_nba_game_observation(
@@ -77,7 +87,7 @@ def store_nba_game_observation(
             )
         )
         if existing is not None:
-            if any(getattr(existing, key) != value for key, value in values.items()):
+            if any(not _same_stored_value(getattr(existing, key), value) for key, value in values.items()):
                 raise ValueError("conflicting NBA observation at an existing provider timestamp")
             continue
         db.add(NBATeamGameObservation(**values))
