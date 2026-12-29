@@ -120,10 +120,13 @@ class ApiFootball:
         """
         if league not in LEAGUE_IDS:
             raise SourceError(f"API-Football: competición no soportada ({league})")
+        if (
+            not isinstance(d1, dt.date) or isinstance(d1, dt.datetime)
+            or not isinstance(d2, dt.date) or isinstance(d2, dt.datetime)
+        ):
+            raise ValueError("fixture date bounds must be calendar dates")
         if d2 < d1:
             raise ValueError("d2 must be on or after d1")
-        if not isinstance(d1, dt.date) or isinstance(d1, dt.datetime) or not isinstance(d2, dt.date) or isinstance(d2, dt.datetime):
-            raise ValueError("fixture date bounds must be calendar dates")
         if not isinstance(start_page, int) or isinstance(start_page, bool) or start_page < 1:
             raise ValueError("start_page must be a positive integer")
         if start_page > 1 and expected_total_pages is None:
