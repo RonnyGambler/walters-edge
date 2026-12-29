@@ -1,0 +1,125 @@
+"""Incremental and idempotent duplicate-quarantine tests."""
+import copy
+import datetime as dt
+import hashlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+LEDGER_SPEC = importlib.util.spec_from_file_location("wolfedge_ledger", ROOT / "scripts" / "ledger.py")
+ledger = importlib.util.module_from_spec(LEDGER_SPEC)
+sys.modules["ledger"] = ledger
+LEDGER_SPEC.loader.exec_module(ledger)
+
+RECONCILE_SPEC = importlib.util.spec_from_file_location(
+    "wolfedge_reconcile", ROOT / "scripts" / "reconcile_ledger_duplicates.py"
+)
+reconcile = importlib.util.module_from_spec(RECONCILE_SPEC)
+RECONCILE_SPEC.loader.exec_module(reconcile)
+
+
+def _with_registration(sample, registered_at):
+    entry = copy.deepcopy(sample)
+    entry["registered_at"] = registered_at
+    fields = (
+        "id", "registered_at", "side", "line_home", "p_raw", "delta",
+        "margin", "rating_h", "rating_v", "flags", "missing", "engine",
+    )
+    entry["hash"] = hashlib.sha256(
+        json.dumps({key: entry.get(key) for key in fields}, sort_keys=True).encode()
+    ).hexdigest()[:16]
+    ledger.validate_entry(entry, "2026-12")
+    return entry
+
+
+def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monkeypatch):
+    ledger_dir = tmp_path / "ledger"
+    data_dir = tmp_path / "data"
+    quarantine_dir = data_dir / "ledger_quarantine"
+    ledger_dir.mkdir()
+    quarantine_dir.mkdir(parents=True)
+    monkeypatch.setattr(ledger, "LED", str(ledger_dir))
+    monkeypatch.setattr(ledger, "DATA", str(data_dir))
+
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None
+    )
+    canonical = copy.deepcopy(sample)
+    registered = dt.datetime.strptime(sample["registered_at"], "%Y-%m-%dT%H:%M:%SZ")
+    duplicate_one = _with_registration(
+        sample, (registered + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    duplicate_two = _with_registration(
+        sample, (registered + dt.timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+
+    (ledger_dir / "2026-12.json").write_text(
+        json.dumps({"month": "2026-12", "entries": [canonical, duplicate_one, duplicate_two]}),
+        encoding="utf-8",
+    )
+    archive_path = quarantine_dir / "2026-12-duplicates.json"
+    archive_path.write_text(
+        json.dumps({
+            "month": "2026-12",
+            "canonical_count": 1,
+            "duplicate_count": 1,
+            "groups": [{
+                "id": canonical["id"],
+                "canonical_hash": canonical["hash"],
+                "canonical_registered_at": canonical["registered_at"],
+                "duplicate_hashes": [duplicate_one["hash"]],
+            }],
+            "entries": [{
+                "duplicate_of": {
+                    "id": canonical["id"],
+                    "hash": canonical["hash"],
+                    "registered_at": canonical["registered_at"],
+                },
+                "entry": duplicate_one,
+            }],
+        }),
+        encoding="utf-8",
+    )
+
+    first = reconcile.apply_month("2026-12")
+    clean_entries = ledger.load_month("2026-12")
+    archive = json.loads(archive_path.read_text(encoding="utf-8"))
+
+    assert first["canonical"] == 1
+    assert first["duplicates"] == 2
+    assert len(clean_entries) == 1
+    assert clean_entries[0]["hash"] == canonical["hash"]
+    assert archive["duplicate_count"] == 2
+    assert {row["entry"]["hash"] for row in archive["entries"]} == {
+        duplicate_one["hash"], duplicate_two["hash"]
+    }
+    assert (data_dir / "ledger_summary.json").exists()
+
+    second = reconcile.apply_month("2026-12")
+    archive_after_retry = json.loads(archive_path.read_text(encoding="utf-8"))
+    assert second["duplicates"] == 2
+    assert archive_after_retry["duplicate_count"] == 2
+    assert len(archive_after_retry["entries"]) == 2
+
+
+def test_quarantine_merge_rejects_changed_canonical_identity():
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None
+    )
+    duplicate = _with_registration(sample, "2026-12-29T00:00:00Z")
+    row = {
+        "duplicate_of": {
+            "id": sample["id"],
+            "hash": "0000000000000000",
+            "registered_at": sample["registered_at"],
+        },
+        "entry": duplicate,
+    }
+    with pytest.raises(ValueError, match="current canonical registration"):
+        reconcile._merge_quarantine_rows("2026-12", [sample], [row], [])
