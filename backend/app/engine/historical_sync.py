@@ -110,6 +110,16 @@ def finish_sync(
     if error is not None and (not isinstance(error, str) or len(error) > 500):
         raise ValueError("sync error must be a string of at most 500 characters")
 
+    # Validate monotonicity before mutating the ORM object. Callers may catch a
+    # ValueError and still commit their surrounding transaction.
+    if (
+        status == "complete"
+        and window_end is not None
+        and row.window_end is not None
+        and _utc(window_end) < _utc(row.window_end)
+    ):
+        raise ValueError("completed sync watermark cannot move backwards")
+
     stamp = at or now()
     row.status = status
     row.records_fetched += fetched
@@ -127,8 +137,6 @@ def finish_sync(
         if window_start is not None:
             row.window_start = window_start
         if window_end is not None:
-            if row.window_end is not None and _utc(window_end) < _utc(row.window_end):
-                raise ValueError("completed sync watermark cannot move backwards")
             row.window_end = window_end
         row.last_success_at = stamp
     return row
