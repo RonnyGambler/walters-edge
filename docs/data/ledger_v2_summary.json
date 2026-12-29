@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-28T11:45:36Z",
+ "generated": "2026-12-29T17:42:23Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -8,58 +8,58 @@
   "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
- "sellados": 1035,
+ "sellados": 143,
  "nuevos_en_esta_ejecucion": 0,
- "pendientes_apostaria": 149,
+ "pendientes_apostaria": 7,
  "apostaria": {
-  "liquidados": 8,
-  "ganadas": 3,
+  "liquidados": 9,
+  "ganadas": 4,
   "perdidas": 5,
-  "acierto": 0.375,
+  "acierto": 0.4444,
   "ic95": [
-   0.1368,
-   0.6943
+   0.1888,
+   0.7334
   ],
-  "unidades_apostadas": 12.5,
-  "pnl_unidades": -2.95,
-  "roi_pct": -23.6,
-  "clv_medio_pts": 0.781,
-  "clv_n": 8,
+  "unidades_apostadas": 13.5,
+  "pnl_unidades": -2.04,
+  "roi_pct": -15.11,
+  "clv_medio_pts": 0.694,
+  "clv_n": 9,
   "clv_fresco_pts": 0,
   "clv_fresco_n": 1
  },
  "no_apostaria": {
-  "liquidados": 23,
-  "ganadas": 15,
-  "perdidas": 8,
-  "acierto": 0.6522,
+  "liquidados": 34,
+  "ganadas": 20,
+  "perdidas": 12.5,
+  "acierto": 0.6154,
   "ic95": [
-   0.4489,
-   0.8119
+   0.4445,
+   0.7618
   ],
   "unidades_apostadas": 0,
   "pnl_unidades": 0,
   "roi_pct": null,
-  "clv_medio_pts": -0.087,
-  "clv_n": 23,
-  "clv_fresco_pts": -0.083,
-  "clv_fresco_n": 3
+  "clv_medio_pts": -0.007,
+  "clv_n": 34,
+  "clv_fresco_pts": 0,
+  "clv_fresco_n": 4
  },
  "por_deporte": {
   "NBA": {
-   "liquidados": 4,
-   "ganadas": 1,
+   "liquidados": 5,
+   "ganadas": 2,
    "perdidas": 3,
-   "acierto": 0.25,
+   "acierto": 0.4,
    "ic95": [
-    0.0456,
-    0.6994
+    0.1176,
+    0.7693
    ],
-   "unidades_apostadas": 6,
-   "pnl_unidades": -3.13,
-   "roi_pct": -52.25,
-   "clv_medio_pts": 1.625,
-   "clv_n": 4,
+   "unidades_apostadas": 7,
+   "pnl_unidades": -2.23,
+   "roi_pct": -31.79,
+   "clv_medio_pts": 1.3,
+   "clv_n": 5,
    "clv_fresco_pts": null,
    "clv_fresco_n": 0
   },
@@ -117,19 +117,19 @@
  },
  "por_tier": {
   "oficial": {
-   "liquidados": 6,
-   "ganadas": 3,
+   "liquidados": 7,
+   "ganadas": 4,
    "perdidas": 3,
-   "acierto": 0.5,
+   "acierto": 0.5714,
    "ic95": [
-    0.1876,
-    0.8124
+    0.2505,
+    0.8418
    ],
-   "unidades_apostadas": 9.5,
-   "pnl_unidades": 0.05,
-   "roi_pct": 0.53,
-   "clv_medio_pts": 1.083,
-   "clv_n": 6,
+   "unidades_apostadas": 10.5,
+   "pnl_unidades": 0.96,
+   "roi_pct": 9.14,
+   "clv_medio_pts": 0.929,
+   "clv_n": 7,
    "clv_fresco_pts": 0,
    "clv_fresco_n": 1
   },
