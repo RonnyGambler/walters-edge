@@ -91,7 +91,12 @@ def create_ws_ticket(user: AuthorizedUser = Depends(require_auth), db: Session =
 @router.post("/api/auth/refresh")
 def refresh(body: RefreshIn, db: Session = Depends(get_db)):
     rec = db.scalar(select(RefreshToken).where(RefreshToken.token_hash == hash_token(body.refresh_token)))
-    user = db.get(AuthorizedUser, rec.user_id) if rec else None
+    # Serialize refresh issuance with account suspension/deletion. The admin
+    # path locks this same user row before revoking the family's tokens.
+    user = (
+        db.scalar(select(AuthorizedUser).where(AuthorizedUser.id == rec.user_id).with_for_update())
+        if rec else None
+    )
     verdict = decide_refresh(RefreshView(rec.revoked, rec.expires_at if rec.expires_at.tzinfo else rec.expires_at.replace(tzinfo=dt.timezone.utc), bool(user and user.status == "active")) if rec else None)
     if verdict == "reuse":    # token ya usado: alguien lo copió → se invalida TODA la familia
         db.execute(update(RefreshToken).where(RefreshToken.family_id == rec.family_id).values(revoked=True))
@@ -217,6 +222,12 @@ def patch_user(email: str, body: UserPatch, admin: AuthorizedUser = Depends(requ
         lowering = (body.status == "suspended") or (body.role == "user" and u.role == "admin")
         if lowering and u.role == "admin" and _admins_left(db, email) == 0:
             raise HTTPException(409, "No puedes dejar el sistema sin ningún admin activo")
+    else:
+        # Refresh issuance locks the same user row; suspension and token
+        # revocation therefore commit before or after, never in between them.
+        u = db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email).with_for_update())
+        if u is None:
+            raise HTTPException(404, "Usuario no encontrado")
     if body.status and body.status != u.status:
         audit(db, admin.email, "suspend" if body.status == "suspended" else "reactivate", email)
         if body.status == "suspended":
@@ -244,6 +255,10 @@ def delete_user(email: str, admin: AuthorizedUser = Depends(require_admin), db: 
             raise HTTPException(404, "Usuario no encontrado")
         if u.role == "admin" and u.status == "active" and _admins_left(db, email) == 0:
             raise HTTPException(409, "No puedes borrar al último admin activo")
+    else:
+        u = db.scalar(select(AuthorizedUser).where(AuthorizedUser.email == email).with_for_update())
+        if u is None:
+            raise HTTPException(404, "Usuario no encontrado")
     u.status = "deleted"          # soft delete
     _revoke_user_tokens(db, u.id)
     audit(db, admin.email, "delete", email)
