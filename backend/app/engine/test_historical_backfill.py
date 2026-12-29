@@ -722,3 +722,72 @@ def test_invalid_final_score_is_rejected_before_any_existing_record_mutation():
         assert len(db.scalars(select(Team)).all()) == team_count
         assert db.scalar(select(Team).where(Team.api_id == 99001)) is None
     engine.dispose()
+
+
+@pytest.mark.parametrize("cursor", ["reconcile:1junk", "reconcile:+1", "reconcile:01", "reconcile:1:2"])
+def test_reconciliation_rejects_noncanonical_cursor_without_mutating_state(cursor):
+    engine = _db()
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END,
+            season=2025, api=FakeApi([[_fixture(1)]]),
+        )
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        state.cursor = cursor
+        state.status = "partial"
+        db.commit()
+
+        with pytest.raises(ValueError, match="fixture pages have not all been processed"):
+            reconcile_fixture_backfill(
+                db, league="epl", start_date=START, end_date=END, season=2025
+            )
+        db.refresh(state)
+        assert state.cursor == cursor
+        assert state.status == "partial"
+    engine.dispose()
+
+
+def test_reconciliation_rejects_corrupt_fetched_counter_before_mutation():
+    engine = _db()
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END,
+            season=2025, api=FakeApi([[_fixture(1)]]),
+        )
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        state.records_fetched = True
+        db.commit()
+
+        with pytest.raises(ValueError, match="fetched counter is invalid"):
+            reconcile_fixture_backfill(
+                db, league="epl", start_date=START, end_date=END, season=2025
+            )
+        db.refresh(state)
+        assert state.status == "partial"
+        assert state.records_fetched is True
+    engine.dispose()
+
+
+def test_page_worker_rejects_noncanonical_cursor_before_provider_call():
+    engine = _db()
+    api = FakeApi([[_fixture(1)], [_fixture(2)]])
+    with Session(engine) as db:
+        sync_next_fixture_page(
+            db, league="epl", start_date=START, end_date=END, season=2025, api=api
+        )
+        db.commit()
+        state = db.scalar(select(HistoricalSyncState))
+        state.cursor = "page:2junk;total:2"
+        db.commit()
+        calls_before = list(api.calls)
+
+        with pytest.raises(ValueError, match="malformed historical sync cursor"):
+            sync_next_fixture_page(
+                db, league="epl", start_date=START, end_date=END, season=2025, api=api
+            )
+        assert api.calls == calls_before
+        db.refresh(state)
+        assert state.cursor == "page:2junk;total:2"
+    engine.dispose()
