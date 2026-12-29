@@ -258,3 +258,5 @@ No edge, profitability, production readiness, or live-stake eligibility is impli
 - Alembic migration `0016` checks for existing duplicate non-null provider IDs before creating the unique index. If duplicates are present, migration stops with the conflicting sport/provider ID so mappings can be reconciled deliberately; it does not silently merge or delete teams.
 - Multiple teams may still have a null provider ID. The invariant applies only to assigned provider identities and is scoped by sport.
 - This is an integrity safeguard only; it does not trigger provider calls or historical backfill.
+
+- Final fixture status and score fields are now validated before any team or match lookup/write. A malformed final response therefore cannot leave partial team aliases, kickoff changes, or match mutations even if a caller catches the validation error and continues its transaction.
