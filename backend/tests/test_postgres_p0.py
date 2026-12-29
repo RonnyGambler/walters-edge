@@ -189,3 +189,69 @@ def test_concurrent_admin_reductions_cannot_remove_last_active_admin():
                 if user:
                     db.delete(user)
             db.commit()
+
+
+def test_refresh_cannot_issue_a_session_after_account_suspension_wins_the_lock():
+    user_id = uuid.uuid4()
+    raw = new_refresh_token()
+    email = f"{user_id.hex}@example.test"
+    now = dt.datetime.now(dt.timezone.utc)
+    with SessionLocal() as db:
+        db.add(AuthorizedUser(
+            id=user_id, email=email, hashed_password="unused",
+            role="user", status="active",
+        ))
+        db.add(RefreshToken(
+            user_id=user_id, token_hash=hash_token(raw), family_id=uuid.uuid4(),
+            rotation_counter=0, expires_at=now + dt.timedelta(days=1), revoked=False,
+        ))
+        db.commit()
+
+    started = threading.Event()
+
+    def attempt_refresh():
+        started.set()
+        with SessionLocal() as db:
+            try:
+                return refresh(RefreshIn(refresh_token=raw), db)
+            except HTTPException as exc:
+                return exc.status_code
+
+    try:
+        with SessionLocal() as admin_db:
+            # Hold the account row so refresh must wait before it can decide
+            # whether the account is still active.
+            admin_db.scalar(
+                select(AuthorizedUser)
+                .where(AuthorizedUser.id == user_id)
+                .with_for_update()
+            )
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(attempt_refresh)
+                assert started.wait(timeout=3)
+                # Give the worker time to read the old refresh row and block
+                # on the locked user row.
+                threading.Event().wait(0.2)
+                patch_user(
+                    email=email,
+                    body=UserPatch(status="suspended"),
+                    admin=type("Actor", (), {"email": "ci-actor@example.test"})(),
+                    db=admin_db,
+                )
+                result = pending.result(timeout=5)
+                assert result == 401
+
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            tokens = db.scalars(
+                select(RefreshToken).where(RefreshToken.user_id == user_id)
+            ).all()
+            assert user.status == "suspended"
+            assert tokens
+            assert all(token.revoked for token in tokens)
+    finally:
+        with SessionLocal() as db:
+            user = db.get(AuthorizedUser, user_id)
+            if user:
+                db.delete(user)
+                db.commit()
