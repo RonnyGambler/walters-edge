@@ -1,3 +1,4 @@
+import datetime as dt
 from types import SimpleNamespace
 
 from app.engine.soccer_analysis_evidence import (
@@ -61,6 +62,7 @@ def test_identity_does_not_verify_missing_or_inconsistent_team_provider_ids():
 
 def shadow():
     return {
+        "predicted_at": dt.datetime(2026, 12, 30, 12, tzinfo=dt.timezone.utc),
         "feature_snapshot": {"league_fixture_ids": [5, 6]},
         "source_snapshot": {
             "home_team_fixture_ids": [1, 2],
@@ -73,6 +75,11 @@ def sync(fixture_id, status="complete", omitted=False):
     return SimpleNamespace(
         fixture_id=fixture_id, provider="api_football", match_id=fixture_id + 1000,
         status=status, provider_omitted=omitted,
+        updated_at=dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc),
+        last_success_at=(
+            dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
+            if status == "complete" else None
+        ),
     )
 
 
@@ -159,3 +166,27 @@ def test_coverage_without_canonical_fixture_crosswalk_never_claims_complete():
     )
     assert value["overall_status"] == "unknown"
     assert all(domain["status"] == "unknown" for domain in value["domains"])
+
+
+
+def test_coverage_ignores_mutable_sync_state_updated_after_prediction():
+    states = [sync(i) for i in range(1, 7)]
+    states[0].updated_at = dt.datetime(2026, 12, 30, 13, tzinfo=dt.timezone.utc)
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["overall_status"] == "unknown"
+    assert value["domains"][0]["status"] == "unknown"
+
+
+def test_coverage_requires_timestamped_success_for_complete_state():
+    states = [sync(i) for i in range(1, 7)]
+    states[0].last_success_at = None
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["domains"][0]["status"] == "unknown"
