@@ -210,6 +210,26 @@ def project_canonical_player_observations(
         previous = accepted.get(key)
         if previous is None:
             accepted[key] = record
+        elif previous.get("status") in {"conflict", "duplicate_cross_provider"}:
+            previous["evidence"].append(record)
+            if previous.get("status") != "conflict":
+                evidence = previous["evidence"]
+                facts_values = {
+                    item["facts"].get("status_normalized")
+                    if observation_type == "injury"
+                    else item["facts"].get("is_starter")
+                    for item in evidence
+                    if (
+                        observation_type == "injury"
+                        or (
+                            observation_type == "lineup"
+                            and item["facts"].get("is_starter") is not None
+                        )
+                    )
+                }
+                if observation_type in {"injury", "lineup"} and len(facts_values) > 1:
+                    previous["status"] = "conflict"
+                    previous["reason"] = "cross_provider_fact_conflict"
         elif previous["canonical_team_id"] != canonical_team_id:
             accepted[key] = {
                 "canonical_player_id": canonical_player_id,
