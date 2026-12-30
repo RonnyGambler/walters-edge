@@ -98,10 +98,6 @@ def test_real_orm_models_reject_duplicate_nullable_fixture_identity(injury_orm_f
     envelope = _envelope()
     with injury_orm_factory() as session:
         with session.begin():
-            fetch_values = {
-                field: getattr(InjuryReportFetch, field)
-                for field in ()
-            }
             session.add(InjuryReportFetch(
                 fetch_id=envelope["fetch_id"],
                 sport=envelope["sport"],
