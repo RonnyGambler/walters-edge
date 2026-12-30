@@ -43,16 +43,6 @@ def _scope(provider: str, sport: str) -> tuple[str, str]:
     return provider.strip(), sport.strip().upper()
 
 
-def _temporal_match(row: Mapping, *, valid_at: dt.datetime, known_at: dt.datetime) -> tuple[bool, dt.datetime, dt.datetime | None]:
-    starts = _aware_utc(row.get("valid_from"), "valid_from")
-    ends_raw = row.get("valid_to")
-    ends = _aware_utc(ends_raw, "valid_to") if ends_raw is not None else None
-    recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
-    if ends is not None and ends <= starts:
-        raise ValueError("crosswalk valid_to must be later than valid_from")
-    return recorded < known_at and starts <= valid_at and (ends is None or valid_at < ends), starts, ends
-
-
 def resolve_team_identity(
     crosswalk_rows: list,
     *,
