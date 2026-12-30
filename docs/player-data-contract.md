@@ -492,3 +492,6 @@ También exige que una estadística de un partido marcado como final no tenga un
 
 
 La prueba integrada de pipeline también verifica el recorrido de minutos históricos: una aparición final previa y observada antes del cutoff se une al jugador del roster por ID canónico exacto, mientras el jugador sin historial permanece sin imputación. La evidencia de minutos del encuentro actual y la carga histórica permanecen en campos separados.
+
+
+El estado de historial adjunto se calcula solo sobre los jugadores presentes en el roster actual; un conflicto histórico de un jugador ajeno al fixture no degrada el contexto de los participantes.
