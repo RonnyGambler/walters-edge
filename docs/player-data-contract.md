@@ -109,9 +109,9 @@ Para SOC, `is_confirmed=true` exige respuesta válida para ambos equipos, IDs de
 
 Cada fila es una observación del reporte, no un estado mutable del jugador.
 
-Campos mínimos: `sport`, `competition`, `season`, `provider`, `provider_player_id`, `provider_team_id`, `match_id` nullable, `status_raw`, `reason_raw`, `observed_at`, `provider_published_at` nullable, `valid_until` nullable, `coverage_status`, `normalizer_version`, `payload_hash`.
+Campos mínimos: `sport`, `competition`, `season`, `provider`, `provider_league_id`, `provider_fixture_id` nullable, `query_date`, `provider_player_id`, `provider_team_id`, `match_id` nullable, `status_raw`, `reason_raw`, `observed_at`, `provider_published_at` nullable, `valid_until` nullable, `coverage_status`, `normalizer_version`, `payload_hash`.
 
-No sobrescribir el historial al refrescar. Si un jugador desaparece de la respuesta posterior, registrar el resultado de cobertura del endpoint; no insertar un estado «available» salvo que la fuente lo afirme explícitamente. Mantener el mapeo de estados normalizados separado del valor bruto. El modelo actual `InjuryRec` seguirá siendo una proyección operativa legacy hasta que el historial tenga cobertura y pruebas suficientes.
+No sobrescribir el historial al refrescar. Si un jugador desaparece de la respuesta posterior, registrar el resultado de cobertura del endpoint; no insertar un estado «available» salvo que la fuente lo afirme explícitamente. La consulta de lesiones debe conservar también el contexto de extracción (liga proveedora, temporada y fecha consultada); si el payload incluye un fixture ID, conservarlo como ID del proveedor y no convertirlo en `match_id` sin crosswalk verificado. Mantener el mapeo de estados normalizados separado del valor bruto. El modelo actual `InjuryRec` seguirá siendo una proyección operativa legacy hasta que el historial tenga cobertura y pruebas suficientes.
 
 ## 4. Reglas temporales para evaluación OOS
 
@@ -170,3 +170,8 @@ Este documento no cambia el código, el esquema ni los modelos. No se han hecho 
 - API-Football — [How to get all data from a league](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football).
 - API-Football — [Injuries endpoint](https://www.api-football.com/news/post/new-endpoint-injuries).
 - Auditoría complementaria: [player-data-schema-audit.md](player-data-schema-audit.md).
+
+
+### Estado de la frontera API-Football (30 dic 2026)
+
+El adaptador offline de lesiones conserva actualmente `team_api_id`, `player_api_id`, `fixture_api_id` cuando el payload lo proporciona, `league_api_id`, `season` y `query_date` junto con el nombre y estado bruto/normalizado. La consulta y su contexto quedan identificados sin inferir la hora de publicación del proveedor. En `refresh_injuries()`, la resolución del equipo SOC usa `Team.api_id` exacto y con namespace de deporte; una fila con ID ausente/inválido o sin crosswalk detiene la actualización del snapshot y conserva las filas anteriores. `player_api_id` aún no se persiste: esa persistencia corresponde al historial append-only propuesto aquí, no a una ampliación improvisada de `InjuryRec`.
