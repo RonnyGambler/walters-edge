@@ -162,6 +162,7 @@ def normalize_fixture_lineups(
     expected = _expected_teams(expected_team_ids)
     teams = _payload_list(response, "fixture lineups")
     seen_teams: set[int] = set()
+    seen_player_ids: set[int] = set()
     normalized_teams = []
     complete = True
 
@@ -181,16 +182,15 @@ def normalize_fixture_lineups(
             complete = False
 
         members = []
-        seen_players: set[int] = set()
         for role, entries in (("starter", starters), ("substitute", substitutes)):
             for entry in entries:
                 if not isinstance(entry, Mapping) or not isinstance(entry.get("player"), Mapping):
                     raise ValueError("lineup member is missing player identity")
                 player = entry["player"]
                 player_id = _positive_id(player.get("id"), "lineup player ID")
-                if player_id in seen_players:
+                if player_id in seen_player_ids:
                     raise ValueError(f"duplicate player ID in lineup: {player_id}")
-                seen_players.add(player_id)
+                seen_player_ids.add(player_id)
                 number = player.get("number")
                 if number is not None and (
                     not isinstance(number, int) or isinstance(number, bool) or number < 0
