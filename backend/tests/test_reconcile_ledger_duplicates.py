@@ -200,6 +200,47 @@ def test_quarantine_validator_rejects_canonical_row_in_archive():
         )
 
 
+
+def test_quarantine_validator_accepts_append_only_shard_filename():
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None and entry.get("stake") == 0
+        and entry.get("result", {}).get("status") == "pendiente"
+    )
+    registered = dt.datetime.strptime(sample["registered_at"], "%Y-%m-%dT%H:%M:%SZ")
+    duplicate = _with_registration(
+        sample, (registered + dt.timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    row = {
+        "duplicate_of": {
+            "id": sample["id"],
+            "hash": sample["hash"],
+            "registered_at": sample["registered_at"],
+        },
+        "entry": duplicate,
+    }
+    archive = {
+        "month": "2026-12",
+        "canonical_count": 1,
+        "duplicate_count": 1,
+        "groups": [{
+            "id": sample["id"],
+            "canonical_hash": sample["hash"],
+            "canonical_registered_at": sample["registered_at"],
+            "duplicate_hashes": [duplicate["hash"]],
+        }],
+        "entries": [row],
+    }
+    assert validate_ledger.validate_quarantine_archive(
+        "2026-12-duplicates-extra-001.json",
+        "2026-12-duplicates-extra-001.json",
+        archive,
+        {sample["id"]: sample},
+        {sample["hash"]},
+        {},
+    ) == 1
+
+
 def test_inspect_month_keeps_earliest_prediction_and_latest_closing_line(tmp_path, monkeypatch):
     sample = next(
         entry for entry in ledger.load_month("2026-12")
