@@ -84,3 +84,15 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [x] Recorded Team.api_id provider limitation and the need to keep historical labels/snapshots intact.
 - [ ] Define canonical fixture namespace and inspect existing duplicate/collision patterns before changing Match uniqueness.
 - [ ] Approve additive FK strategy and staging-only synthetic migration tests; no real-data backfill without separate authorization.
+### Follow-up P0 — contrato de identidad canónica de fixtures (30 de diciembre de 2026)
+
+- [x] Separar identidad canónica del evento, IDs externos namespaced y crosswalk bitemporal revisado.
+- [x] Definir tratamiento de reprogramaciones, IDs reciclados, cambios de estado, resultados corregidos, alias y fusiones append-only.
+- [x] Definir snapshots de atributos y reconstrucción estricta as-of para excluir información conocida después del cutoff.
+- [x] Añadir matriz de aceptación SOC/NBA y gates de compatibilidad para Match, FixtureStatsSync, TeamStat y referencias históricas.
+- [ ] Documentar y aprobar namespaces/garantías de IDs de cada proveedor y deporte.
+- [ ] Inspección read-only autorizada de colisiones y duplicados existentes antes de diseñar cambios de unicidad.
+- [ ] Aprobar estados, transiciones, reglas de continuidad/merge y jerarquía Competition/Edition.
+- [ ] Diseñar tests PostgreSQL y migración aditiva solo tras aprobación de dominio y esquema.
+
+El contrato está en `docs/fixture-identity-contract.md`. La revisión detectó que `Match(league, ext_id)` no incorpora provider/sport; el fallback de ingesta por equipos y kickoff ±14h no deja crosswalk explícito; y los atributos actuales no conservan un historial completo de calendario/estado. No se modificó runtime, ORM ni schema. No se consultó ninguna base de datos ni proveedor, no se hicieron backfills ni se consumieron créditos.
