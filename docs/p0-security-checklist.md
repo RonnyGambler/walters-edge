@@ -109,3 +109,13 @@ El contrato está en `docs/fixture-identity-contract.md`. La revisión detectó 
 - [ ] Inspección read-only autorizada de colisiones antes de cualquier migración.
 
 Detalle: `docs/fixture-identity-compatibility-audit.md`. Solo revisión estática. Sin SQL, DB inspection, runtime/schema changes, migración, proveedor ni backfill.
+### Follow-up P0 — plan de preflight read-only de fixtures (30 de diciembre de 2026)
+
+- [x] Preparadas consultas candidatas para duplicados/colisiones de Match, consistencia SOC ext_id/fixture_id, TeamStat y FixtureStatsSync.
+- [x] Preparadas comprobaciones de referencias en ShadowPrediction, ModelPrediction, OddsSnap, HistoricalCorrection y NBA observations.
+- [x] Definidas reglas de ejecución read-only, clasificación de anomalías y stop gates.
+- [ ] Validar consultas contra schema sintético y revisar planes/índices.
+- [ ] Obtener autorización explícita antes de inspeccionar cualquier DB real.
+- [ ] Revisar resultados con propietario del dominio antes de diseñar constraints/migración.
+
+Detalle en `docs/fixture-migration-preflight-plan.md`. Las consultas son propuestas y no se ejecutaron. Sin conexión a DB, SQL live, cambios de esquema, backfills ni proveedores.
