@@ -291,6 +291,7 @@ def read_soccer_analysis_evidence(
             ]
             evidence = build_soccer_analysis_evidence(
                 {
+                    "feature_cutoff": shadow.feature_cutoff,
                     "predicted_at": shadow.predicted_at,
                     "feature_snapshot": feature,
                     "source_snapshot": source,
