@@ -70,3 +70,19 @@ Por eso estos resolvers no leen ni escriben `Team.api_id` y no cambian su semán
 ## 7. Pruebas
 
 Las pruebas offline cubren identidad exacta, ausencia, namespaces, corte bitemporal, límites de intervalos, traspasos, solapamientos, IDs inválidos y timestamps naive. La ejecución CI debe atribuirse al SHA exacto del commit que incorpore estos archivos.
+
+
+## 8. Correcciones append-only y tiempo de conocimiento
+
+Los tres resolvers admiten ahora eventos de crosswalk versionados sin reescribir la fila anterior:
+
+- cada mapping corregible puede llevar un `event_id` único;
+- un mapping posterior puede declarar `supersedes_event_id` para retirar el evento anterior a partir de su propio `recorded_at`;
+- un evento `event_type="revoke"` puede retirar una asociación sin reemplazo;
+- el evento de corrección/revocación solo afecta a consultas cuyo `known_at` sea posterior a su `recorded_at`;
+- si la corrección aún no era conocida en el cutoff, la resolución conserva el mapping anterior;
+- si quedan dos mappings activos que aplican al mismo instante, se devuelve conflict; no se elige por orden.
+
+Esto resuelve una limitación importante del primer contrato: un simple `recorded_at` filtraba mappings futuros, pero no podía representar que un mapping antiguo dejó de ser el conocimiento vigente tras una corrección posterior. La semántica de eventos permite preservar ambas versiones y reconstruir lo que WolfEdge sabía en cada cutoff.
+
+Los IDs de evento deben ser únicos dentro del namespace consultado. Las filas de revocación deben conservar proveedor/deporte/ID de origen (o jugador canónico/deporte en afiliaciones) para que no puedan retirar mappings ajenos. Aún no hay persistencia, migración ni proceso de aprobación; la forma de almacenar y revisar estos eventos sigue siendo una decisión pendiente antes de cualquier mapping real.
