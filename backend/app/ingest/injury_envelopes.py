@@ -140,7 +140,10 @@ def build_injury_fetch_envelope(
         if previous_team != team_id:
             raise ValueError("one provider player ID is assigned to multiple teams in one fetch")
         row_hash = _sha256(row)
-        identity = (player_id, team_id, fixture_id, row_hash, normalizer_version)
+        identity = (player_id, team_id, fixture_id)
+        existing = rows_by_identity.get(identity)
+        if existing is not None and existing["payload_hash"] != row_hash:
+            raise ValueError("conflicting duplicate provider player/team/fixture identity in one fetch")
         rows_by_identity[identity] = {**row, "payload_hash": row_hash}
 
     observations = [
