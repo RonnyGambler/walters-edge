@@ -231,3 +231,12 @@ La semántica implementada y probada:
 - Scopes vacíos/error/no cubiertos se preservan sin observaciones sintéticas; `complete` no se infiere ni se promociona.
 
 Los tests están en `backend/tests/test_injury_envelopes.py`. La capa todavía no escribe en DB y no define constraints SQL: la futura persistencia debe insertar fetch + observaciones dentro de una transacción, reutilizar fetch ID al reintentar esa escritura y respetar append-only. La revisión posterior añadió un gate fail-closed: `coverage_status=complete` exige `coverage_evidence_ref` no vacío, que también queda incluido en el hash; los estados de cobertura de tipo inválido se rechazan con `ValueError`. El workflow #1023 (run `52712226988`) completó `success`, incluidos migraciones, validación del ledger, suite backend y concurrencia PostgreSQL; el código/test commit `6f60d1a` quedó validado. Las dos pruebas adicionales de este refinamiento aún requieren su propio CI.
+
+
+### 13.4 Escritor append-only transaccional, todavía sin integración
+
+Se añadió `backend/app/ingest/injury_persistence.py`, un writer genérico que recibe sesión SQLAlchemy y clases ORM explícitas; no crea modelos ni tablas. Inserta fetch + observations dentro de un savepoint y deja el commit/rollback de la transacción exterior al caller. Un fallo al insertar una observación revierte también el fetch padre. Los retries con el mismo `fetch_id` comparan header, timestamp UTC y todas las observaciones; solo un contenido idéntico devuelve `already_persisted`. Un ID reutilizado con contenido diferente o un conjunto persistido incompleto se rechaza sin mutación.
+
+Tests offline añadidos en `backend/tests/test_injury_persistence.py`: inserción conjunta, retry idempotente, conflicto de retry, nuevo fetch append-only, rollback de transacción exterior, rollback ante constraint failure, scopes sin observaciones y fixture NULL. Workflow **#1028 (run 52726346983)** se ha iniciado para este commit; cuando se redacta esta nota está queued/in progress y no se declara validado todavía.
+
+No se han añadido modelos ORM, migraciones, constraints productivas, llamadas a API-Football, consumo de créditos, backfills, workers ni integración con el registry o los motores. Antes de una migración futura, las tablas deberán imponer unicidad de `fetch_id`, FK/índice de observaciones y unicidad de identidad por fetch; la estrategia de unicidad con fixture NULL en PostgreSQL sigue pendiente. El writer no es concurrency-safe por sí solo sin esas constraints.
