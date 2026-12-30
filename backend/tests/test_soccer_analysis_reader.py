@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -105,7 +105,7 @@ def test_reader_detects_fixture_id_collision_across_local_sports():
     session = factory()
     try:
         target = session.scalar(
-            __import__("sqlalchemy").select(Match).where(Match.fixture_id == 900)
+            select(Match).where(Match.fixture_id == 900)
         )
         session.add(Match(
             sport="NBA",
