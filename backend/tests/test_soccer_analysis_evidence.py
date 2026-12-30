@@ -79,7 +79,7 @@ def sync(fixture_id, status="complete", omitted=False):
         status=status, provider_omitted=omitted,
         updated_at=dt.datetime(2026, 12, 30, 9, tzinfo=dt.timezone.utc),
         last_success_at=(
-            dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
+            dt.datetime(2026, 12, 30, 9, tzinfo=dt.timezone.utc)
             if status == "complete" else None
         ),
     )
@@ -171,7 +171,7 @@ def test_coverage_without_canonical_fixture_crosswalk_never_claims_complete():
 
 
 
-def test_coverage_ignores_mutable_sync_state_updated_after_prediction():
+def test_coverage_ignores_mutable_sync_state_updated_after_feature_cutoff():
     states = [sync(i) for i in range(1, 7)]
     states[0].updated_at = dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
     value = build_soccer_coverage_evidence(
@@ -210,3 +210,15 @@ def test_composed_evidence_keeps_identity_and_coverage_separate():
     )
     assert evidence["match"]["identity_status"] == "verified"
     assert evidence["coverage"]["overall_status"] == "complete"
+
+
+def test_coverage_rejects_last_success_after_feature_cutoff():
+    states = [sync(i) for i in range(1, 7)]
+    states[0].last_success_at = dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["overall_status"] == "unknown"
+    assert value["domains"][0]["status"] == "unknown"
