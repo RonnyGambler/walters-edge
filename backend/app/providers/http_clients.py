@@ -2,9 +2,6 @@ import datetime as dt
 import hashlib
 import json
 import os
-import statistics as st
-from collections import Counter
-
 from ..config import settings
 
 TTL = {"fixtures": 600, "leagues": 30 * 86400, "injuries": 7200, "players": 86400, "odds": 300, "sports": 86400, "weather": 21600, "geo": 90 * 86400, "xg": 86400}
@@ -162,30 +159,23 @@ class TheOddsApiClient(Base):
         j = await self.get(f"/sports/{sport_key}/odds", {"apiKey": self.key(), "regions": regions, "markets": "spreads", "oddsFormat": "decimal"}, "odds")
         if not isinstance(j, list):
             return None
-        ev = []
-        for e in j:
-            rows = []
-            market_updates = []
-            for b in e.get("bookmakers", []):
-                for mk in b.get("markets", []):
-                    if mk.get("key") != "spreads":
-                        continue
-                    if mk.get("last_update"):
-                        try:
-                            market_updates.append(dt.datetime.fromisoformat(str(mk["last_update"]).replace("Z", "+00:00")))
-                        except (TypeError, ValueError):
-                            pass
-                    o = {x["name"]: x for x in mk.get("outcomes", []) if x.get("name") in (e["home_team"], e["away_team"])}
-                    h, a = o.get(e["home_team"]), o.get(e["away_team"])
-                    if h and a and h.get("point") is not None and h.get("price") and a.get("price"):
-                        rows.append((h["point"], h["price"], a["price"]))
-            if rows:
-                pt = Counter(r[0] for r in rows).most_common(1)[0][0]
-                same = [r for r in rows if r[0] == pt]
-                ev.append({"home": e["home_team"], "away": e["away_team"], "commence": e.get("commence_time"), "line": -pt,
-                           "price_home": st.median(r[1] for r in same), "price_away": st.median(r[2] for r in same), "books": len(same),
-                           "fetched_at": min(market_updates) if market_updates else None})
-        return self.out(ev)
+        from ..ingest.odds_api import OddsApi
+        events = []
+        for event in j:
+            try:
+                normalized = OddsApi._normalize(event)
+                market = normalized["markets"].get("spread")
+                if market is None:
+                    continue
+                events.append({
+                    "home": normalized["home"], "away": normalized["away"],
+                    "commence": normalized["kickoff"], "line": market["line"],
+                    "price_home": market["price_home"], "price_away": market["price_away"],
+                    "books": market["n_books"], "fetched_at": market["fetched_at"],
+                })
+            except (KeyError, TypeError, ValueError):
+                continue
+        return self.out(events)
 
 
 class OpenMeteoClient(Base):
