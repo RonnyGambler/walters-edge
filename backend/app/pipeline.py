@@ -76,13 +76,18 @@ def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_nam
 
 
 def upsert_odds(db: Session, match_id: int, market: str, vals: dict, fetched_at: dt.datetime | None = None) -> None:
+    incoming_at = _utc(fetched_at) if fetched_at else now()
     o = db.scalar(select(OddsSnap).where(OddsSnap.match_id == match_id, OddsSnap.market == market))
+    if o is not None and o.fetched_at is not None and _utc(o.fetched_at) > incoming_at:
+        # Delayed cache/provider responses must not roll the stored market snapshot
+        # backwards to older prices after a newer observation has been persisted.
+        return
     if not o:
         o = OddsSnap(match_id=match_id, market=market)
         db.add(o)
     for k, v in vals.items():
         setattr(o, k, v)
-    o.fetched_at = _utc(fetched_at) if fetched_at else now()
+    o.fetched_at = incoming_at
 
 
 # ------------------------------------------------------------------ EXTRAER
