@@ -138,3 +138,10 @@ La revisión estática de los modelos existentes confirma que Competition/Compet
 Se registró como gate definir el namespace canónico de fixture y perfilar posibles colisiones antes de tocar constraints. La futura migración deberá ser aditiva, preservar etiquetas históricas y no hacer backfill automático.
 
 **Estado:** revisión estática de código únicamente. Sin SQL, inspección de producción, migración, cambio ORM, backfill o consumo de proveedores.
+### Follow-up P0 — identidad canónica de fixtures y temporalidad (30 de diciembre de 2026)
+
+Se documentó `docs/fixture-identity-contract.md` tras revisar estáticamente el modelo Match, la ingesta genérica de cuotas, el worker histórico SOC y el contrato offline NBA. El diseño separa evento canónico, ID externo namespaced, crosswalk bitemporal y snapshots de atributos. Establece reglas para reprogramaciones, IDs reciclados, cambios de estado, correcciones de resultado, duplicados, alias y fusiones; añade escenarios SOC/NBA y reconstrucción estricta as-of.
+
+Hallazgos relevantes: la constraint actual `(league, ext_id)` no incluye proveedor ni deporte; el upsert genérico puede unir por equipos/kickoff ±14 horas sin un crosswalk auditable; y el upsert SOC actualiza atributos de calendario en la fila operacional. Por ello, no se debe ampliar a multi-provider ni cambiar unicidad sin perfilar colisiones y definir compatibilidad.
+
+**Estado:** contrato documental, sin cambios de ORM/runtime/migraciones, sin SQL ni inspección de datos, sin llamadas a proveedores ni backfills. Pendiente aprobación de dominio, namespaces oficiales por proveedor y plan de persistencia aditiva.
