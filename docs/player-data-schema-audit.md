@@ -137,3 +137,16 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 **Fuentes públicas consultadas (documentación del proveedor):**
 - [API-Football: How to get started with API-Football (13 mar 2026)](https://www.api-football.com/news/post/how-to-get-started-with-api-football-the-complete-beginners-guide) — estructura de respuestas, paginación de `/players`, 20 filas por página y límites del plan Free.
 - [API-Football: How to get all data from a league (26 oct 2026)](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) — cobertura por liga-temporada, player stats, fixture details, temporadas del plan Free y acceso paginado.
+
+
+## 10. Normalización offline de player stats y lineups
+
+Se incorporó `backend/app/ingest/player_data.py` como capa pura de normalización, separada del cliente HTTP y de la persistencia:
+
+- `normalize_fixture_players()` valida el fixture, los dos IDs esperados de equipo y los IDs de jugador; conserva los bloques de estadísticas originales y proyecta minutos, posición, rating y flag de suplente sin convertir valores nulos en cero.
+- `normalize_fixture_lineups()` conserva formación, entrenador, titulares y suplentes. Rechaza IDs duplicados dentro de la alineación o entre equipos, y solo marca `confirmed` si están presentes ambos equipos esperados y cada XI contiene once IDs válidos y únicos.
+- Las respuestas incompletas se marcan como `partial`; si no se suministra el crosswalk de los dos equipos esperados, la cobertura queda `unverified`. En player stats, `both_teams_present` solo certifica la presencia de ambos equipos y de bloques estadísticos para los jugadores devueltos; no demuestra por sí sola que el proveedor haya cubierto a todos los jugadores posibles.
+- El normalizador no llama a API-Football, no reserva presupuesto, no escribe en DB y no incorpora `available_at` inventado. El caller futuro deberá adjuntar provenance y hora real de observación; la disponibilidad histórica del proveedor sigue siendo desconocida cuando no se publica.
+- Se añadieron siete pruebas offline en `backend/tests/test_player_data_normalization.py`, incluyendo nulos, IDs ajenos, duplicados entre rivales, equipos ausentes y XI incompletos. Workflow **52707946701 (run #999)** completó **success** en el commit `72ea199fd31473940479966bd3198fe1fa47d7d8`, con migraciones, validador del ledger y suite backend/PostgreSQL completados.
+
+**Límite deliberado:** esta capa no añade endpoints a `ApiFootball` ni `ApiFootballStats`, no se integra en los ciclos live, no persiste observaciones y no habilita backfills. Antes de conectar una ingestión real se necesita verificar cobertura efectiva por liga-temporada, el crosswalk canónico y el presupuesto disponible.
