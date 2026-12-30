@@ -134,3 +134,21 @@ def test_concurrent_duplicate_fixture_insert_has_one_winner(injury_constraint_ta
         outcomes = list(pool.map(lambda _: attempt_insert(), range(2)))
 
     assert sorted(outcomes) == ["conflict", "inserted"]
+
+def test_concurrent_duplicate_fetch_id_insert_has_one_winner(injury_constraint_tables):
+    fetches, _observations = injury_constraint_tables
+    barrier = Barrier(2)
+
+    def attempt_insert():
+        barrier.wait(timeout=10)
+        try:
+            with engine.begin() as connection:
+                connection.execute(insert(fetches).values(fetch_id="fetch-header-race"))
+            return "inserted"
+        except IntegrityError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(lambda _: attempt_insert(), range(2)))
+
+    assert sorted(outcomes) == ["conflict", "inserted"]
