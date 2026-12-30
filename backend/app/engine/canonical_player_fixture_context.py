@@ -218,7 +218,7 @@ def project_canonical_player_observations(
                 "reason": "same_player_resolved_to_multiple_fixture_teams",
                 "evidence": [previous, record],
             }
-        elif previous["provider"] != provider and previous["source_record_id"] != record["source_record_id"]:
+        elif previous["provider"] != provider:
             facts_conflict = (
                 observation_type == "injury"
                 and previous["facts"].get("status_normalized") != record["facts"].get("status_normalized")
