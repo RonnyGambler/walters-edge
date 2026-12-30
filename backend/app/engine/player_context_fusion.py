@@ -106,3 +106,64 @@ def aggregate_player_fixture_evidence(projection: Mapping) -> dict:
             "predictive_features_created": False,
         },
     }
+
+
+
+def attach_player_minutes_history(player_context: Mapping, minutes_history: Mapping) -> dict:
+    """Attach historical workload evidence to players already in the target roster.
+
+    The join is by exact canonical_player_id and match_id. History for players
+    not present in the current player context is not used to invent roster
+    membership. Values are copied as evidence; no minutes are added together.
+    """
+    if not isinstance(player_context, Mapping) or player_context.get("contract") != "player_fixture_evidence.v1":
+        raise ValueError("unsupported player context contract")
+    if not isinstance(minutes_history, Mapping) or minutes_history.get("contract") != "player_minutes_history.v1":
+        raise ValueError("unsupported player minutes history contract")
+    if player_context.get("match_id") != minutes_history.get("match_id"):
+        raise ValueError("player context and minutes history match IDs must agree")
+    players = player_context.get("players")
+    history_players = minutes_history.get("players")
+    if not isinstance(players, list) or not isinstance(history_players, list):
+        raise ValueError("player context and minutes history players must be lists")
+
+    history_by_player = {}
+    for row in history_players:
+        if not isinstance(row, Mapping):
+            raise ValueError("minutes history player must be an object")
+        player_id = row.get("canonical_player_id")
+        if not isinstance(player_id, int) or isinstance(player_id, bool) or player_id <= 0:
+            raise ValueError("minutes history canonical_player_id must be a positive integer")
+        if player_id in history_by_player:
+            raise ValueError("minutes history must contain one row per canonical player")
+        history_by_player[player_id] = row
+
+    attached = []
+    for player in players:
+        if not isinstance(player, Mapping):
+            raise ValueError("player context entry must be an object")
+        player_id = player.get("canonical_player_id")
+        if not isinstance(player_id, int) or isinstance(player_id, bool) or player_id <= 0:
+            raise ValueError("player context canonical_player_id must be a positive integer")
+        copied = dict(player)
+        history = history_by_player.get(player_id)
+        copied["historical_minutes"] = dict(history) if history is not None else None
+        attached.append(copied)
+
+    statuses = {row.get("status") for row in history_players}
+    if "conflict" in statuses:
+        history_status = "conflict"
+    elif "provisional" in statuses or minutes_history.get("status") == "provisional":
+        history_status = "provisional"
+    elif not history_players:
+        history_status = "unknown"
+    else:
+        history_status = "available"
+
+    return {
+        **dict(player_context),
+        "players": attached,
+        "minutes_history_status": history_status,
+        "minutes_history_attached_count": sum(player["historical_minutes"] is not None for player in attached),
+        "minutes_history_policy": "exact_canonical_player_id_join_only",
+    }
