@@ -1,0 +1,100 @@
+import datetime as dt
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app.db import Base
+from app.engine.soccer_analysis_reader import read_soccer_analysis_evidence
+from app.models import Match, ShadowPrediction, Team
+
+
+UTC = dt.timezone.utc
+
+
+def _seeded_reader():
+    engine = create_engine(
+        "sqlite+pysqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine, expire_on_commit=False)
+    session = factory()
+    home = Team(sport="SOC", name="Home FC", short="Home", api_id=101)
+    away = Team(sport="SOC", name="Away FC", short="Away", api_id=102)
+    other = Team(sport="SOC", name="Other FC", short="Other", api_id=103)
+    session.add_all([home, away, other])
+    session.flush()
+
+    target = Match(
+        sport="SOC", league="EPL", ext_id="af-900", fixture_id=900,
+        home_id=home.id, away_id=away.id,
+        kickoff=dt.datetime(2027, 1, 2, 15, tzinfo=UTC),
+        status="scheduled",
+    )
+    historical = [
+        Match(
+            sport="SOC", league="EPL", ext_id=f"af-{fixture_id}",
+            fixture_id=fixture_id, home_id=home.id, away_id=other.id,
+            kickoff=dt.datetime(2026, 11, fixture_id, 15, tzinfo=UTC),
+            status="final", home_score=1, away_score=0,
+        )
+        for fixture_id in (1, 2, 3)
+    ]
+    session.add_all([target, *historical])
+    session.flush()
+    shadow = ShadowPrediction(
+        match_id=target.id,
+        sport="SOC",
+        league="EPL",
+        market="1x2",
+        engine_version="test-reader-v1",
+        feature_cutoff=dt.datetime(2026, 12, 1, 10, tzinfo=UTC),
+        predicted_at=dt.datetime(2026, 12, 1, 11, tzinfo=UTC),
+        prediction={"home_win": 0.4, "draw": 0.3, "away_win": 0.3},
+        feature_snapshot={"league_fixture_ids": [3]},
+        source_snapshot={
+            "home_team_fixture_ids": [1],
+            "away_team_fixture_ids": [2],
+        },
+    )
+    session.add(shadow)
+    session.commit()
+    shadow_id = shadow.id
+    session.close()
+    return engine, factory, shadow_id
+
+
+def test_reader_uses_sqlite_read_transaction_and_missing_stats_stay_unknown():
+    engine, factory, shadow_id = _seeded_reader()
+    try:
+        result = read_soccer_analysis_evidence(
+            factory,
+            shadow_id,
+            generated_at=dt.datetime(2026, 12, 1, 12, tzinfo=UTC),
+            min_team_matches=1,
+            min_league_fixtures=1,
+        )
+        assert result["shadow"]["id"] == shadow_id
+        assert result["match"]["identity_status"] == "verified"
+        assert result["coverage"]["overall_status"] == "unknown"
+        assert all(domain["status"] == "unknown" for domain in result["coverage"]["domains"])
+    finally:
+        engine.dispose()
+
+
+def test_reader_rejects_non_positive_shadow_id_without_opening_database():
+    def forbidden_factory():
+        raise AssertionError("session must not be opened for invalid input")
+
+    try:
+        read_soccer_analysis_evidence(
+            forbidden_factory,
+            0,
+            generated_at=dt.datetime(2026, 12, 1, 12, tzinfo=UTC),
+        )
+    except ValueError as exc:
+        assert "positive integer" in str(exc)
+    else:
+        raise AssertionError("expected invalid shadow ID to be rejected")
