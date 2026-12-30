@@ -219,10 +219,20 @@ def project_canonical_player_observations(
                 "evidence": [previous, record],
             }
         elif previous["provider"] != provider and previous["source_record_id"] != record["source_record_id"]:
+            facts_conflict = (
+                observation_type == "injury"
+                and previous["facts"].get("status_normalized") != record["facts"].get("status_normalized")
+            ) or (
+                observation_type == "lineup"
+                and previous["facts"].get("is_starter") is not None
+                and record["facts"].get("is_starter") is not None
+                and previous["facts"].get("is_starter") != record["facts"].get("is_starter")
+            )
             accepted[key] = {
                 "canonical_player_id": canonical_player_id,
                 "observation_type": observation_type,
-                "status": "duplicate_cross_provider",
+                "status": "conflict" if facts_conflict else "duplicate_cross_provider",
+                "reason": "cross_provider_fact_conflict" if facts_conflict else "cross_provider_duplicate_requires_review",
                 "evidence": [previous, record],
             }
         elif observed_at > _timestamp(previous["observed_at"], "previous observed_at"):
