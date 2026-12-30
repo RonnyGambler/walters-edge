@@ -322,3 +322,8 @@ Se añadió `backend/app/ingest/injury_persistence.py` como adaptador de escritu
 - Tests offline en `backend/tests/test_injury_persistence.py` cubren inserción, retry, conflicto de retry, nueva extracción, rollback exterior, rollback atómico ante constraint failure y scopes vacíos/error/no cubiertos.
 
 **Límite deliberado:** el writer requiere que los futuros modelos aporten unicidad DB para `fetch_id` y las claves de observación, además de la FK/índice correspondiente. El chequeo de aplicación detecta retries conflictivos, pero no sustituye constraints únicas frente a dos transacciones concurrentes. Esas constraints y la estrategia PostgreSQL para fixture NULL deben diseñarse junto con la migración, que permanece bloqueada. El writer no está llamado desde ningún proceso ni usa datos de proveedor.
+
+
+### 10.10 Sanitización de errores de extracción
+
+La ruta fetch_reports() no debe propagar mensajes de excepción ni fragmentos de cuerpos HTTP al historial. Para provider_error conserva únicamente error_code con formato ASCII controlado (por ejemplo, HTTP_429, HTTP_500 o SOURCE_ERROR). El envelope valida el formato y el writer persiste el código nullable en el encabezado de extracción. El mensaje bruto del proveedor no se almacena en el contrato de lesiones. Los tests offline comprueban que el texto de error sintético no se filtra y que códigos con texto arbitrario se rechazan.

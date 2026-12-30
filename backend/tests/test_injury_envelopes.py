@@ -29,7 +29,7 @@ def _report(rows=None, coverage="partial"):
         "coverage_evidence_ref": "synthetic:provider-contract-exhaustive" if coverage == "complete" else None,
         "result_count": len(rows) if coverage not in {"provider_error", "not_covered"} else None,
         "rows": rows,
-        "error": "provider unavailable" if coverage == "provider_error" else None,
+        "error_code": "SOURCE_ERROR" if coverage == "provider_error" else None,
     }
 
 
@@ -146,3 +146,10 @@ def test_provider_ids_reject_non_ascii_digit_characters():
     row = _report()["rows"][0]
     with pytest.raises(ValueError, match="positive provider ID"):
         _build(_report([{**row, "player_api_id": "²"}]))
+
+
+def test_provider_error_requires_sanitized_error_code():
+    report = _report([], coverage="provider_error")
+    report["error_code"] = "HTTP 500: provider response body"
+    with pytest.raises(ValueError, match="error_code"):
+        _build(report)

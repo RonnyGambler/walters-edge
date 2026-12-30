@@ -30,6 +30,7 @@ class InjuryFetch(Base):
     observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     coverage_status: Mapped[str] = mapped_column(String(24), nullable=False)
     coverage_evidence_ref: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
     result_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     normalizer_version: Mapped[str] = mapped_column(String(40), nullable=False)
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -79,6 +80,7 @@ def _envelope(fetch_id="fetch-1", observed_at=OBSERVED_AT, rows=None):
         "query_date": "2026-12-30",
         "coverage_status": "partial",
         "coverage_evidence_ref": None,
+        "error_code": None,
         "result_count": len(rows),
         "rows": rows,
     }
@@ -213,6 +215,7 @@ def test_empty_or_failed_scope_persists_fetch_without_synthetic_observations(ses
         "query_date": "2026-12-30",
         "coverage_status": coverage,
         "coverage_evidence_ref": None,
+        "error_code": "SOURCE_ERROR" if coverage == "provider_error" else None,
         "result_count": None if coverage in {"provider_error", "not_covered"} else 0,
         "rows": [],
     }

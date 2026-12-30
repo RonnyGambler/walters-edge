@@ -20,6 +20,7 @@ _FETCH_FIELDS = (
     "provider",
     "coverage_status",
     "coverage_evidence_ref",
+    "error_code",
     "result_count",
     "normalizer_version",
     "payload_hash",

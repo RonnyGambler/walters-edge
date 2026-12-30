@@ -105,7 +105,8 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
     assert reports[2]["coverage_status"] == "provider_error"
     assert reports[2]["result_count"] is None
     assert reports[2]["rows"] == []
-    assert "synthetic provider failure" in reports[2]["error"]
+    assert reports[2]["error_code"] == "SOURCE_ERROR"
+    assert "error" not in reports[2]
     assert all(report["league"] == "epl" for report in reports)
     assert all(report["league_api_id"] == 39 for report in reports)
     assert all(report["season"] is not None for report in reports)

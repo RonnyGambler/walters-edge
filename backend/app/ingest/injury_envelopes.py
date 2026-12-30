@@ -116,6 +116,16 @@ def build_injury_fetch_envelope(
     if not isinstance(coverage, str) or coverage not in COVERAGE_STATUSES:
         raise ValueError("unsupported coverage_status")
     coverage_evidence_ref = report.get("coverage_evidence_ref")
+    error_code = report.get("error_code")
+    if coverage == "provider_error":
+        if not isinstance(error_code, str) or not error_code or not error_code.isascii():
+            raise ValueError("provider_error requires a sanitized error_code")
+        if not all(char.isupper() or char.isdigit() or char == "_" for char in error_code):
+            raise ValueError("error_code must contain only uppercase ASCII letters, digits, and underscores")
+        if len(error_code) > 40:
+            raise ValueError("error_code is too long")
+    elif error_code is not None:
+        raise ValueError("error_code is only valid for provider_error")
     if coverage == "complete":
         coverage_evidence_ref = _required_text(
             coverage_evidence_ref, "coverage_evidence_ref",
@@ -171,6 +181,7 @@ def build_injury_fetch_envelope(
         "provider": provider,
         "coverage_status": coverage,
         "coverage_evidence_ref": coverage_evidence_ref,
+        "error_code": error_code,
         "result_count": result_count,
         "normalizer_version": normalizer_version,
         "observations": observations,
