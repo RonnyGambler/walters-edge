@@ -9,7 +9,7 @@ import tests._shims  # noqa: F401
 from app import cache
 from app.db import engine, SessionLocal
 from app.models import KvCache
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 
 
 class CacheFallbackTests(unittest.TestCase):
