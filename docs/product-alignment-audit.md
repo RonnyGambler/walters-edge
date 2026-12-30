@@ -108,3 +108,15 @@ Se amplió el diseño de identidad de jugadores sin introducir todavía comporta
 - Se añadieron escenarios de aceptación SOC/NBA y reglas fail-closed para relaciones simultáneas legítimas, cesiones, equipos reserva/desarrollo, temporadas y hechos conocidos después del cutoff.
 
 **Estado:** diseño documentado en docs/player-identity-persistence-design.md y referenciado desde docs/team-player-identity-contract.md. Pendientes la revisión de dominio, taxonomía final, catálogo, permisos, licencias/retención y CI atribuible al código actual. No se crearon tablas, migraciones, mappings reales ni wiring operativo.
+
+
+### Follow-up P0 — taxonomía de relaciones y gobierno de identidad (30 de diciembre de 2026)
+
+Se amplió el diseño conceptual para evitar que un único vínculo Player-Team represente hechos incompatibles:
+- relación contractual, roster de club/selección/academia/reserva/desarrollo, cesión, inscripción por edición de competición, selección para fixture y lineup quedan como familias probatorias separadas;
+- club de origen y receptor de una cesión no se convierten automáticamente en equipos elegibles;
+- la elegibilidad para un fixture exige evidencia contextual y no se infiere de contrato, roster o inscripción;
+- conflictos se limitan al mismo contexto, tipo de hecho y cutoff; scopes legítimos simultáneos no colisionan globalmente;
+- se proponen roles de contribución, revisión, aprobación, administración de identidad y auditoría, con doble aprobación para operaciones de alto impacto.
+
+**Estado:** propuesta documental pendiente de aprobación del propietario del dominio y validación de licencias/retención. No hay enums definitivos, roles configurados, cambios runtime, tablas, migraciones, mappings reales ni adquisición de datos.
