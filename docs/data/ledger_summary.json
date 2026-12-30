@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T08:08:37Z",
+ "generated": "2026-12-30T09:18:15Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 3807,
-  "pendientes": 3587,
+  "registrados": 3874,
+  "pendientes": 3654,
   "liquidados": 219,
   "ganadas": 107.0,
   "perdidas": 103.0,
@@ -29,8 +29,8 @@
  },
  "por_tier": {
   "oficial": {
-   "registrados": 824,
-   "pendientes": 713,
+   "registrados": 839,
+   "pendientes": 728,
    "liquidados": 111,
    "ganadas": 55,
    "perdidas": 56,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 2983,
-   "pendientes": 2874,
+   "registrados": 3035,
+   "pendientes": 2926,
    "liquidados": 108,
    "ganadas": 52.0,
    "perdidas": 47.0,
@@ -82,8 +82,8 @@
    "disputados": 0
   },
   "NFL": {
-   "registrados": 752,
-   "pendientes": 721,
+   "registrados": 767,
+   "pendientes": 736,
    "liquidados": 31,
    "ganadas": 14,
    "perdidas": 17,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 2895,
-   "pendientes": 2855,
+   "registrados": 2947,
+   "pendientes": 2907,
    "liquidados": 40,
    "ganadas": 16,
    "perdidas": 17.5,
@@ -369,8 +369,8 @@
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 68,
-   "pendientes": 68,
+   "registrados": 69,
+   "pendientes": 69,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -387,8 +387,8 @@
    "fecha": "2027-01-01"
   },
   {
-   "registrados": 1895,
-   "pendientes": 1895,
+   "registrados": 1922,
+   "pendientes": 1922,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -405,8 +405,8 @@
    "fecha": "2027-01-02"
   },
   {
-   "registrados": 1518,
-   "pendientes": 1518,
+   "registrados": 1551,
+   "pendientes": 1551,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -423,8 +423,8 @@
    "fecha": "2027-01-03"
   },
   {
-   "registrados": 78,
-   "pendientes": 78,
+   "registrados": 81,
+   "pendientes": 81,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -441,8 +441,8 @@
    "fecha": "2027-01-04"
   },
   {
-   "registrados": 9,
-   "pendientes": 9,
+   "registrados": 12,
+   "pendientes": 12,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
