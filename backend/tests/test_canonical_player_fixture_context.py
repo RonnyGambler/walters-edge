@@ -219,6 +219,8 @@ def test_conflicting_injury_facts_from_two_providers_are_conflict():
         **observation(
             provider="other_provider",
             provider_fixture_id="fx-9",
+            provider_player_id="p-5",
+            provider_team_id="t-1",
             observation_type="injury",
             status_normalized="questionable",
             source_record_id="injury-2",
@@ -246,6 +248,8 @@ def test_third_provider_fact_conflict_is_retained_without_overwriting_prior_dupl
     second = observation(
         provider="other_provider",
         provider_fixture_id="fx-9",
+        provider_player_id="p-5",
+        provider_team_id="t-1",
         observation_type="injury",
         status_normalized="out",
         source_record_id=None,
@@ -253,6 +257,8 @@ def test_third_provider_fact_conflict_is_retained_without_overwriting_prior_dupl
     third = observation(
         provider="third_provider",
         provider_fixture_id="fx-10",
+        provider_player_id="p-6",
+        provider_team_id="t-2",
         observation_type="injury",
         status_normalized="questionable",
         source_record_id=None,
