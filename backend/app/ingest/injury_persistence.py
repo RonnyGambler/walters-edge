@@ -10,6 +10,8 @@ from __future__ import annotations
 import datetime as dt
 from typing import Any
 
+from sqlalchemy.exc import IntegrityError
+
 
 _FETCH_FIELDS = (
     "sport",
@@ -169,3 +171,46 @@ def persist_injury_fetch_envelope(
         "fetch_id": fetch_id,
         "observation_count": len(expected_rows),
     }
+
+
+
+def persist_injury_fetch_envelope_with_retry(
+    session_factory,
+    envelope: dict,
+    *,
+    fetch_model,
+    observation_model,
+) -> dict:
+    """Persist in a fresh transaction and resolve a unique race by rereading.
+
+    The first failed transaction is always closed/rolled back before a new
+    session is opened. An IntegrityError is considered an idempotent race only
+    when the fetch header now exists and the complete immutable header plus
+    observation set match. Unrelated integrity failures are re-raised unchanged.
+    """
+    try:
+        with session_factory() as session:
+            with session.begin():
+                return persist_injury_fetch_envelope(
+                    session,
+                    envelope,
+                    fetch_model=fetch_model,
+                    observation_model=observation_model,
+                )
+    except IntegrityError as conflict:
+        fetch_id = _fetch_values(envelope)["fetch_id"]
+        with session_factory() as session:
+            with session.begin():
+                existing = (
+                    session.query(fetch_model)
+                    .filter_by(fetch_id=fetch_id)
+                    .one_or_none()
+                )
+                if existing is None:
+                    raise conflict
+                return persist_injury_fetch_envelope(
+                    session,
+                    envelope,
+                    fetch_model=fetch_model,
+                    observation_model=observation_model,
+                )

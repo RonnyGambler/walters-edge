@@ -8,7 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.ingest.injury_envelopes import build_injury_fetch_envelope
-from app.ingest.injury_persistence import persist_injury_fetch_envelope
+from app.ingest.injury_persistence import (\n    persist_injury_fetch_envelope,\n    persist_injury_fetch_envelope_with_retry,\n)
 
 
 class Base(DeclarativeBase):
@@ -239,3 +239,52 @@ def test_nullable_fixture_id_round_trips_on_retry(session):
     _persist(session, envelope)
     session.commit()
     assert _persist(session, envelope)["status"] == "already_persisted"
+
+
+
+def test_retry_coordinator_reuses_fresh_transaction_and_confirms_exact_content(session):
+    factory = sessionmaker(
+        bind=session.get_bind(),
+        expire_on_commit=False,
+    )
+    envelope = _envelope()
+    inserted = persist_injury_fetch_envelope_with_retry(
+        factory,
+        envelope,
+        fetch_model=InjuryFetch,
+        observation_model=InjuryObservation,
+    )
+    retried = persist_injury_fetch_envelope_with_retry(
+        factory,
+        envelope,
+        fetch_model=InjuryFetch,
+        observation_model=InjuryObservation,
+    )
+    assert inserted["status"] == "inserted"
+    assert retried["status"] == "already_persisted"
+    assert session.query(InjuryFetch).count() == 1
+    assert session.query(InjuryObservation).count() == 1
+
+
+def test_retry_coordinator_does_not_mask_unrelated_integrity_failure(session):
+    factory = sessionmaker(
+        bind=session.get_bind(),
+        expire_on_commit=False,
+    )
+    invalid = _envelope(rows=[{
+        "player_api_id": 8123,
+        "team_api_id": 39,
+        "fixture_api_id": None,
+        "status_raw": "Unknown source status",
+        "reason_raw": None,
+        "status": "not-a-supported-status",
+    }])
+    with pytest.raises(IntegrityError):
+        persist_injury_fetch_envelope_with_retry(
+            factory,
+            invalid,
+            fetch_model=InjuryFetch,
+            observation_model=InjuryObservation,
+        )
+    assert session.query(InjuryFetch).count() == 0
+    assert session.query(InjuryObservation).count() == 0
