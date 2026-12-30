@@ -604,3 +604,17 @@ La revisión estática encontró que `Match` usa unicidad `(league, ext_id)`, qu
 El contrato define reprogramaciones, IDs reciclados, estados raw/canónicos, abandono/cancelación/awarded, correcciones de resultado, alias/fusiones y reconstrucción as-of. SOC/NBA tienen matriz de aceptación separada. Ninguna identidad se infiere por fuzzy matching ni por proximidad temporal.
 
 **Estado:** diseño documental únicamente. No se ejecutó SQL ni se inspeccionaron filas reales; no se cambiaron ORM, constraints, migraciones, ingesta, resolvers o motores; no se consumieron APIs ni se hicieron backfills.
+## 20. Compatibilidad de identidad de fixture con el resto del sistema
+
+La auditoría transversal y la secuencia recomendada se detallan en `docs/fixture-identity-compatibility-audit.md`. Hallazgos principales:
+
+- `Match.id` es la referencia local de OddsSnap, Prediction, ModelPrediction y ShadowPrediction; debe permanecer estable en la primera fase de cualquier migración.
+- `TeamStat` usa team_id + numeric fixture_id sin provider; `FixtureStatsSync` usa provider + fixture_id, pero no incluye sport/product/entity_kind en su constraint.
+- Las observaciones NBA son append-only y as-of por provider/game/team, pero aún no tienen crosswalk hacia Match/canonical fixture.
+- OddsSnap es un único snapshot mutable por match/market, no un ledger de cuotas histórico.
+- El settlement SOC copia el resultado actual de Match al shadow; una corrección posterior no debe alterar silenciosamente un settlement ya realizado.
+- La heurística genérica de upsert por equipos/kickoff no constituye evidencia suficiente para unir proveedores.
+
+La primera fase compatible debe conservar Match.id, añadir identidad/crosswalk por separado, resolver antes del upsert y mantener discrepancias en unresolved/conflict. Los merges no deben reescribir referencias históricas. La secuencia es perfilado autorizado → persistencia aditiva → reader read-only/dual-read → wiring shadow gradual → retirada legacy solo tras gates.
+
+**Estado:** auditoría estática; sin inspección DB, SQL, runtime, ORM, migraciones, backfills ni llamadas a proveedores.
