@@ -130,3 +130,14 @@ La cesión conserva club de origen y receptor como relaciones diferenciadas, per
 Se propone separar Contributor, Reviewer, Approver, Identity steward y Auditor, impedir autoaprobación y exigir doble control para fusiones, colisiones de IDs reciclados y correcciones de alto impacto. Son controles propuestos, no roles ni permisos implementados.
 
 **Estado:** taxonomía y controles documentados para revisión. No son enums aprobados, no alteran la firma de los resolvers y no autorizan persistencia ni datos reales.
+
+
+## 12. Competición canónica y edición
+
+El diseño detallado está en la sección 17 de `docs/player-identity-persistence-design.md`. Se proponen entidades separadas `Competition`, `CompetitionEdition` y, solo cuando sea necesario, `CompetitionStage`; los crosswalks de proveedor para Competition y Edition tienen namespaces y tipos de entidad distintos.
+
+Una Edition pertenece a una Competition y debe basarse en evidencia de temporada/torneo; no se infiere por año de kickoff ni por el texto legacy `Match.league`. Los IDs externos pueden cambiar o ser reutilizados en periodos diferentes, por lo que el mapping es temporal y bitemporal. Si solo se resuelve Competition, Edition permanece explícitamente unknown/unresolved.
+
+El fixture debe conservar el cutoff de conocimiento y el estado de cobertura. El campo `Match.league` no se convierte implícitamente en FK y no se propone backfill automático. La migración futura sería aditiva, con FK nullable y backfill acotado sujeto a autorización independiente.
+
+**Estado:** modelo candidato para revisión; sin enums aprobados, tablas, migraciones, IDs ni mappings reales.
