@@ -88,6 +88,11 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         if fixture_id is None or len(candidates) != 1:
             continue
         stat, match, team, home, away = candidates[0]
+        # The local Match must carry the canonical API-Football crosswalk.
+        # A populated fixture_id alone is not proof that ext_id belongs to
+        # this provider fixture; legacy/other-provider rows must abstain.
+        if match.ext_id != f"af-{fixture_id}":
+            continue
         is_home = team_id == match.home_id
         if not is_home and team_id != match.away_id:
             continue
@@ -206,6 +211,9 @@ def load_verified_league_xg(db, league: str, kickoff: dt.datetime, *,
         if len(candidates) != 2:
             continue
         stat_a, match, home, away = candidates[0]
+        # Only canonical API-Football fixture identities may feed this model.
+        if match.ext_id != f"af-{match.fixture_id}":
+            continue
         stat_b = candidates[1][0]
         if fixture_matches.get(match.fixture_id) != {match_id}:
             continue
