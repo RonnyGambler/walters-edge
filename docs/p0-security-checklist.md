@@ -64,3 +64,14 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [x] Reviewed the offline player/team identity and affiliation resolver boundary; documented that approved-row filtering, active canonical-player validation, global event-ID uniqueness, coverage semantics and fixture eligibility belong to the future read-only adapter/domain contract.
 - [x] Confirmed no runtime change is currently justified; keep resolver signature and behavior unchanged until the domain contract and source policy are approved.
 - [ ] Approve the relation-scoped resolver contract and reader acceptance tests before any persistence implementation.
+
+
+### Follow-up design review — competition identity
+
+- [x] Separated canonical Competition, CompetitionEdition and optional CompetitionStage.
+- [x] Defined distinct provider crosswalk namespaces for Competition and Edition, with temporal/bitemporal history and recycled-ID handling.
+- [x] Specified that season/edition is evidence-backed and is not inferred from kickoff year or legacy `Match.league`.
+- [x] Defined fixture context, unknown/unresolved edition behavior, and additive migration principles without automatic string backfill.
+- [ ] Domain owner approval of competition hierarchy, edition keys, stage granularity and cardinality.
+- [ ] Validate source/provider licensing and competition/edition coverage before selecting an ingestion strategy.
+- [ ] Approve acceptance tests for SOC and NBA before runtime schema or resolver changes.
