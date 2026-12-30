@@ -113,8 +113,17 @@ def build_injury_fetch_envelope(
         raise ValueError("query_date must use YYYY-MM-DD format")
 
     coverage = report.get("coverage_status")
-    if coverage not in COVERAGE_STATUSES:
+    if not isinstance(coverage, str) or coverage not in COVERAGE_STATUSES:
         raise ValueError("unsupported coverage_status")
+    coverage_evidence_ref = report.get("coverage_evidence_ref")
+    if coverage == "complete":
+        coverage_evidence_ref = _required_text(
+            coverage_evidence_ref, "coverage_evidence_ref",
+        )
+    elif coverage_evidence_ref is not None:
+        coverage_evidence_ref = _required_text(
+            coverage_evidence_ref, "coverage_evidence_ref",
+        )
     source_rows = report.get("rows")
     if not isinstance(source_rows, list):
         raise ValueError("report rows must be a list")
@@ -161,6 +170,7 @@ def build_injury_fetch_envelope(
         **fetch_scope,
         "provider": provider,
         "coverage_status": coverage,
+        "coverage_evidence_ref": coverage_evidence_ref,
         "result_count": result_count,
         "normalizer_version": normalizer_version,
         "observations": observations,
@@ -171,6 +181,7 @@ def build_injury_fetch_envelope(
         "provider": provider,
         "observed_at": observed_at_utc,
         "coverage_status": coverage,
+        "coverage_evidence_ref": coverage_evidence_ref,
         "result_count": result_count,
         "normalizer_version": normalizer_version,
         "payload_hash": _sha256(fetch_payload),
