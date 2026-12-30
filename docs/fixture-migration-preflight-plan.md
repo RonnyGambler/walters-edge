@@ -228,3 +228,8 @@ No publicar un «porcentaje de cobertura» sin denominador y reglas explícitas.
 6. Una eventual lectura/backfill real requiere una autorización independiente y plan de rollback.
 
 **Estado:** plan documental. Ninguna consulta de este archivo ha sido ejecutada. No hubo conexión a base de datos, cambio de schema, backfill, llamada de proveedor ni gasto.
+## 9. Revisión de seguridad y precisión
+
+Antes de ejecutar cualquier consulta, aplicar las correcciones y limitaciones documentadas en `docs/fixture-preflight-query-review.md`. En particular, no unir TeamStat por numeric fixture_id aislado, usar comparaciones NULL-safe en FixtureStatsSync, verificar reciprocidad de pares NBA y no tratar OddsSnap como histórico de cuotas.
+
+El preflight original permanece como borrador de consultas candidatas; la revisión adicional no implica que las consultas estén validadas contra un schema sintético ni autoriza su ejecución sobre datos reales.
