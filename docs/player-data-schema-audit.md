@@ -4,7 +4,7 @@
 **Rama revisada:** `staging/p0-security`  
 **HEAD inicial de la auditoría:** `9766922e8635ab1c242c6e567140b7aa2718edd8`  
 **Actualización:** 30 de diciembre de 2026, tras el cambio de corte temporal de lesiones en `07d5e7f` y sus tests en `91c2a66`.  
-**Tipo:** auditoría estática del código y migraciones; no se consultó la base de datos ni proveedores.
+**Tipo:** auditoría estática del código y migraciones; no se consultó la base de datos ni se ejecutaron APIs de proveedores deportivos.
 
 ## 1. Resultado ejecutivo
 
@@ -90,7 +90,7 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 - No se consultó ni modificó la base de datos de producción.
 - No se hicieron llamadas a API-Football, LUMA, BALLDONTLIE ni otros proveedores.
 - No se descargaron históricos ni se iniciaron backfills.
-- No se consumieron créditos ni se añadieron proveedores/dependencias.
+- No se consumieron créditos de API-Football ni de proveedores deportivos; Firecrawl se usó únicamente para recuperar documentación pública. No se añadieron proveedores ni dependencias.
 - No se cambió `player_values.json`, el esquema de `InjuryRec`, stakes ni modelos live. Solo se ajustó el filtro temporal de lectura de lesiones en `team_state()` y `Data.players()`; no se añadió lógica de valoración individual.
 - No se creó migración ni se desplegó nada.
 
