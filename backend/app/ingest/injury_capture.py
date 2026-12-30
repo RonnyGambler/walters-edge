@@ -72,3 +72,55 @@ def persist_captured_injury_report(
         "payload_hash": envelope["payload_hash"],
         "observed_at": envelope["observed_at"],
     }
+
+
+def persist_captured_injury_reports(
+    reports,
+    session_factory,
+    *,
+    provider: str,
+    normalizer_version: str,
+    clock: Callable[[], dt.datetime] | None = None,
+    fetch_model,
+    observation_model,
+) -> list[dict[str, Any]]:
+    """Persist a pre-captured list of scoped reports, one transaction per scope.
+
+    This function performs no acquisition. It validates the entire batch shape
+    and rejects duplicate scope identities before the first write. Each report
+    gets its own fetch_id and capture timestamp. Persistence is intentionally
+    per-report rather than one giant transaction: a failed scope cannot erase
+    successful independent scopes, and the returned order matches input order.
+    """
+    if not isinstance(reports, list):
+        raise ValueError("reports must be a list")
+    seen_scopes = set()
+    for report in reports:
+        if not isinstance(report, Mapping):
+            raise ValueError("every report must be a mapping")
+        scope = (
+            report.get("sport"),
+            report.get("league_api_id"),
+            report.get("season"),
+            report.get("query_date"),
+        )
+        if any(value is None for value in scope):
+            raise ValueError("every report must contain a complete extraction scope")
+        if scope in seen_scopes:
+            raise ValueError("duplicate extraction scope in report batch")
+        seen_scopes.add(scope)
+
+    results = []
+    for report in reports:
+        results.append(
+            persist_captured_injury_report(
+                report,
+                session_factory,
+                provider=provider,
+                normalizer_version=normalizer_version,
+                clock=clock,
+                fetch_model=fetch_model,
+                observation_model=observation_model,
+            )
+        )
+    return results

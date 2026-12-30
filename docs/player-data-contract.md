@@ -351,3 +351,10 @@ La inmutabilidad aplica tanto al encabezado de extracción como a las observacio
 Para reintentar la misma respuesta capturada, el caller debe reutilizar el mismo `fetch_id` y `observed_at`. Una nueva adquisición debe invocar el caller con identidad nueva, incluso si el contenido es idéntico. Un reloj inyectable permite probar que el timestamp se obtiene una sola vez. El caller no muta el informe ni hace commit fuera del coordinador.
 
 Las pruebas usan los modelos ORM reales sobre SQLite y cubren persistencia/retry exacto, nueva extracción idéntica con nuevo ID, timestamp asignado una sola vez y rechazo de timestamps no conscientes de zona horaria. Esta pieza sigue desconectada de `ApiFootballInjuries.fetch_reports()`, registry, scheduler y motor; no realiza llamadas ni consume presupuesto de proveedor.
+
+
+### 10.15 Procesamiento offline de lotes capturados (implementado en staging)
+
+`persist_captured_injury_reports()` acepta exclusivamente una lista ya capturada; no llama a `fetch_reports()` ni a ningún proveedor. Valida la forma y unicidad del scope completo (deporte, liga del proveedor, temporada y fecha) antes de escribir la primera fila. Después persiste cada scope en su propia transacción, con un `fetch_id` y timestamp independientes. Un fallo de una liga/día no revierte las extracciones ya confirmadas de otros scopes; el resultado conserva el orden de entrada.
+
+Esta semántica evita tanto duplicar un mismo scope accidentalmente dentro del lote como crear una transacción global larga. No implica atomicidad de lote: cada extracción es una unidad independiente e idempotente. Los tests offline cubren dos scopes distintos y el rechazo pre-write de scopes duplicados. La adquisición real, el registry y el scheduler permanecen desconectados.

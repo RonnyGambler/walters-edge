@@ -124,3 +124,48 @@ def test_explicit_timestamp_does_not_call_clock(session_factory):
 def test_rejects_non_datetime_or_naive_capture_timestamp(session_factory, bad_timestamp):
     with pytest.raises(ValueError, match="timezone-aware"):
         _persist(session_factory, _report(), observed_at=bad_timestamp)
+
+
+def test_batch_persists_each_scope_with_distinct_fetch_ids(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    reports = [_report(), {**_report(), "league": "la_liga", "league_api_id": 140}]
+    ticks = iter([
+        CAPTURED_AT,
+        CAPTURED_AT + dt.timedelta(seconds=1),
+    ])
+    results = persist_captured_injury_reports(
+        reports,
+        session_factory,
+        provider="api_football",
+        normalizer_version="injuries-v1",
+        clock=lambda: next(ticks),
+        fetch_model=InjuryReportFetch,
+        observation_model=InjuryReportObservation,
+    )
+
+    assert [item["status"] for item in results] == ["inserted", "inserted"]
+    assert results[0]["fetch_id"] != results[1]["fetch_id"]
+    assert results[0]["observed_at"] != results[1]["observed_at"]
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 2
+        assert session.query(InjuryReportObservation).count() == 2
+
+
+def test_batch_rejects_duplicate_scope_before_any_write(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    with pytest.raises(ValueError, match="duplicate extraction scope"):
+        persist_captured_injury_reports(
+            [_report(), _report()],
+            session_factory,
+            provider="api_football",
+            normalizer_version="injuries-v1",
+            clock=lambda: CAPTURED_AT,
+            fetch_model=InjuryReportFetch,
+            observation_model=InjuryReportObservation,
+        )
+
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 0
+        assert session.query(InjuryReportObservation).count() == 0
