@@ -144,3 +144,12 @@ Detalle: `docs/fixture-preflight-query-review.md`. No se ejecutó SQL ni se modi
 - [ ] Crear pruebas sintéticas y un reader read-only; no re-settlement operativo sin aprobación.
 
 Detalle: `docs/shadow-settlement-evidence-contract.md`. Solo diseño documental; no se modificó settlement worker, ORM, schema ni datos.
+
+### Follow-up P0 — pruebas sintéticas del preflight de fixtures
+
+- [x] Añadido `backend/tests/test_fixture_preflight_queries.py` con schema SQLite en memoria.
+- [x] Cubiertas reglas de namespace TeamStat, discrepancias NULL-safe FixtureStatsSync, reciprocidad NBA y preservación del resultado shadow frente a corrección posterior de Match.
+- [ ] Confirmar ejecución satisfactoria en CI sobre el commit de tests.
+- [ ] Revisar SQL/planes e índices en PostgreSQL sintético antes de cualquier preflight real.
+
+No se conectó ninguna DB real ni se ejecutó SQL contra datos compartidos. El test no llama proveedores ni altera runtime/schema.
