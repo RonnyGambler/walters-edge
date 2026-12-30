@@ -308,3 +308,17 @@ Se añadió `backend/app/ingest/injury_envelopes.py`, una capa pura sin red, rel
 Tests offline en `backend/tests/test_injury_envelopes.py` cubren retry con el mismo fetch ID, nueva extracción con respuesta igual, corrección append-only, duplicados idénticos/contradictorios, jugador en dos equipos, fixture ID NULL, scopes vacíos/error/no cubiertos y validación de timestamps/IDs.
 
 **Límite deliberado:** todavía no hay repositorio de persistencia, constraint SQL ni migración. La unidad de idempotencia del storage futuro seguirá siendo `fetch_id`; el helper solo produce un envelope determinista para que esa capa pueda implementarse y probarse antes de conectar una DB.
+
+
+### 10.9 Escritor transaccional aislado (staging, sin tablas ni migración)
+
+Se añadió `backend/app/ingest/injury_persistence.py` como adaptador de escritura genérico que recibe las clases ORM de fetch y observation desde el caller. No define modelos, no altera `InjuryRec`, no registra workers ni se conecta al pipeline live.
+
+- Inserta el encabezado de extracción y todas sus observaciones dentro de un savepoint SQLAlchemy. Si falla cualquier observación, el savepoint revierte también el encabezado y las filas hijas; no deja una extracción parcial.
+- No ejecuta `commit()`: el caller conserva el control de la transacción exterior y puede confirmar o revertir el lote completo.
+- La repetición del mismo `fetch_id` es idempotente solo si coinciden el encabezado inmutable, `observed_at` normalizado a UTC y el conjunto completo de observaciones. Si el mismo ID llega con contenido distinto o faltan/sobran observaciones persistidas, falla con `ValueError`; no actualiza ni borra filas.
+- Un nuevo fetch ID añade una nueva extracción, aunque el hash del payload sea igual.
+- Compara valores NULL de fixture y timestamps UTC de forma determinista, incluyendo el round-trip timezone-naive de SQLite usado por tests.
+- Tests offline en `backend/tests/test_injury_persistence.py` cubren inserción, retry, conflicto de retry, nueva extracción, rollback exterior, rollback atómico ante constraint failure y scopes vacíos/error/no cubiertos.
+
+**Límite deliberado:** el writer requiere que los futuros modelos aporten unicidad DB para `fetch_id` y las claves de observación, además de la FK/índice correspondiente. El chequeo de aplicación detecta retries conflictivos, pero no sustituye constraints únicas frente a dos transacciones concurrentes. Esas constraints y la estrategia PostgreSQL para fixture NULL deben diseñarse junto con la migración, que permanece bloqueada. El writer no está llamado desde ningún proceso ni usa datos de proveedor.
