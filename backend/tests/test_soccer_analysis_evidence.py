@@ -78,6 +78,7 @@ def test_coverage_requires_every_fixture_sync_state_and_minimum_counts():
     value = build_soccer_coverage_evidence(
         shadow(),
         sync_states=[sync(i) for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2,
         min_league_fixtures=2,
     )
@@ -88,6 +89,7 @@ def test_coverage_requires_every_fixture_sync_state_and_minimum_counts():
 def test_coverage_missing_state_is_unknown_not_complete():
     value = build_soccer_coverage_evidence(
         shadow(), sync_states=[sync(i) for i in range(1, 6)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2, min_league_fixtures=2,
     )
     assert value["overall_status"] == "unknown"
@@ -99,12 +101,14 @@ def test_coverage_provider_omission_is_partial_and_failed_sync_is_failed():
         shadow(),
         sync_states=[sync(i, "provider_omitted", True) if i == 1 else sync(i)
                      for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2, min_league_fixtures=2,
     )
     failed = build_soccer_coverage_evidence(
         shadow(),
         sync_states=[sync(i, "failed", False) if i == 1 else sync(i)
                      for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2, min_league_fixtures=2,
     )
     assert partial["domains"][0]["status"] == "partial"
@@ -116,6 +120,7 @@ def test_coverage_rejects_duplicate_fixture_ids_and_marks_insufficient_history()
     duplicate["feature_snapshot"]["home_team_fixture_ids"] = [1, 1]
     value = build_soccer_coverage_evidence(
         duplicate, sync_states=[sync(i) for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2, min_league_fixtures=2,
     )
     assert value["domains"][0]["status"] == "failed"
@@ -125,6 +130,7 @@ def test_coverage_rejects_duplicate_fixture_ids_and_marks_insufficient_history()
     sparse["feature_snapshot"]["home_team_fixture_ids"] = [1]
     value = build_soccer_coverage_evidence(
         sparse, sync_states=[sync(i) for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
         min_team_matches=2, min_league_fixtures=2,
     )
     assert value["domains"][0]["status"] == "partial"
