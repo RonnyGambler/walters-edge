@@ -50,6 +50,8 @@ def spend_odds_credits(cost: int) -> None:
 
 
 def _parse_dt(s: str) -> dt.datetime:
+    if not isinstance(s, str) or not s.strip():
+        raise ValueError("market timestamp is missing or invalid")
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
