@@ -14,8 +14,15 @@ def test_odds_api_adapters_share_monthly_and_daily_counters(monkeypatch):
     monkeypatch.setattr(settings, "odds_daily_credit_budget", 16)
     monkeypatch.setattr(settings, "odds_monthly_credit_budget", 450)
     store = {}
-    monkeypatch.setattr("app.ingest.odds_api.cache.get_json", lambda key: store.get(key))
-    monkeypatch.setattr("app.ingest.odds_api.cache.set_json", lambda key, value, ttl: store.__setitem__(key, value))
+    def reserve_batch(budgets):
+        if any(store.get(key, 0) + amount > limit for key, limit, ttl, amount in budgets):
+            return None
+        counts = []
+        for key, limit, ttl, amount in budgets:
+            store[key] = store.get(key, 0) + amount
+            counts.append(store[key])
+        return counts
+    monkeypatch.setattr("app.ingest.odds_api.cache.reserve_budget_batch", reserve_batch)
 
     spend_odds_credits(6)  # pipeline legacy: 3 markets x 2 regions
     client = TheOddsApiClient()
