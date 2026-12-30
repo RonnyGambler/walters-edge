@@ -178,3 +178,79 @@ El adaptador offline de lesiones conserva actualmente `team_api_id`, `player_api
 
 
 Validación del seguimiento de lesiones (30 dic 2026): los cambios de resolución exacta de equipo y persistencia segura del snapshot pasaron los workflows #1008 y #1009; la ampliación de provenance y retención de campos originales pasó el workflow #1016 (`52710045776`) en el commit de código/tests `30e5e44`. Migraciones PostgreSQL, validador del ledger y suite backend/ledger finalizaron en `success`. Los commits posteriores solo actualizaron documentación.
+
+
+## 10. Diseño detallado de persistencia append-only de reportes de lesión (propuesta; no migración)
+
+### 10.1 Separar extracción de observaciones de jugador
+
+Una tabla de observaciones por jugador no puede representar por sí sola una respuesta vacía, un error o una cobertura parcial sin jugadores. Se proponen dos niveles independientes:
+
+**A. `injury_report_fetches` — una fila por intento de consulta**
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Identifica una extracción concreta. |
+| `sport`, `competition`, `season` | texto validado | Alcance exacto de la consulta; no inferir que varias ligas son una sola. |
+| `provider`, `provider_league_id` | texto | Namespace y liga de la fuente. |
+| `query_date` | date | Día solicitado al endpoint; no equivale a fecha de publicación. |
+| `observed_at` | timestamptz | Momento de respuesta/captura en WolfEdge, asignado por el caller una sola vez. |
+| `coverage_status` | enum | `complete`, `partial`, `empty_unknown`, `not_covered`, `provider_error`. |
+| `result_count` | entero nullable | Número de filas recibidas solo si la respuesta se pudo interpretar. |
+| `normalizer_version` | texto | Versión del adaptador/contrato. |
+| `payload_hash` | texto nullable | Hash de respuesta normalizada; no guardar el payload íntegro sin validar licencia. |
+| `error_code` | texto nullable | Código sanitizado; nunca credenciales ni cuerpo sensible. |
+
+Una respuesta HTTP exitosa no demuestra cobertura completa. `complete` solo puede usarse cuando el contrato/documentación del endpoint y el resultado permitan demostrar el alcance consultado. Si no puede demostrarse, usar `partial` o `empty_unknown`. Los errores se registran en la extracción, no como lesión ni como disponibilidad de jugadores.
+
+**B. `injury_report_observations` — cero o más filas por extracción**
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Inmutable. |
+| `fetch_id` | FK `injury_report_fetches.id` | Extracción de origen. |
+| `sport`, `provider` | texto validado | Repetidos para validar namespace y facilitar filtros. |
+| `provider_player_id`, `provider_team_id` | texto | IDs exactos del payload, no nombres. |
+| `player_id` | FK nullable | Solo si existe crosswalk `verified` válido en el momento observado. |
+| `team_id` | FK nullable | Solo tras crosswalk exacto por deporte/proveedor; API-Football SOC ya valida `Team.api_id` en el snapshot legacy. |
+| `provider_fixture_id` | texto nullable | ID de fixture de origen; no es `match_id`. |
+| `match_id` | FK nullable | Solo tras validar fixture ID, liga y equipos recíprocos. |
+| `status_raw`, `reason_raw` | texto nullable | Valores originales sin reinterpretar. |
+| `status_normalized` | enum/texto | Clasificación versionada; `unknown` no significa sano. |
+| `provider_published_at` | timestamptz nullable | Solo si la fuente publica ese tiempo de forma verificable. |
+| `valid_until` | timestamptz nullable | Solo con semántica de vigencia respaldada por la fuente; no inventar TTL. |
+| `observed_at` | timestamptz | Copiado de la extracción de origen, no de la fecha del fixture. |
+| `normalizer_version` | texto | Versión que produjo el estado normalizado. |
+| `payload_hash` | texto | Hash estable del registro normalizado/origen permitido. |
+
+
+
+### 10.2 Reglas de integridad e idempotencia
+
+- No borrar ni actualizar filas históricas. Correcciones se insertan como nueva observación asociada a una extracción posterior.
+- La extracción es el registro de cobertura incluso si `result_count=0`; no se fabrican observaciones de jugador.
+- Idempotencia de una misma respuesta: una clave candidata es `(fetch scope, provider_player_id, provider_team_id, provider_fixture_id, payload_hash, normalizer_version)`. El mismo hash repetido no debe crear duplicados; un hash diferente crea una nueva versión. La clave final debe incluir el `fetch_id` o un identificador estable de lote según la política elegida para conservar intentos sin duplicar observaciones.
+- No asumir que dos respuestas con mismo jugador/fixture son iguales si cambia estado, motivo, equipo o payload hash.
+- Los IDs de proveedor se almacenan como texto en el historial para preservar el namespace; el adaptador puede seguir validando enteros positivos al recibir API-Football.
+- No hacer FK obligatoria a `players` ni a `matches`: ambos crosswalks pueden estar pendientes. Las columnas provider IDs siempre deben sobrevivir aunque el vínculo canónico no exista.
+- Un crosswalk de jugador verificado debe ser único y no solaparse temporalmente dentro de `(sport, provider, provider_player_id)`. Un cambio de equipo no crea un jugador nuevo.
+- No guardar el payload completo de API-Football hasta revisar licencia, retención y datos permitidos. Hash + campos normalizados bastan para la primera fase.
+- La ausencia de un jugador en una respuesta posterior no equivale a alta médica ni a disponibilidad. La observación de cobertura se registra en `injury_report_fetches`.
+
+### 10.3 Tiempo y consumo por el motor
+
+- `observed_at` se fija al recibir la respuesta, usando reloj UTC timezone-aware. `query_date` describe el parámetro consultado, no cuándo se publicó cada lesión.
+- El adaptador actual no devuelve `provider_published_at`; debe permanecer NULL. No convertir `query_date`, kickoff ni `observed_at` en hora de publicación.
+- Para un feature cutoff `T`, una observación solo es elegible si `observed_at < T` y, cuando exista, `provider_published_at < T`; además debe superar el crosswalk y el gate de cobertura. `unknown`, `empty_unknown`, `partial` y `provider_error` nunca se convierten en `available`.
+- La primera versión no alimenta `team_state()` ni `Data.players()`. Se mantiene aislada en almacenamiento y evaluación shadow hasta probar cobertura, identidad, frescura y utilidad incremental OOS.
+
+### 10.4 Gates de aprobación antes de migrar
+
+1. Aprobar formalmente los dos niveles (`fetches` + `observations`) y el enum de cobertura.
+2. Confirmar licencia y retención de campos/hash para API-Football; no asumir que una respuesta vacía es exhaustiva.
+3. Definir una política explícita de idempotencia que conserve intentos y correcciones sin duplicar filas.
+4. Definir crosswalk de jugador verificado y reglas de vigencia; no crear jugadores por nombres de reporte.
+5. Añadir tests sintéticos para respuesta vacía, error, parcial, duplicados, corrección, mismo jugador en equipos distintos, IDs no mapeados y corte temporal.
+6. Solo después, proponer migración Alembic y probarla en PostgreSQL de CI. No activar captura live ni backfill sin presupuesto y aprobación separados.
+
+**Estado:** diseño técnico para revisión. No se añadieron modelos, tablas, migraciones, workers ni escrituras en DB.
