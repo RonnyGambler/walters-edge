@@ -326,7 +326,16 @@ def team_state(db: Session, team: Team, match: Match, is_home: bool) -> TeamStat
         ph = db.get(Team, prev.home_id)
         local = _utc(prev.kickoff) + dt.timedelta(hours=ph.tz or 0)
         st.prev_was_mnf = local.weekday() == 0 and local.hour >= 19
-    for inj in db.scalars(select(InjuryRec).where(InjuryRec.team_id == team.id)).all():
+    injury_cutoff = _utc(match.kickoff)
+    injury_since = injury_cutoff - dt.timedelta(hours=36)
+    # Only use injury snapshots already available before kickoff and still fresh.
+    # The current InjuryRec table is a replaceable snapshot, not historical storage.
+    injury_stmt = select(InjuryRec).where(
+        InjuryRec.team_id == team.id,
+        InjuryRec.fetched_at >= injury_since,
+        InjuryRec.fetched_at < injury_cutoff,
+    )
+    for inj in db.scalars(injury_stmt).all():
         st.injuries.append(Injury(inj.player, inj.status, inj.is_qb, inj.value, inj.backup_value))
         if inj.is_qb and inj.value >= 9.0:
             st.qb_tier = "elite"
