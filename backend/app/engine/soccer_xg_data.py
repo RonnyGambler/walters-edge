@@ -100,6 +100,11 @@ def load_verified_team_xg(db, team_id: int, kickoff: dt.datetime, *, lookback_da
         counterpart = db.scalar(select(TeamStat).where(
             TeamStat.fixture_id == fixture_id,
             TeamStat.team_id == opponent.id,
+            TeamStat.date.is_not(None),
+            TeamStat.date >= since,
+            TeamStat.date < target,
+            TeamStat.updated_at.is_not(None),
+            TeamStat.updated_at < target,
         ))
         if counterpart is None:
             continue
