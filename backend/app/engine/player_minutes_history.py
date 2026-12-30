@@ -106,20 +106,21 @@ def project_player_minutes_history(
         player = player_history.setdefault(player_id, [])
         minutes_values = {record["minutes_played"] for record in records}
         played_at_values = {record["played_at"] for record in records}
+        providers = {record["provider"] for record in records}
         if len(minutes_values) > 1 or len(played_at_values) > 1:
             player.append({
                 "canonical_fixture_id": fixture_id,
                 "status": "conflict",
                 "evidence": records,
             })
-        elif len(records) > 1:
+        elif len(providers) > 1:
             player.append({
                 "canonical_fixture_id": fixture_id,
                 "status": "duplicate_cross_provider",
                 "evidence": records,
             })
         else:
-            player.append(records[0])
+            player.append(records[-1])
 
     result_players = []
     for player_id in sorted(player_history):
