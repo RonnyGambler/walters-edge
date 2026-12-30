@@ -260,3 +260,34 @@ def test_team_revoke_event_requires_explicit_mapping_event_target():
             "event_id": "team-revoke-without-target",
             "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
         }])
+
+
+def test_team_correction_requires_existing_earlier_target():
+    correction = team_row(
+        event_id="team-map-v2",
+        supersedes_event_id="missing-event",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="earlier event in the same crosswalk scope"):
+        resolve_team([team_row(event_id="team-map-v1"), correction])
+
+
+def test_affiliation_revoke_requires_explicit_target():
+    with pytest.raises(ValueError, match="requires supersedes_event_id"):
+        resolve_affiliation([{
+            "canonical_player_id": 9001,
+            "sport": "SOC",
+            "event_type": "revoke",
+            "event_id": "affiliation-revoke-without-target",
+            "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+        }])
+
+
+def test_affiliation_correction_requires_existing_earlier_target():
+    correction = affiliation_row(
+        event_id="affiliation-v2",
+        supersedes_event_id="missing-event",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="earlier event in the same crosswalk scope"):
+        resolve_affiliation([affiliation_row(event_id="affiliation-v1"), correction])
