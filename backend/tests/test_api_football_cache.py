@@ -231,3 +231,40 @@ def test_fixture_page_iterator_requires_total_when_resuming(monkeypatch):
             "epl", dt.date(2025, 8, 1), dt.date(2026, 5, 31),
             season=2025, start_page=2,
         ))
+
+def test_injuries_on_preserves_provider_player_and_team_ids(monkeypatch):
+    api = ApiFootball()
+    monkeypatch.setattr(api, "_get", lambda path, params: [{
+        "team": {"id": 39, "name": "Example FC"},
+        "player": {"id": 8123, "name": "Example Player", "type": "Missing Fixture", "reason": "Knee"},
+    }])
+    rows = api.injuries_on("epl", dt.date(2026, 12, 30))
+    assert rows == [{
+        "team_api_id": 39,
+        "player_api_id": 8123,
+        "team": "Example FC",
+        "player": "Example Player",
+        "type": "Missing Fixture",
+        "reason": "Knee",
+    }]
+
+
+@pytest.mark.parametrize("player_id", [None, 0, -1, True, "8123"])
+def test_injuries_on_rejects_invalid_provider_player_id(monkeypatch, player_id):
+    api = ApiFootball()
+    monkeypatch.setattr(api, "_get", lambda path, params: [{
+        "team": {"id": 39, "name": "Example FC"},
+        "player": {"id": player_id, "name": "Example Player"},
+    }])
+    with pytest.raises(SourceError, match="invalid provider team/player ID"):
+        api.injuries_on("epl", dt.date(2026, 12, 30))
+
+
+def test_injuries_on_rejects_missing_provider_identity(monkeypatch):
+    api = ApiFootball()
+    monkeypatch.setattr(api, "_get", lambda path, params: [{
+        "team": {"id": 39, "name": "Example FC"},
+        "player": {"name": "Example Player"},
+    }])
+    with pytest.raises(SourceError, match="invalid provider team/player ID"):
+        api.injuries_on("epl", dt.date(2026, 12, 30))
