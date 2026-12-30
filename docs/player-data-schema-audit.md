@@ -157,7 +157,7 @@ Se incorporó `backend/app/ingest/player_data.py` como capa pura de normalizaci�
 La etapa siguiente de la auditoría encontró y corrigió una pérdida de identidad en la frontera del proveedor:
 
 - `ApiFootball.injuries_on()` valida que cada elemento contenga `team` y `player` como objetos y que `team.id` y `player.id` sean enteros positivos (sin aceptar booleanos, strings, cero ni negativos). Emite `team_api_id` y `player_api_id`.
-- `ApiFootballInjuries.fetch()` propaga ambos IDs y el contexto `league`, `league_api_id`, `season`, `query_date` y `fixture_api_id` cuando existe en el payload.
+- `ApiFootballInjuries.fetch()` propaga ambos IDs y el contexto `league`, `league_api_id`, `season`, `query_date` y `fixture_api_id` cuando existe en el payload; conserva también `status_raw` y `reason_raw` sin sustituirlos por el estado normalizado.
 - `backend/app/pipeline.py::refresh_injuries()` resuelve la identidad del equipo SOC por `(sport='SOC', api_id=team_api_id)`, no por nombre. Valida también `player_api_id`; ante IDs inválidos o equipo sin crosswalk, rechaza la actualización antes de borrar el snapshot anterior.
 - **Punto de pérdida restante:** `InjuryRec` persiste `team_id` interno y nombre de jugador, pero no `player_api_id`, `fixture_api_id`, liga/temporada ni cobertura. El snapshot sigue siendo replaceable; no es historial ni crosswalk de jugador. No se debe enlazar jugadores por nombre.
 - La próxima decisión de diseño es separar una observación append-only de reportes de lesión, conservando IDs de proveedor y provenance, antes de alterar `InjuryRec`. El contrato de `docs/player-data-contract.md` define los campos y gates; no se ha creado migración ni tabla.
