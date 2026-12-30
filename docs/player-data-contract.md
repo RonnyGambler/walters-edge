@@ -327,3 +327,18 @@ Se añadió `backend/app/ingest/injury_persistence.py` como adaptador de escritu
 ### 10.10 Sanitización de errores de extracción
 
 La ruta fetch_reports() no debe propagar mensajes de excepción ni fragmentos de cuerpos HTTP al historial. Para provider_error conserva únicamente error_code con formato ASCII controlado (por ejemplo, HTTP_429, HTTP_500 o SOURCE_ERROR). El envelope valida el formato y el writer persiste el código nullable en el encabezado de extracción. El mensaje bruto del proveedor no se almacena en el contrato de lesiones. Los tests offline comprueban que el texto de error sintético no se filtra y que códigos con texto arbitrario se rechazan.
+
+
+
+### 10.11 Semántica SQL de unicidad y reintentos concurrentes (decisión de diseño)
+
+La unicidad de observaciones con `provider_fixture_id` nullable no debe depender de una constraint compuesta ordinaria: en PostgreSQL, dos valores NULL se consideran distintos para una restricción UNIQUE tradicional y podrían admitir duplicados lógicos. Para mantener compatibilidad sin depender de `NULLS NOT DISTINCT`, la migración futura debe crear dos índices únicos parciales:
+
+- Para fixture conocido: `(fetch_id, provider_player_id, provider_team_id, provider_fixture_id, payload_hash)` con predicado `provider_fixture_id IS NOT NULL`.
+- Para fixture desconocido: `(fetch_id, provider_player_id, provider_team_id, payload_hash)` con predicado `provider_fixture_id IS NULL`.
+
+El `fetch_id` ya vincula cada observación a un único encabezado, cuyo `provider` y `normalizer_version` forman parte del scope inmutable. Por tanto, no se debe sustituir el NULL por una cadena centinela: podría colisionar con un valor real o esconder la ausencia de identidad de fixture. La validación del envelope seguirá rechazando identidades contradictorias dentro del mismo fetch antes de llegar a SQL.
+
+La unicidad de `injury_report_fetches.fetch_id` también debe imponerse en DB. Si dos transacciones intentan insertar simultáneamente el mismo `fetch_id`, la constraint única es la autoridad final: una inserción puede ganar y la otra debe recibir conflicto de unicidad. El writer actual usa un savepoint y no hace commit; no debe interpretar ese conflicto como éxito ni ocultarlo. El caller deberá revertir/reiniciar la transacción de escritura y volver a leer el fetch en una transacción nueva para comparar el encabezado y el conjunto de observaciones. Solo si ambos coinciden exactamente podrá clasificarlo como retry idempotente; si difieren, debe fallar como conflicto de contenido. Esto también evita depender de snapshots REPEATABLE READ que podrían no ver la fila concurrente recién confirmada.
+
+La prueba SQLite actual demuestra el round-trip de NULL y la comparación de retries en la capa de aplicación, pero **no demuestra** que PostgreSQL rechace duplicados NULL bajo la constraint compuesta ordinaria usada por el modelo ORM de prueba. Antes de crear tablas/migración, añadir pruebas PostgreSQL reales de ambos índices parciales, incluyendo dos inserts concurrentes y el caso de fixture NULL. La migración seguirá bloqueada hasta cerrar esos tests, revisar la política de retry del caller y confirmar la versión PostgreSQL objetivo.
