@@ -78,3 +78,38 @@ def test_normalize_rejects_naive_or_malformed_market_update_timestamp():
     }
 
     assert OddsApi._normalize(event)["markets"] == {}
+
+
+
+def test_normalize_requires_paired_spread_outcomes_from_same_bookmaker():
+    event = {
+        "id": "event-4", "home_team": "Home", "away_team": "Away",
+        "commence_time": "2026-12-30T20:00:00Z",
+        "bookmakers": [
+            {"markets": [{"key": "spreads", "last_update": "2026-12-30T10:00:00Z",
+                          "outcomes": [{"name": "Home", "point": -3.5, "price": 1.91}]}]},
+            {"markets": [{"key": "spreads", "last_update": "2026-12-30T10:01:00Z",
+                          "outcomes": [{"name": "Away", "point": 3.5, "price": 1.91}]}]},
+        ],
+    }
+    assert OddsApi._normalize(event)["markets"] == {}
+
+
+def test_normalize_rejects_mismatched_lines_and_invalid_decimal_prices():
+    event = {
+        "id": "event-5", "home_team": "Home", "away_team": "Away",
+        "commence_time": "2026-12-30T20:00:00Z",
+        "bookmakers": [
+            {"markets": [{"key": "spreads", "last_update": "2026-12-30T10:00:00Z",
+                          "outcomes": [
+                              {"name": "Home", "point": -3.5, "price": 1.91},
+                              {"name": "Away", "point": 4.5, "price": 1.91},
+                          ]}]},
+            {"markets": [{"key": "spreads", "last_update": "2026-12-30T10:01:00Z",
+                          "outcomes": [
+                              {"name": "Home", "point": -3.5, "price": float("nan")},
+                              {"name": "Away", "point": 3.5, "price": 1.91},
+                          ]}]},
+        ],
+    }
+    assert OddsApi._normalize(event)["markets"] == {}
