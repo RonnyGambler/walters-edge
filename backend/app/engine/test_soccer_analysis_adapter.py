@@ -119,3 +119,32 @@ def test_rejects_invalid_probabilities_through_shared_contract():
             match=match(), coverage=coverage(),
             generated_at=CUTOFF + dt.timedelta(minutes=2),
         )
+
+
+
+def test_verified_identity_requires_at_least_one_provider_id():
+    with pytest.raises(ValueError, match="requires provider_ids"):
+        build_soccer_analysis_envelope(
+            shadow(), match=match(provider_ids=[]), coverage=coverage(),
+            generated_at=CUTOFF + dt.timedelta(minutes=2),
+        )
+
+
+def test_complete_coverage_cannot_contain_partial_domain():
+    bad = coverage(domains=[
+        {"name": "team_xg", "status": "complete"},
+        {"name": "league_baseline", "status": "partial"},
+    ])
+    with pytest.raises(ValueError, match="incomplete domains"):
+        build_soccer_analysis_envelope(
+            shadow(), match=match(), coverage=bad,
+            generated_at=CUTOFF + dt.timedelta(minutes=2),
+        )
+
+
+def test_adapter_generation_cannot_precede_shadow_prediction():
+    with pytest.raises(ValueError, match="generated_at"):
+        build_soccer_analysis_envelope(
+            shadow(), match=match(), coverage=coverage(),
+            generated_at=CUTOFF - dt.timedelta(seconds=1),
+        )
