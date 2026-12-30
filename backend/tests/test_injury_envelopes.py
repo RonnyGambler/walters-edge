@@ -140,3 +140,9 @@ def test_unhashable_coverage_status_is_rejected_cleanly():
     report["coverage_status"] = []
     with pytest.raises(ValueError, match="unsupported coverage_status"):
         _build(report)
+
+
+def test_provider_ids_reject_non_ascii_digit_characters():
+    row = _report()["rows"][0]
+    with pytest.raises(ValueError, match="positive provider ID"):
+        _build(_report([{**row, "player_api_id": "²"}]))

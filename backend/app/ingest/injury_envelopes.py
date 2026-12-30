@@ -42,7 +42,7 @@ def _provider_id(value, label: str, *, nullable: bool = False) -> str | None:
             raise ValueError(f"{label} must be a positive provider ID")
         return str(value)
     value = value.strip()
-    if not value or not value.isdigit() or int(value) <= 0:
+    if not value or not value.isascii() or not value.isdecimal() or int(value) <= 0:
         raise ValueError(f"{label} must be a positive provider ID")
     return str(int(value))
 
