@@ -41,7 +41,7 @@ def test_normalize_fixture_players_preserves_nulls_and_provider_ids():
         expected_team_ids=(10, 20),
     )
 
-    assert result["coverage_status"] == "complete"
+    assert result["coverage_status"] == "both_teams_present"
     assert result["team_ids"] == [10, 20]
     assert result["missing_team_ids"] == []
     assert result["players"][0]["player_id"] == 101
