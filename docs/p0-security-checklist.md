@@ -35,3 +35,14 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - The current ORM inventory has no canonical `Player` entity/table. Consequently, `canonical_player_id` has no persisted FK target yet; offline resolver IDs are contract-level identifiers only.
 - The current affiliation scope (`canonical_player_id + sport`) cannot distinguish concurrent club, national-team, reserve-team or competition-specific affiliations. A domain scope must be specified before constraints or migration are designed.
 - These findings are recorded in section 10 of `docs/player-identity-persistence-design.md`. They are deliberate blockers, not permission to create a player table or crosswalk migration. The next schema-design step requires an explicit canonical-player lifecycle and affiliation-scope decision.
+
+
+### Follow-up design review — canonical player lifecycle and competition context
+
+- [x] Expanded the proposed canonical Player lifecycle: proposed/active/merged/retired/quarantined states, non-recycled IDs, separately reviewed profile creation and provider crosswalks, append-only merges, and cycle-safe redirect requirements.
+- [x] Specified the conceptual Competition and season/edition catalog separately from legacy Match.league strings and provider competition IDs.
+- [x] Specified fixture-scoped affiliation resolution inputs and fail-closed outcomes, including source coverage and distinction between contract, registration, roster, lineup and fixture eligibility.
+- [x] Added SOC/NBA acceptance scenarios for concurrent club/national-team relations, loans, reserve/development teams, competition editions and post-cutoff knowledge.
+- [ ] Domain owner review of lifecycle states, competition hierarchy, relation taxonomy and approval permissions.
+- [ ] Verify permitted source evidence, retention, licensing and human-review responsibilities.
+- [ ] Only after those decisions and explicit approval: design database constraints, migrations and a read-only persistence adapter. No schema or runtime behavior was changed in this follow-up.
