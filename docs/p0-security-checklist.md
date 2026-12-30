@@ -75,3 +75,12 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [ ] Domain owner approval of competition hierarchy, edition keys, stage granularity and cardinality.
 - [ ] Validate source/provider licensing and competition/edition coverage before selecting an ingestion strategy.
 - [ ] Approve acceptance tests for SOC and NBA before runtime schema or resolver changes.
+
+
+### Static ORM review — competition and fixture namespace
+
+- [x] Confirmed no canonical Competition/CompetitionEdition ORM catalog exists in the inspected models.
+- [x] Recorded current string-based league/season/competition fields and the Match `(league, ext_id)` uniqueness boundary.
+- [x] Recorded Team.api_id provider limitation and the need to keep historical labels/snapshots intact.
+- [ ] Define canonical fixture namespace and inspect existing duplicate/collision patterns before changing Match uniqueness.
+- [ ] Approve additive FK strategy and staging-only synthetic migration tests; no real-data backfill without separate authorization.
