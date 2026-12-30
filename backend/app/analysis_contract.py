@@ -105,4 +105,7 @@ def validate_analysis_envelope(envelope:Mapping[str,Any])->None:
   if match["identity_status"]!="verified":raise ValueError("available requires verified identity")
   if not integrity:raise ValueError("available requires temporal integrity")
   if coverage["overall_status"]!="complete":raise ValueError("available requires complete coverage")
- if model["execution_mode"]=="shadow" and model["calibration_status"]=="validated":raise ValueError("shadow output cannot claim validated calibration")
+ if model["calibration_status"]=="validated":
+  if evaluation["status"]!="evaluated_oos":raise ValueError("validated calibration requires evaluated_oos evidence")
+  _str(evaluation.get("evaluation_version"),"evaluation.evaluation_version")
+  if not isinstance(n,int) or isinstance(n,bool) or n<1:raise ValueError("validated calibration requires a positive OOS sample_size")
