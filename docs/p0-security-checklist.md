@@ -46,3 +46,14 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [ ] Domain owner review of lifecycle states, competition hierarchy, relation taxonomy and approval permissions.
 - [ ] Verify permitted source evidence, retention, licensing and human-review responsibilities.
 - [ ] Only after those decisions and explicit approval: design database constraints, migrations and a read-only persistence adapter. No schema or runtime behavior was changed in this follow-up.
+
+
+### Follow-up design review — relation taxonomy and review controls
+
+- [x] Documented candidate fact families separately: contractual association, club/national/academy/reserve/development membership, loan relationship, competition-edition registration, fixture selection and lineup.
+- [x] Specified that loan parent/host, roster, competition registration, fixture selection and lineup are not interchangeable evidence; fixture eligibility remains an independent conclusion.
+- [x] Defined contextual conflict scope and separate evidence/coverage states; absence of a record is not treated as confirmed absence without source coverage.
+- [x] Proposed reviewer/approver separation, no self-approval, read-only engine access and dual approval for high-impact merges/corrections.
+- [ ] Domain owner approval of taxonomy, cardinality, role assignments and double-approval thresholds.
+- [ ] Verify source licensing, permitted evidence fields, retention and deletion requirements.
+- [ ] Only after explicit approval: revise resolver contract, design persistence constraints/migrations and implement a read-only adapter. No runtime/schema changes were made.
