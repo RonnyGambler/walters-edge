@@ -46,9 +46,12 @@ def resolve_player_identity(
 
     valid_from/valid_to describe when the identity mapping applies in the
     source domain; recorded_at describes when WolfEdge knew the mapping.
-    Exactly one row must be valid at identity_valid_at and already recorded
-    strictly before known_at. Zero matches are unresolved; overlapping rows
-    pointing to different canonical players are conflicts. No name fallback.
+    Optional event_id/supersedes_event_id fields support append-only corrections:
+    a later mapping event can supersede an earlier event, and event_type="revoke"
+    can revoke one without replacement. A supersession recorded at/after
+    known_at is invisible. Exactly one active row must apply at both times.
+    Zero matches are unresolved; overlapping active rows are conflicts.
+    No name fallback.
     """
     if not isinstance(crosswalk_rows, list):
         raise ValueError("crosswalk_rows must be a list")
@@ -62,7 +65,9 @@ def resolve_player_identity(
     valid_at = _aware_utc(identity_valid_at, "identity_valid_at")
     known_cutoff = _aware_utc(known_at, "known_at")
 
-    candidates = []
+    scoped_rows = []
+    superseded_event_ids = set()
+    seen_event_ids = set()
     for row in crosswalk_rows:
         if not isinstance(row, Mapping):
             raise ValueError("crosswalk row must be an object")
@@ -71,23 +76,50 @@ def resolve_player_identity(
         row_source_id = _provider_id(row.get("provider_player_id"), "crosswalk provider_player_id")
         if row_source_id != source_id:
             continue
+        event_type = row.get("event_type", "mapping")
+        if event_type not in {"mapping", "revoke"}:
+            raise ValueError("crosswalk event_type must be mapping or revoke")
+        event_id = row.get("event_id")
+        if event_id is not None:
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise ValueError("crosswalk event_id must be a non-empty string")
+            if event_id in seen_event_ids:
+                raise ValueError("crosswalk event_id must be unique")
+            seen_event_ids.add(event_id)
+        supersedes = row.get("supersedes_event_id")
+        if supersedes is not None:
+            if not isinstance(supersedes, str) or not supersedes.strip():
+                raise ValueError("supersedes_event_id must be a non-empty string")
+            if event_id is None:
+                raise ValueError("a superseding crosswalk event requires event_id")
+        recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
+        if recorded < known_cutoff:
+            if supersedes is not None:
+                superseded_event_ids.add(supersedes)
+            scoped_rows.append((row, recorded))
+
+    candidates = []
+    for row, recorded in scoped_rows:
+        if row.get("event_type", "mapping") == "revoke":
+            continue
+        event_id = row.get("event_id")
+        if event_id is not None and event_id in superseded_event_ids:
+            continue
         canonical_id = row.get("canonical_player_id")
         if not isinstance(canonical_id, int) or isinstance(canonical_id, bool) or canonical_id <= 0:
             raise ValueError("crosswalk canonical_player_id must be a positive integer")
         starts = _aware_utc(row.get("valid_from"), "valid_from")
         ends_raw = row.get("valid_to")
         ends = _aware_utc(ends_raw, "valid_to") if ends_raw is not None else None
-        recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
         if ends is not None and ends <= starts:
             raise ValueError("crosswalk valid_to must be later than valid_from")
-        if recorded >= known_cutoff:
-            continue
         if starts <= valid_at and (ends is None or valid_at < ends):
             candidates.append({
                 "canonical_player_id": canonical_id,
                 "valid_from": starts.isoformat(),
                 "valid_to": ends.isoformat() if ends else None,
                 "recorded_at": recorded.isoformat(),
+                "event_id": event_id,
             })
 
     canonical_ids = {row["canonical_player_id"] for row in candidates}
