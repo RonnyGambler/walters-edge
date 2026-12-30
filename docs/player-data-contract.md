@@ -486,3 +486,6 @@ Este resumen es descriptivo y no es una feature predictiva validada. Antes de ut
 
 
 El agregador también expone `attach_player_minutes_history`, que une el historial al contexto actual solo por `canonical_player_id` exacto y el mismo `match_id`. No incorpora al roster jugadores que solo aparezcan en el historial; si no hay historia, conserva `null`. Conflictos/provisionalidad del historial se mantienen como estado separado y no se corrigen mediante promedios ni valores por defecto. Esto deja separadas la evidencia actual de lesión/alineación y la carga histórica de minutos.
+
+
+También exige que una estadística de un partido marcado como final no tenga un `observed_at` anterior al timestamp de ese encuentro. Esta comprobación temporal evita aceptar como historial final una captura imposible anterior al propio partido.
