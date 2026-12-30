@@ -247,3 +247,16 @@ def test_team_and_affiliation_event_ids_must_be_unique_and_superseding_rows_name
         resolve_team([team_row(event_id="same"), team_row(event_id="same")])
     with pytest.raises(ValueError, match="requires event_id"):
         resolve_affiliation([affiliation_row(supersedes_event_id="old")])
+
+
+
+def test_team_revoke_event_requires_explicit_mapping_event_target():
+    with pytest.raises(ValueError, match="requires supersedes_event_id"):
+        resolve_team([{
+            "provider": "api_football",
+            "sport": "SOC",
+            "provider_team_id": "101",
+            "event_type": "revoke",
+            "event_id": "team-revoke-without-target",
+            "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+        }])
