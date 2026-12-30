@@ -19,7 +19,7 @@ No se debe crear aún un modelo de impacto numérico ni rellenar `player_values.
 - `TeamStat` almacena una fila por equipo/fixture con fecha, venue, rival, marcador, xG, córners, tarjetas, fuente y `updated_at`.
 - `FixtureStatsSync` registra estado/reintentos y omisiones de estadísticas detalladas por fixture, no estadísticas individuales.
 - `ApiFootball.fixture_stats()` normaliza estadísticas agregadas de cada equipo. No lee alineaciones, minutos, sustituciones ni estadísticas de jugador.
-- `ApiFootball.injuries_on()` devuelve `team_api_id`, nombre del equipo, nombre del jugador, tipo y motivo. La normalización actual descarta el ID del jugador y no conserva un ID estable de lesión/fixture en `InjuryRec`.
+- En la versión inicial de esta auditoría, `ApiFootball.injuries_on()` descartaba el ID del jugador. Corrección incorporada el 30 dic 2026: ahora valida y devuelve `team_api_id` y `player_api_id`; `ApiFootballInjuries.fetch()` conserva ambos. La proyección posterior a `InjuryRec` todavía pierde esos IDs.
 - El worker de estadísticas detalladas solo escribe `TeamStat`; no genera registros de jugador.
 
 ### NBA
@@ -38,7 +38,7 @@ No se debe crear aún un modelo de impacto numérico ni rellenar `player_values.
 ## 3. Hallazgos de integración relevantes
 
 1. **La tabla de lesiones no es un historial.** `refresh_injuries()` borra las filas del deporte para los equipos existentes y vuelve a insertar el snapshot recibido. Se pierde la secuencia histórica de cambios de estado, salvo el snapshot que sobreviva en la tabla. El filtro de `team_state()` reduce el riesgo de lookahead para snapshots conservados, pero no recupera versiones anteriores ya reemplazadas.
-2. **La identidad de jugador no es estable.** El flujo actual depende del nombre del jugador y nombre del equipo; el endpoint API-Football entrega un team provider ID, pero `refresh_injuries()` vuelve a resolver el equipo por nombre y no conserva ese ID en la lesión.
+2. **La identidad de jugador no es estable en persistencia.** El adaptador de API-Football ya emite `team_api_id` y `player_api_id`, pero `refresh_injuries()` todavía resuelve el equipo por nombre mediante `team_for()` y crea `InjuryRec` usando solo `team_id`, `player` (texto), estado y metadatos legacy. No persiste ninguno de los dos IDs de proveedor en `InjuryRec`; el crosswalk exacto aún no llega a la base de datos.
 3. **No se conoce la disponibilidad histórica real.** `fetched_at` aproxima cuándo WolfEdge recibió el snapshot; no registra cuándo el proveedor publicó el dato ni cuándo el dato se hizo visible. No basta para reconstruir con rigor qué se sabía antes de un kickoff histórico.
 4. **El corte temporal de lesiones está ahora alineado con el kickoff en las dos rutas revisadas.** `team_state()` y `Data.players()` solo consumen snapshots con `fetched_at` en `[kickoff - 36 horas, kickoff)`. La corrección evita usar un snapshot posterior al partido o relativo al reloj actual en lugar del kickoff objetivo. Sigue sin resolver la pérdida de historial ni demostrar cuándo el proveedor publicó el parte.
 5. **Los valores por defecto no son estimaciones.** Cuando el valor individual está ausente, se convierte en cero. En el motor, una baja con valor cero produce impacto numérico cero; esto no significa que el jugador no tenga importancia.
@@ -82,7 +82,7 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 ## 7. Corrección incremental incorporada
 
 - `team_state()` y `Data.players()` aplican el mismo intervalo temporal: `fetched_at >= kickoff - 36 horas` y `fetched_at < kickoff`. `Data.players()` normaliza además un kickoff naive como UTC, en coherencia con el contrato del pipeline.
-- Tests de regresión para ambas rutas cubren snapshots recientes, el límite inferior exacto de 36 horas, snapshots posteriores al kickoff, el instante exacto del kickoff y snapshots de 37 horas. La prueba de `Data.players()` también cubre kickoff naive. Los resultados de CI de estos nuevos tests deben verificarse antes de declarar la validación completada.
+- Tests de regresión para ambas rutas cubren snapshots recientes, el límite inferior exacto de 36 horas, snapshots posteriores al kickoff, el instante exacto del kickoff y snapshots de 37 horas. La prueba de `Data.players()` también cubre kickoff naive. Los tests de esta secuencia quedaron validados en los workflows #999 y #1001–#1007; los cuatro runs #1004–#1007 de la preservación de IDs terminaron `success`.
 - Limitación pendiente: `InjuryRec` sigue siendo una tabla de snapshot reemplazable, sin IDs estables de jugador ni historial de cobertura/estados. La corrección no habilita backtesting individual ni permite inferir que un roster está sano cuando no hay filas.
 
 ## 8. Restricciones preservadas
@@ -114,7 +114,7 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 - `ApiFootball.fixture_stats()` solo consume `/fixtures/statistics` y normaliza métricas agregadas por equipo (xG, córners y tarjetas).
 - `ApiFootballStats.fetch()` expone actualmente `fixtures_between`, `last_fixtures`, `fixture_stats` y `h2h`; no expone `/fixtures/lineups`, `/fixtures/players`, `/players` ni `/players/squads`.
 - `FixtureStatsSync` y `sync_fixture_stats()` solo certifican el intento/cobertura de estadísticas de equipo. No certifican player stats ni lineups.
-- `InjuryRec` sigue sin guardar `provider_player_id`. Aunque el endpoint de lesiones devuelve ID de jugador, `injuries_on()` lo elimina al normalizar; conserva solo ID/nombre del equipo y nombre/tipo/motivo del jugador.
+- `InjuryRec` sigue sin guardar `player_api_id` ni `team_api_id`. A diferencia de la versión inicial auditada, `injuries_on()` ya no elimina `player.id`: el adaptador conserva ambos IDs hasta `ApiFootballInjuries.fetch()`. Se pierden en la proyección `refresh_injuries()` → `InjuryRec`.
 - No existe en el repositorio una observación append-only de rendimiento por jugador ni un historial versionado de alineaciones. La identidad de equipo puede reutilizar `Team.api_id`; el partido puede vincularse mediante el `Match.fixture_id` canónico, sujeto a comprobar reciprocidad y deporte/competición.
 
 ### Restricciones de cobertura y coste relevantes
@@ -150,3 +150,20 @@ Se incorporó `backend/app/ingest/player_data.py` como capa pura de normalizaci�
 - Se añadieron siete pruebas offline en `backend/tests/test_player_data_normalization.py`, incluyendo nulos, IDs ajenos, duplicados entre rivales, equipos ausentes y XI incompletos. Workflow **52707946701 (run #999)** completó **success** en el commit `72ea199fd31473940479966bd3198fe1fa47d7d8`, con migraciones, validador del ledger y suite backend/PostgreSQL completados.
 
 **Límite deliberado:** esta capa no añade endpoints a `ApiFootball` ni `ApiFootballStats`, no se integra en los ciclos live, no persiste observaciones y no habilita backfills. Antes de conectar una ingestión real se necesita verificar cobertura efectiva por liga-temporada, el crosswalk canónico y el presupuesto disponible.
+
+
+## 11. Corrección de trazabilidad de lesiones — 30 dic 2026
+
+La etapa siguiente de la auditoría encontró y corrigió una pérdida de identidad en la frontera del proveedor:
+
+- `ApiFootball.injuries_on()` valida que cada elemento contenga `team` y `player` como objetos y que `team.id` y `player.id` sean enteros positivos (sin aceptar booleanos, strings, cero ni negativos). Emite `team_api_id` y `player_api_id`.
+- `ApiFootballInjuries.fetch()` propaga ambos IDs en la observación normalizada SOC. Se añadieron pruebas offline de preservación, IDs inválidos y ausencia de identidad requerida.
+- **Punto de pérdida confirmado:** `backend/app/pipeline.py::refresh_injuries()` elimina las filas `InjuryRec` del deporte y vuelve a insertar el snapshot. Resuelve cada equipo mediante `team_for(db, sport, r["team"])` (nombre) y construye `InjuryRec` con `team_id`, nombre de jugador, estado, valores legacy, proveedor y `fetched_at`. No persiste `team_api_id` ni `player_api_id`.
+- Por ello, el cambio de adaptador no convierte el snapshot legacy en un crosswalk. No se debe enlazar por nombre ni asumir que el ID ya está persistido. El comportamiento replaceable y la pérdida del historial siguen vigentes.
+- La próxima decisión de diseño es separar una observación append-only de reportes de lesión, conservando IDs de proveedor y provenance, antes de alterar `InjuryRec`. El contrato de `docs/player-data-contract.md` define los campos y gates; no se ha creado migración ni tabla.
+
+### Validación de CI de la etapa de preservación de IDs
+
+Los workflows #1004, #1005, #1006 y #1007 (runs `52708949535`, `52708960538`, `52708982618` y `52708992833`) terminaron con conclusión **success**. En los cuatro, el job `tests` completó instalación de dependencias, migraciones PostgreSQL, validación de scripts/ledger y tests backend/ledger, incluyendo concurrencia PostgreSQL. El último run #1007 corresponde al código `18d5a42`; el HEAD de PR `68f7f19` es descendiente documental.
+
+**Alcance de esta validación:** confirma el código y las pruebas sintéticas del adaptador/identidad. No valida persistencia de IDs en `InjuryRec`, cobertura histórica real, publicación temporal del proveedor ni crosswalk canónico; esos puntos siguen pendientes. No se realizaron llamadas a proveedores, backfills, migraciones nuevas, cambios de stake, merge ni despliegue.
