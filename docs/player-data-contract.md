@@ -288,7 +288,7 @@ La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_
 
 ### 10.7 Interfaz de captura por consulta añadida en staging
 
-Se añadió `ApiFootballInjuries.fetch_reports()` como interfaz paralela y no conectada al pipeline live. Devuelve una entrada por liga/día con `league_api_id`, `season`, `query_date`, `coverage_status`, `result_count`, `rows` y error sanitizado. Las respuestas vacías se marcan `empty_unknown`; respuestas con datos sin prueba de exhaustividad se marcan `partial`; `SourceError` se representa como `provider_error`. No establece `observed_at`: ese timestamp debe asignarlo el futuro caller de persistencia al recibir la respuesta. El método legacy `fetch()` no se ha cambiado y continúa devolviendo la lista plana consumida por el registry.
+Se añadió `ApiFootballInjuries.fetch_reports()` como interfaz paralela y no conectada al pipeline live. Devuelve una entrada por liga/día con `league_api_id`, `season`, `query_date`, `coverage_status`, `result_count`, `rows` y, solo en fallos, `error_code` sanitizado. No emite un campo `error` vacío en respuestas exitosas. Las respuestas vacías se marcan `empty_unknown`; respuestas con datos sin prueba de exhaustividad se marcan `partial`; `SourceError` se representa como `provider_error`. No establece `observed_at`: ese timestamp debe asignarlo el futuro caller de persistencia al recibir la respuesta. El método legacy `fetch()` no se ha cambiado y continúa devolviendo la lista plana consumida por el registry.
 
 
 ### 10.8 Envelope puro de extracción e idempotencia (staging)
