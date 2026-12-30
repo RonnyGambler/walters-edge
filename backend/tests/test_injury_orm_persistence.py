@@ -138,3 +138,32 @@ def test_real_orm_models_reject_duplicate_nullable_fixture_identity(injury_orm_f
                     status_normalized=values["status_normalized"],
                     payload_hash="f" * 64,
                 ))
+
+
+@pytest.mark.parametrize(
+    ("coverage_status", "result_count"),
+    [("partial", None), ("empty_unknown", None)],
+)
+def test_real_orm_models_reject_missing_count_for_counted_coverage(
+    injury_orm_factory, coverage_status, result_count,
+):
+    envelope = _envelope()
+    with injury_orm_factory() as session:
+        with pytest.raises(IntegrityError):
+            with session.begin():
+                session.add(InjuryReportFetch(
+                    fetch_id=envelope["fetch_id"],
+                    sport=envelope["sport"],
+                    league=envelope["league"],
+                    provider_league_id=envelope["provider_league_id"],
+                    season=envelope["season"],
+                    query_date=envelope["query_date"],
+                    provider=envelope["provider"],
+                    observed_at=OBSERVED_AT,
+                    coverage_status=coverage_status,
+                    coverage_evidence_ref=None,
+                    error_code=None,
+                    result_count=result_count,
+                    normalizer_version=envelope["normalizer_version"],
+                    payload_hash=envelope["payload_hash"],
+                ))

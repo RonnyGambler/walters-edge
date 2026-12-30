@@ -347,8 +347,8 @@ class InjuryReportFetch(Base):
         CheckConstraint(
             "((coverage_status IN ('provider_error', 'not_covered') AND result_count IS NULL) "
             "OR (coverage_status = 'complete' AND result_count IS NOT NULL AND result_count >= 0) "
-            "OR (coverage_status = 'partial' AND result_count > 0) "
-            "OR (coverage_status = 'empty_unknown' AND result_count = 0))",
+            "OR (coverage_status = 'partial' AND result_count IS NOT NULL AND result_count > 0) "
+            "OR (coverage_status = 'empty_unknown' AND result_count IS NOT NULL AND result_count = 0))",
             name="ck_injury_report_fetch_coverage_count",
         ),
         CheckConstraint(
