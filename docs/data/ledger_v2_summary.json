@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-30T02:49:33Z",
+ "generated": "2026-12-30T03:50:41Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -8,9 +8,9 @@
   "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
- "sellados": 3255,
- "nuevos_en_esta_ejecucion": 0,
- "pendientes_apostaria": 323,
+ "sellados": 3322,
+ "nuevos_en_esta_ejecucion": 3,
+ "pendientes_apostaria": 328,
  "apostaria": {
   "liquidados": 10,
   "ganadas": 4,
@@ -29,19 +29,19 @@
   "clv_fresco_n": 1
  },
  "no_apostaria": {
-  "liquidados": 36,
-  "ganadas": 21,
-  "perdidas": 13.5,
-  "acierto": 0.6087,
+  "liquidados": 42,
+  "ganadas": 24,
+  "perdidas": 16.5,
+  "acierto": 0.5926,
   "ic95": [
-   0.4429,
-   0.7527
+   0.4397,
+   0.7294
   ],
   "unidades_apostadas": 0,
   "pnl_unidades": 0,
   "roi_pct": null,
-  "clv_medio_pts": -0.014,
-  "clv_n": 36,
+  "clv_medio_pts": 0.054,
+  "clv_n": 42,
   "clv_fresco_pts": 0,
   "clv_fresco_n": 4
  },
