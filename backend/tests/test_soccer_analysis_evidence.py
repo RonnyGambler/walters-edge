@@ -63,6 +63,7 @@ def test_identity_does_not_verify_missing_or_inconsistent_team_provider_ids():
 
 def shadow():
     return {
+        "feature_cutoff": dt.datetime(2026, 12, 30, 10, tzinfo=dt.timezone.utc),
         "predicted_at": dt.datetime(2026, 12, 30, 12, tzinfo=dt.timezone.utc),
         "feature_snapshot": {"league_fixture_ids": [5, 6]},
         "source_snapshot": {
@@ -76,7 +77,7 @@ def sync(fixture_id, status="complete", omitted=False):
     return SimpleNamespace(
         fixture_id=fixture_id, provider="api_football", match_id=fixture_id + 1000,
         status=status, provider_omitted=omitted,
-        updated_at=dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc),
+        updated_at=dt.datetime(2026, 12, 30, 9, tzinfo=dt.timezone.utc),
         last_success_at=(
             dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
             if status == "complete" else None
@@ -172,7 +173,7 @@ def test_coverage_without_canonical_fixture_crosswalk_never_claims_complete():
 
 def test_coverage_ignores_mutable_sync_state_updated_after_prediction():
     states = [sync(i) for i in range(1, 7)]
-    states[0].updated_at = dt.datetime(2026, 12, 30, 13, tzinfo=dt.timezone.utc)
+    states[0].updated_at = dt.datetime(2026, 12, 30, 11, tzinfo=dt.timezone.utc)
     value = build_soccer_coverage_evidence(
         shadow(), sync_states=states,
         canonical_match_ids={i: i + 1000 for i in range(1, 7)},
