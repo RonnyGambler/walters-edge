@@ -67,7 +67,10 @@ def resolve_team_identity(
     Rows contain provider, sport, provider_team_id, canonical_team_id,
     valid_from, valid_to (nullable), and recorded_at. Exactly one mapping
     must apply at identity_valid_at and have been recorded strictly before
-    known_at. Zero candidates are unresolved; overlapping candidates conflict.
+    known_at. Optional event_id/supersedes_event_id support append-only
+    corrections and event_type="revoke" removes an earlier event without
+    rewriting it. Zero candidates are unresolved; overlapping active
+    candidates conflict.
     """
     if not isinstance(crosswalk_rows, list):
         raise ValueError("crosswalk_rows must be a list")
@@ -75,8 +78,9 @@ def resolve_team_identity(
     source_id = _provider_id(provider_team_id, "provider_team_id")
     valid_at = _aware_utc(identity_valid_at, "identity_valid_at")
     known_cutoff = _aware_utc(known_at, "known_at")
-    candidates = []
-
+    scoped_rows = []
+    superseded_event_ids = set()
+    seen_event_ids = set()
     for row in crosswalk_rows:
         if not isinstance(row, Mapping):
             raise ValueError("crosswalk row must be an object")
@@ -85,14 +89,48 @@ def resolve_team_identity(
         row_source_id = _provider_id(row.get("provider_team_id"), "crosswalk provider_team_id")
         if row_source_id != source_id:
             continue
+        event_type = row.get("event_type", "mapping")
+        if event_type not in {"mapping", "revoke"}:
+            raise ValueError("crosswalk event_type must be mapping or revoke")
+        event_id = row.get("event_id")
+        if event_id is not None:
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise ValueError("crosswalk event_id must be a non-empty string")
+            if event_id in seen_event_ids:
+                raise ValueError("crosswalk event_id must be unique")
+            seen_event_ids.add(event_id)
+        supersedes = row.get("supersedes_event_id")
+        if supersedes is not None:
+            if not isinstance(supersedes, str) or not supersedes.strip():
+                raise ValueError("supersedes_event_id must be a non-empty string")
+            if event_id is None:
+                raise ValueError("a superseding crosswalk event requires event_id")
+        recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
+        if recorded < known_cutoff:
+            if supersedes is not None:
+                superseded_event_ids.add(supersedes)
+            scoped_rows.append((row, recorded))
+
+    candidates = []
+    for row, recorded in scoped_rows:
+        if row.get("event_type", "mapping") == "revoke":
+            continue
+        event_id = row.get("event_id")
+        if event_id is not None and event_id in superseded_event_ids:
+            continue
         canonical_id = _positive_id(row.get("canonical_team_id"), "canonical_team_id")
-        matches, starts, ends = _temporal_match(row, valid_at=valid_at, known_at=known_cutoff)
-        if matches:
+        starts = _aware_utc(row.get("valid_from"), "valid_from")
+        ends_raw = row.get("valid_to")
+        ends = _aware_utc(ends_raw, "valid_to") if ends_raw is not None else None
+        if ends is not None and ends <= starts:
+            raise ValueError("crosswalk valid_to must be later than valid_from")
+        if starts <= valid_at and (ends is None or valid_at < ends):
             candidates.append({
                 "canonical_team_id": canonical_id,
                 "valid_from": starts.isoformat(),
                 "valid_to": ends.isoformat() if ends else None,
-                "recorded_at": _aware_utc(row.get("recorded_at"), "recorded_at").isoformat(),
+                "recorded_at": recorded.isoformat(),
+                "event_id": event_id,
             })
 
     status = "unresolved" if not candidates else ("verified" if len(candidates) == 1 else "conflict")
@@ -122,7 +160,9 @@ def resolve_player_team_affiliation(
     Rows contain canonical_player_id, sport, canonical_team_id, valid_from,
     valid_to (nullable), and recorded_at. The player ID must already have
     been resolved through a verified player identity crosswalk. Team changes
-    are represented by non-overlapping intervals, never by overwriting history.
+    are represented by non-overlapping intervals. Optional event_id and
+    supersedes_event_id support append-only corrections; event_type="revoke"
+    can revoke an earlier affiliation without rewriting it.
     """
     if not isinstance(affiliation_rows, list):
         raise ValueError("affiliation_rows must be a list")
@@ -132,21 +172,56 @@ def resolve_player_team_affiliation(
     sport = sport.strip().upper()
     valid_at = _aware_utc(identity_valid_at, "identity_valid_at")
     known_cutoff = _aware_utc(known_at, "known_at")
-    candidates = []
-
+    scoped_rows = []
+    superseded_event_ids = set()
+    seen_event_ids = set()
     for row in affiliation_rows:
         if not isinstance(row, Mapping):
             raise ValueError("affiliation row must be an object")
         if row.get("canonical_player_id") != player_id or row.get("sport") != sport:
             continue
+        event_type = row.get("event_type", "mapping")
+        if event_type not in {"mapping", "revoke"}:
+            raise ValueError("affiliation event_type must be mapping or revoke")
+        event_id = row.get("event_id")
+        if event_id is not None:
+            if not isinstance(event_id, str) or not event_id.strip():
+                raise ValueError("affiliation event_id must be a non-empty string")
+            if event_id in seen_event_ids:
+                raise ValueError("affiliation event_id must be unique")
+            seen_event_ids.add(event_id)
+        supersedes = row.get("supersedes_event_id")
+        if supersedes is not None:
+            if not isinstance(supersedes, str) or not supersedes.strip():
+                raise ValueError("supersedes_event_id must be a non-empty string")
+            if event_id is None:
+                raise ValueError("a superseding affiliation event requires event_id")
+        recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
+        if recorded < known_cutoff:
+            if supersedes is not None:
+                superseded_event_ids.add(supersedes)
+            scoped_rows.append((row, recorded))
+
+    candidates = []
+    for row, recorded in scoped_rows:
+        if row.get("event_type", "mapping") == "revoke":
+            continue
+        event_id = row.get("event_id")
+        if event_id is not None and event_id in superseded_event_ids:
+            continue
         team_id = _positive_id(row.get("canonical_team_id"), "canonical_team_id")
-        matches, starts, ends = _temporal_match(row, valid_at=valid_at, known_at=known_cutoff)
-        if matches:
+        starts = _aware_utc(row.get("valid_from"), "valid_from")
+        ends_raw = row.get("valid_to")
+        ends = _aware_utc(ends_raw, "valid_to") if ends_raw is not None else None
+        if ends is not None and ends <= starts:
+            raise ValueError("crosswalk valid_to must be later than valid_from")
+        if starts <= valid_at and (ends is None or valid_at < ends):
             candidates.append({
                 "canonical_team_id": team_id,
                 "valid_from": starts.isoformat(),
                 "valid_to": ends.isoformat() if ends else None,
-                "recorded_at": _aware_utc(row.get("recorded_at"), "recorded_at").isoformat(),
+                "recorded_at": recorded.isoformat(),
+                "event_id": event_id,
             })
 
     status = "unresolved" if not candidates else ("verified" if len(candidates) == 1 else "conflict")
