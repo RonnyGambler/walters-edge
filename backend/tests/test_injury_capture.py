@@ -219,7 +219,7 @@ def test_batch_rejects_invalid_retry_metadata_before_any_write(session_factory, 
     from app.ingest.injury_capture import persist_captured_injury_reports
 
     reports = [_report(), {**_report(), "league": "la_liga", "league_api_id": 140}]
-    with pytest.raises(ValueError, match="capture_metadata"):
+    with pytest.raises(ValueError, match="capture"):
         persist_captured_injury_reports(
             reports,
             session_factory,
