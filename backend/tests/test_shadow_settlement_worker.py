@@ -14,6 +14,10 @@ from app.models import Match, ShadowPrediction, Team
 UTC = dt.timezone.utc
 
 
+def _utc(value):
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def _session():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
@@ -63,7 +67,7 @@ def test_shadow_settlement_is_idempotent_and_freezes_first_result():
             "away_score": 1,
             "settlement_method": "final_match_score",
         }
-        assert stored.settled_at == cutoff
+        assert _utc(stored.settled_at) == cutoff
 
         # A later correction to the current Match projection must not rewrite
         # the first shadow settlement.
