@@ -1,0 +1,153 @@
+# WolfEdge — diseño de persistencia de identidad canónica y afiliaciones
+
+**Fecha:** 30 de diciembre de 2026  
+**Rama:** `staging/p0-security`  
+**Estado:** diseño propuesto; no implementado, no migrado y no autorizado para datos reales.
+
+## 1. Objetivo y alcance
+
+Este documento define cómo persistir los crosswalks bitemporales usados por:
+
+- `resolve_player_identity`;
+- `resolve_team_identity`;
+- `resolve_player_team_affiliation`.
+
+La persistencia debe conservar el historial de lo que WolfEdge sabía, cuándo lo sabía y para qué periodo deportivo era válida cada asociación. No debe convertir una asociación actual de `teams.api_id` en una verdad histórica.
+
+Este diseño no autoriza crear tablas, migraciones, cargar mappings reales, consultar proveedores, ejecutar backfills, consumir créditos ni conectar el resultado a los motores. Es una especificación para revisión antes de cualquier cambio de esquema.
+
+## 2. Hallazgo del esquema actual
+
+`Team.api_id` es un único ID externo nullable, con unicidad por deporte. No identifica explícitamente el proveedor y no conserva intervalos de validez, tiempo de conocimiento, correcciones ni procedencia. Por tanto:
+
+- puede seguir utilizándose en los flujos heredados actuales;
+- no debe ser la fuente de verdad para resolución histórica bitemporal;
+- no se debe sobrescribir con una corrección y asumir que el pasado queda reconstruido;
+- los nuevos resolvers deben consumir eventos de crosswalk cargados explícitamente desde la persistencia aprobada.
+
+Los modelos de lesiones ya ofrecen un patrón útil de persistencia append-only y hashes, pero sus tablas son específicas de fetches/observaciones y no deben reutilizarse como almacén de identidad.
+
+## 3. Modelo lógico propuesto
+
+Se proponen tres familias de eventos, separadas por semántica:
+
+### 3.1 Eventos de identidad de jugador
+
+Campos conceptuales:
+
+| Campo | Regla |
+|---|---|
+| event_id | UUID/string global, PK, inmutable |
+| provider | Namespace exacto del proveedor |
+| sport | Código cerrado del deporte |
+| provider_player_id | ID externo como texto normalizado, nunca convertido a número por defecto |
+| canonical_player_id | FK a jugador canónico; requerido en mapping, null en revoke |
+| event_type | `mapping` o `revoke` |
+| supersedes_event_id | Referencia opcional al evento anterior del mismo namespace |
+| valid_from / valid_to | Intervalo semiabierto `[valid_from, valid_to)` |
+| recorded_at | Timestamp UTC asignado por servidor al registrar el evento |
+| source_ref | Referencia estable a la evidencia/registro de origen |
+| evidence_hash | Hash del material de evidencia permitido |
+| review_status | `proposed`, `approved` o `rejected` |
+| reviewed_by / reviewed_at | Auditoría de la revisión |
+| reason_code | Motivo normalizado de alta, corrección o revocación |
+
+### 3.2 Eventos de identidad de equipo
+
+Mismos campos y reglas, sustituyendo `provider_player_id` por `provider_team_id` y `canonical_player_id` por `canonical_team_id`.
+
+### 3.3 Eventos de afiliación jugador-equipo
+
+Campos conceptuales:
+
+- `event_id`, `canonical_player_id`, `sport`, `canonical_team_id`;
+- `event_type`, `supersedes_event_id`;
+- `valid_from`, `valid_to`, `recorded_at`;
+- `source_ref`, `evidence_hash`, estado y metadatos de revisión.
+
+La afiliación no debe inferirse solo por una alineación, un nombre o una noticia. Cesiones, préstamos, equipos nacionales, equipos de reserva y cambios de competición pueden necesitar dimensiones adicionales. Antes de persistir casos de esos tipos se debe decidir si requieren `competition_id` u otro scope. No se deben comprimir en una afiliación ambigua.
+
+## 4. Semántica temporal y de eventos
+
+- Todos los timestamps se almacenan en UTC y se validan como timezone-aware en la frontera de aplicación.
+- `valid_from` es inclusivo y `valid_to` exclusivo.
+- `recorded_at` es tiempo de conocimiento y no se modifica.
+- Un mapping solo se puede utilizar si `recorded_at < known_at` y el instante consultado cae dentro del intervalo de validez.
+- Una corrección es un evento nuevo que referencia exactamente el evento anterior que sustituye; no actualiza ni elimina el anterior.
+- Una revocación es un evento nuevo `event_type=revoke`, sin canonical ID, que debe referenciar el evento retirado.
+- El objetivo de una corrección/revocación debe existir en el mismo namespace (proveedor, deporte e ID externo; o jugador canónico y deporte en afiliaciones) y tener un `recorded_at` anterior.
+- Un evento futuro respecto de `known_at` no altera la reconstrucción de conocimiento anterior.
+- Si quedan varias filas activas aplicables, el resolver devuelve `conflict`; nunca selecciona por orden, timestamp más reciente o coincidencia de nombre.
+- Un mapping sin `event_id` puede admitirse solo como dato legado explícitamente marcado y no puede ser objetivo de una corrección. La futura persistencia debería exigir `event_id` en todos los eventos nuevos.
+- No se debe permitir que una corrección o revocación retire eventos de otro proveedor, deporte, jugador o ID externo.
+
+Los resolvers offline actuales implementan la regla de una sola fila activa y el cutoff bitemporal. Antes de usar persistencia real, el contrato deberá incorporar formalmente el estado de revisión y definir si las consultas solo cargan eventos aprobados. Los eventos propuestos/rechazados nunca pueden participar en la resolución productiva.
+
+## 5. Integridad de base de datos
+
+Restricciones propuestas:
+
+1. PK global para `event_id`.
+2. Check constraints para deporte, tipo de evento, estado de revisión y nulabilidad de canonical ID según `event_type`.
+3. `valid_to IS NULL OR valid_to > valid_from`.
+4. FK de canonical IDs a sus entidades.
+5. Referencia de supersesión al evento objetivo; además de FK, validar igualdad de namespace y orden temporal mediante writer/trigger transaccional.
+6. Índices de consulta por (provider, sport, provider ID, recorded_at) y por (canonical player/team, sport, valid_from, valid_to).
+7. Índices/constraints para detectar IDs de evento duplicados y scopes inválidos.
+8. Triggers append-only que rechacen UPDATE y DELETE de eventos aceptados. Las transiciones de revisión deben modelarse como nuevos eventos de auditoría, no como mutación del registro original.
+9. Si se necesita retirar un evento aprobado, registrar un evento de revocación aprobado; no borrar el original.
+10. La creación de eventos y sus referencias debe ocurrir en una transacción; no dejar una corrección huérfana ni una revocación parcial.
+
+Un FK simple sobre `supersedes_event_id` no garantiza por sí solo que el evento objetivo pertenezca al mismo scope. Esa regla debe quedar protegida en el writer transaccional y, si la base de datos lo permite de forma mantenible, en una constraint/trigger. La aplicación debe fallar cerrada si no puede verificarla.
+
+## 6. Revisión y aprobación
+
+Flujo mínimo antes de que un mapping pueda alimentar análisis:
+
+1. Ingesta o captura de una propuesta con fuente, referencia, timestamp y hash.
+2. Validación sintáctica y de namespace.
+3. Revisión humana de correspondencia entre IDs externos y entidad canónica.
+4. Comprobación de intervalo de validez, posibles IDs reciclados y solapamientos.
+5. Aprobación explícita y auditable.
+6. Resolución de prueba con los cutoffs relevantes y comprobación de ausencia de conflictos.
+7. Solo entonces, disponibilidad para consultas read-only de los motores.
+
+El sistema no debe aprobar mappings automáticamente por similitud de nombres. El estado `proposed` no equivale a `verified`; `rejected` debe conservarse como evidencia de revisión, pero no alimentar el resolver.
+
+## 7. Procedencia, privacidad y retención
+
+- Persistir únicamente los campos necesarios para identidad y auditoría.
+- No almacenar payloads completos de proveedor salvo que la licencia y la política de retención lo permitan expresamente.
+- Guardar referencia estable, hash, proveedor, versión del normalizador y timestamps necesarios.
+- La política de retención, borrado contractual, excepciones y tratamiento de evidencia personal sigue pendiente de aprobación. Append-only no significa retención ilimitada: cualquier excepción legal/contractual necesita procedimiento auditado que no permita mutación silenciosa.
+- No asumir que el acceso público a una página autoriza almacenar o redistribuir su contenido.
+
+## 8. Migración e integración futura
+
+Antes de una migración:
+
+- revisar nombres, tipos y relaciones contra el modelo real de jugadores canónicos;
+- decidir el scope de afiliaciones (equipo/competición/temporada cuando corresponda);
+- decidir cómo representar mappings heredados sin proveedor explícito;
+- definir el proceso de aprobación y quién puede aprobar;
+- definir retención/licencia;
+- escribir preflight de colisiones y mappings ambiguos;
+- añadir pruebas PostgreSQL de constraints, append-only, referencias de mismo scope y concurrencia;
+- validar downgrade/rollback y estrategia de despliegue sin backfill;
+- aprobar expresamente el esquema y cualquier carga inicial.
+
+La primera integración, si se aprueba, será un reader read-only que entregue filas aprobadas a los resolvers puros. No habrá escritura desde el motor, ni conexión directa a proveedores, ni activación de features predictivas como parte de esa migración.
+
+## 9. Gates de aceptación
+
+El diseño solo estará listo para implementación cuando:
+
+- [ ] Se haya confirmado el modelo canónico de jugador y sus relaciones.
+- [ ] El scope de afiliación cubra correctamente transferencias, cesiones y competiciones.
+- [ ] Se hayan definido permisos y flujo de aprobación/rechazo.
+- [ ] La política de retención y licencia esté aprobada.
+- [ ] Las correcciones/revocaciones tengan integridad de mismo namespace en DB y aplicación.
+- [ ] Existan pruebas de reconstrucción `as-of`, conflicto, ID reciclado, evento futuro, revocación y concurrencia.
+- [ ] Se haya aprobado explícitamente la migración y cualquier adquisición de datos.
+
+**No se ha creado ninguna tabla ni migración de crosswalk. No se han cargado mappings reales.** Este documento cierra el diseño conceptual de la etapa offline; no declara completados los gates de persistencia ni autoriza avanzar a P1 operativo.
