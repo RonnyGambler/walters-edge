@@ -55,6 +55,8 @@ def _optional_minutes(value) -> int | None:
 def _optional_rating(value) -> float | None:
     if value is None or value == "":
         return None
+    if isinstance(value, bool):
+        raise ValueError("player rating must be a finite number in [0, 10] or null")
     try:
         result = float(value)
     except (TypeError, ValueError) as exc:
@@ -121,8 +123,10 @@ def normalize_fixture_players(
                 raise ValueError("fixture player statistics must be a list of objects")
             if not statistics:
                 complete = False
+            elif len(statistics) != 1:
+                raise ValueError("fixture player must contain exactly one statistics block")
 
-            games = statistics[0].get("games") if len(statistics) == 1 else None
+            games = statistics[0].get("games") if statistics else None
             if games is not None and not isinstance(games, Mapping):
                 raise ValueError("fixture player games statistics must be an object or null")
             games = games or {}
