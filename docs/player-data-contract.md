@@ -1,0 +1,172 @@
+# WolfEdge — contrato de datos individuales (diseño, no migración)
+
+**Fecha:** 30 de diciembre de 2026  
+**Rama objetivo:** `staging/p0-security`  
+**Estado:** propuesta técnica para revisión; no implementada en modelos ni base de datos.
+
+## 1. Objetivo y límites
+
+Definir un contrato estable para incorporar datos individuales de fútbol (SOC) sin contaminar el pipeline actual ni crear afirmaciones temporales que el proveedor no permite demostrar. Este contrato separa cuatro conceptos que hoy están mezclados o ausentes:
+
+1. identidad de jugador y sus identificadores por proveedor;
+2. rendimiento individual por partido;
+3. snapshots de alineaciones y estado de publicación;
+4. reportes de lesión/ausencia y su historial.
+
+No se crea un modelo de impacto ni se habilitan stakes. NBA queda fuera de la primera implementación hasta seleccionar proveedor y validar su crosswalk de partidos/jugadores. No se propone migración hasta que se aprueben los campos, licencia y cobertura reales.
+
+## 2. Reglas invariantes
+
+- **IDs antes que nombres.** El nombre sirve para visualización y revisión humana; nunca es clave de unión.
+- **No fuzzy matching automático.** No unir por nombre, apodo, dorsal, equipo o fecha. Un vínculo ambiguo queda en cuarentena.
+- **IDs con namespace.** Un `provider_player_id` solo es único dentro de `provider` (y deporte si el proveedor reutiliza IDs entre deportes).
+- **Equipo y competición contextuales.** El jugador puede cambiar de equipo; la relación jugador-equipo debe llevar intervalo/temporada y no sobrescribir el pasado.
+- **Append-only.** Correcciones, nuevos snapshots y cambios de estado insertan nuevas observaciones. No se actualizan ni borran observaciones históricas para reflejar el último estado.
+- **Tiempo honesto.** `observed_at` indica cuándo WolfEdge recibió/registró el dato. `provider_published_at` solo se rellena si el proveedor aporta evidencia explícita. No se copia `observed_at` en ese campo.
+- **No hay disponibilidad inferida.** Una respuesta vacía, jugador ausente o campo nulo no significa «sano», «no convocado» ni «cero minutos».
+- **Cobertura explícita.** Cada extracción debe guardar si el endpoint está cubierto, no cubierto, aún no publicado, vacío sin explicación, error o parcial.
+- **Separación por deporte.** Compartir identidad/provenance/temporalidad; mantener métricas tipadas específicas SOC/NBA. No convertir estadísticas de fútbol en columnas genéricas de baloncesto.
+
+## 3. Entidades propuestas
+
+### 3.1 `players` — identidad canónica interna
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Inmutable; no derivada del proveedor. |
+| `display_name` | texto | Nombre preferido de presentación, no clave. |
+| `created_at` | timestamptz | Alta en WolfEdge. |
+
+No almacenar fecha de nacimiento, nacionalidad u otros datos personales si no son necesarios para la finalidad del modelo.
+
+### 3.2 `player_provider_ids` — crosswalk versionado
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Identificador del vínculo. |
+| `player_id` | FK `players.id` | Jugador canónico. |
+| `sport` | enum/texto validado | `SOC` en la primera fase. |
+| `provider` | texto | Ej. `api_football`. |
+| `provider_player_id` | texto | Preservar como texto para no asumir formato/longitud futura. |
+| `valid_from`, `valid_to` | fechas nullable | Vigencia conocida; no asumir continuidad entre temporadas. |
+| `verification_status` | enum | `verified`, `pending`, `rejected`. Solo `verified` puede entrar al pipeline. |
+| `evidence_ref` | texto nullable | Referencia a evidencia revisable, sin credenciales. |
+| `observed_at` | timestamptz | Cuándo se creó/revisó el vínculo. |
+
+Restricción candidata: unicidad de `(sport, provider, provider_player_id, valid_from)`; impedir dos vínculos `verified` solapados para el mismo ID proveedor. No imponer unicidad global de `player_id` por proveedor: un jugador puede tener varios IDs en distintas fuentes.
+
+**Resolución:** API-Football expone `player.id` en los endpoints documentados de lineups y fixture player stats. El cliente actual elimina ese ID al normalizar lesiones; el primer cambio de ingesta debe conservarlo, pero no crear el crosswalk automáticamente. Los nombres solo pueden sugerir candidatos a revisión.
+
+### 3.3 `player_game_observations` — rendimiento por partido
+
+Una fila representa una versión observada de las estadísticas de un jugador en un partido, no la «verdad final» mutable.
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Inmutable. |
+| `sport`, `competition`, `season` | texto validado | Contexto deportivo explícito. |
+| `provider` | texto | Fuente del registro. |
+| `provider_game_id` | texto | ID del partido en esa fuente. |
+| `provider_team_id` | texto | Equipo del jugador en ese partido. |
+| `provider_player_id` | texto | ID de jugador de la misma fuente. |
+| `match_id` | FK nullable | Solo tras crosswalk de partido verificado. |
+| `player_id` | FK nullable | Solo tras crosswalk de jugador verificado. |
+| `game_started_at` | timestamptz | Fecha/hora del partido según la fuente normalizada. |
+| `observed_at` | timestamptz | Momento de captura en WolfEdge; obligatorio. |
+| `provider_published_at` | timestamptz nullable | Solo si la fuente lo proporciona de forma verificable. |
+| `normalizer_version` | texto | Versión del adaptador que produjo los campos. |
+| `coverage_status` | enum | `complete`, `partial`, `empty_unknown`, `not_covered`, `provider_error`. |
+| `stats_schema_version` | texto | Versión del contrato específico del deporte. |
+| `stats` | JSON validado o columnas específicas | Datos brutos tipados; no imputar nulos a cero. |
+| `payload_hash` | texto | Hash para deduplicación/auditoría, no sustituto de identidad. |
+| `source_ref` | texto nullable | Referencia al snapshot, sujeta a licencia/retención. |
+
+Clave de idempotencia candidata: `(provider, provider_game_id, provider_player_id, observed_at, normalizer_version)`. Si el proveedor entrega dos equipos con el mismo jugador/partido, la fila se rechaza salvo que la fuente documente explícitamente el caso. El equipo debe coincidir con uno de los dos equipos validados del fixture.
+
+**Campos SOC documentados:** `games.minutes`, `games.position`, `games.rating`, `games.captain`, `games.substitute`, y bloques ofensivos/defensivos de `GET /fixtures/players?fixture={id}`. Cada métrica puede ser nula; el normalizador debe conservar esa diferencia. No se fija aquí una lista exhaustiva de columnas porque el proveedor puede ampliar bloques y no todos aplican a cada posición.
+
+### 3.4 `lineup_snapshots` — alineaciones inmutables
+
+| Campo | Tipo conceptual | Regla |
+|---|---|---|
+| `id` | PK interna | Inmutable. |
+| `match_id` | FK nullable | Solo fixture crosswalk verificado. |
+| `provider`, `provider_game_id` | texto | Identidad de fuente/partido. |
+| `provider_team_id` | texto | Equipo en la respuesta. |
+| `observed_at` | timestamptz | Captura local. |
+| `provider_published_at` | timestamptz nullable | Solo con evidencia. |
+| `formation`, `coach_provider_id` | nullable | No asumir disponibilidad. |
+| `starting_xi`, `substitutes` | JSON validado | Cada miembro debe conservar provider player ID, nombre, dorsal y posición cuando existan. |
+| `coverage_status` | enum | Estado de cobertura de abajo. |
+| `is_confirmed` | boolean | Derivado por regla estricta; nunca solo por HTTP 200. |
+| `normalizer_version` | texto | Versión del parser. |
+
+Estados: `covered_confirmed`, `covered_provisional`, `not_yet_published`, `not_covered`, `empty_unknown`, `provider_error`, `partial`.
+
+Para SOC, `is_confirmed=true` exige respuesta válida para ambos equipos, IDs de equipo coincidentes con el fixture, XI no vacío y todos los IDs de jugador presentes y únicos dentro de cada XI. Si falta un equipo, el estado es `partial`; si la respuesta es vacía, `empty_unknown` salvo que el proveedor indique explícitamente que aún no se publicó. No inferir titulares por alineaciones antiguas.
+
+### 3.5 `injury_report_observations` — historial de lesiones
+
+Cada fila es una observación del reporte, no un estado mutable del jugador.
+
+Campos mínimos: `sport`, `competition`, `season`, `provider`, `provider_player_id`, `provider_team_id`, `match_id` nullable, `status_raw`, `reason_raw`, `observed_at`, `provider_published_at` nullable, `valid_until` nullable, `coverage_status`, `normalizer_version`, `payload_hash`.
+
+No sobrescribir el historial al refrescar. Si un jugador desaparece de la respuesta posterior, registrar el resultado de cobertura del endpoint; no insertar un estado «available» salvo que la fuente lo afirme explícitamente. Mantener el mapeo de estados normalizados separado del valor bruto. El modelo actual `InjuryRec` seguirá siendo una proyección operativa legacy hasta que el historial tenga cobertura y pruebas suficientes.
+
+## 4. Reglas temporales para evaluación OOS
+
+- Para una predicción con `feature_cutoff = T`, ninguna observación puede tener `observed_at >= T`.
+- Si `provider_published_at` existe, exigir también `provider_published_at < T`.
+- Si se importa historia retrospectiva sin timestamp verificable de publicación, esa fila puede servir para análisis descriptivo post-partido, pero **no** para reconstruir un feature prepartido histórico.
+- Una observación recogida hoy de un partido antiguo no se vuelve disponible retroactivamente por tener `game_started_at < T`.
+- Una corrección posterior genera nueva versión; nunca reemplaza el snapshot anterior.
+- Separar `game_started_at` de `observed_at`; no ordenar por fecha del partido para resolver qué información se conocía.
+- Los joins requieren crosswalk verificado y validación de que el equipo del jugador pertenece al fixture. Cualquier ambigüedad produce abstención.
+
+## 5. Contrato de importación offline
+
+El importador inicial debe aceptar JSON fixtures locales, sin cliente HTTP ni dependencias de credenciales. Debe:
+
+1. validar tipos, IDs, timestamps timezone-aware y versión de schema;
+2. rechazar IDs ausentes, duplicados y equipos ajenos al partido;
+3. conservar nulos como nulos, no como cero;
+4. insertar una nueva versión si cambia el payload/hash o el normalizador;
+5. ser idempotente al repetir exactamente el mismo snapshot;
+6. rechazar una corrección que intente mutar una fila ya persistida;
+7. guardar el estado de cobertura incluso cuando el endpoint no devuelve jugadores;
+8. probar aislamiento entre competiciones/temporadas y evitar colisiones de IDs entre proveedores.
+
+No añadir todavía el importador a workers ni al ciclo de 30 minutos. Primero construir tests con payloads sintéticos documentados y validar el contrato sin red.
+
+## 6. Gates antes de migración/ingesta
+
+- [ ] Confirmar licencia y retención de payloads para cada endpoint.
+- [ ] Verificar coverage por cada liga-temporada prioritaria desde documentación/cuenta; no asumir que el flag de cobertura garantiza cada fixture.
+- [ ] Definir el crosswalk de fixture API-Football ↔ `Match` usando ID provider exacto, competición y equipos recíprocos.
+- [ ] Definir el crosswalk de jugador con IDs de proveedor y revisión de casos ambiguos.
+- [ ] Fijar esquema de métricas SOC versionado y política de nulos.
+- [ ] Añadir pruebas de append-only, duplicados, correcciones, coverage vacío/parcial y temporalidad.
+- [ ] Ensayar migración solo en PostgreSQL de CI y SQLite tests; ninguna DB de producción.
+- [ ] Mantener la captura desactivada hasta que exista presupuesto explícito y un límite de peticiones aprobado.
+- [ ] Medir cobertura efectiva en una muestra autorizada antes de calcular contribución/minutos o impacto.
+
+## 7. Secuencia de implementación recomendada
+
+1. **SOC identity/crosswalk:** preservar los IDs de jugador ya presentes en respuestas, con pruebas unitarias del normalizador y sin red.
+2. **Fixtures offline:** crear muestras sintéticas anonimizadas/pequeñas para lineups y player stats; no copiar datos sujetos a licencia.
+3. **Schema + migration:** solo tras aprobar el contrato y confirmar la cobertura/licencia.
+4. **Offline importer:** validación, idempotencia y append-only; sin workers.
+5. **Shadow data capture:** habilitar únicamente tras presupuesto y fuente autorizados.
+6. **OOS evaluation:** baseline por posición/minutos, con abstención cuando no haya datos verificables.
+7. **NBA:** iniciar diseño propio solo tras proveedor elegido y crosswalk validado.
+
+## 8. Estado y restricciones
+
+Este documento no cambia el código, el esquema ni los modelos. No se han hecho llamadas a proveedores, descargas, backfills, consumo de créditos, migraciones, cambios de stakes ni activaciones. No se asignan coeficientes ni valoraciones a jugadores. La implementación sigue bloqueada por cobertura efectiva, licencia, crosswalk y autorización de presupuesto.
+
+## 9. Referencias
+
+- API-Football — [How to get started](https://www.api-football.com/news/post/how-to-get-started-with-api-football-the-complete-beginners-guide).
+- API-Football — [How to get all data from a league](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football).
+- API-Football — [Injuries endpoint](https://www.api-football.com/news/post/new-endpoint-injuries).
+- Auditoría complementaria: [player-data-schema-audit.md](player-data-schema-audit.md).
