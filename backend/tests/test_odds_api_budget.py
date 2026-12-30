@@ -54,6 +54,7 @@ def test_odds_api_daily_budget_blocks_overspend(monkeypatch):
 def test_active_odds_client_preserves_oldest_bookmaker_update(monkeypatch):
     client = TheOddsApiClient(key="test-key")
     payload = [{
+        "id": "event-client-timestamp",
         "home_team": "Home",
         "away_team": "Away",
         "commence_time": "2026-12-29T01:00:00Z",
