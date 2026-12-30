@@ -167,3 +167,13 @@ La etapa siguiente de la auditoría encontró y corrigió una pérdida de identi
 Los workflows #1004–#1007 (runs `52708949535`, `52708960538`, `52708982618` y `52708992833`) terminaron con conclusión **success** para la preservación inicial de IDs. La siguiente implementación también quedó validada: #1008 (`52709648111`) para resolución exacta del equipo, #1009 (`52709672960`) para las pruebas de identidad/preservación del snapshot, #1014 (`52709799502`) para el conjunto completo de cambios de identidad/provenance y #1016 (`52710045776`) para la retención de estado/motivo originales. Los runs #1014 y #1016 completaron migraciones PostgreSQL, validación de scripts/ledger y tests backend/ledger, incluyendo concurrencia PostgreSQL. #1016 valida el último código/tests en `30e5e44`; el HEAD actual de PR `6d2a786` es documental.
 
 **Alcance de esta validación:** confirma el código y las pruebas sintéticas del adaptador/identidad. No valida persistencia de IDs en `InjuryRec`, cobertura histórica real, publicación temporal del proveedor ni crosswalk canónico; esos puntos siguen pendientes. No se realizaron llamadas a proveedores, backfills, migraciones nuevas, cambios de stake, merge ni despliegue.
+
+
+## 12. Consumidores actuales y límite del crosswalk de jugador
+
+La revisión de los dos consumidores legacy confirma que preservar el ID en el adaptador y resolver el equipo por ID exacto no crea todavía una unión individual dentro del motor:
+
+- `backend/app/pipeline.py::team_state()` consulta `InjuryRec` por `team_id` y ventana temporal; construye el objeto legacy `Injury` con nombre, estado, flag QB y valores. No consulta ni puede validar `player_api_id` porque el modelo no lo persiste.
+- `backend/app/engine/pipeline.py::Data.players()` también consulta `InjuryRec` por `team_id` y corte temporal; proyecta lado, valor, valor de reemplazo, estado normalizado y flag QB. Ni siquiera incluye el nombre del jugador en la salida que consume el motor.
+- Por tanto, **no existe hoy un join de lesiones a rendimiento individual ni un crosswalk de jugador en el camino live**. El `player_api_id` preservado en la frontera del proveedor no modifica los inputs actuales del motor y no debe presentarse como impacto individual habilitado.
+- La siguiente etapa correcta es una nueva ruta de observaciones append-only con IDs de proveedor, cobertura y tiempo de observación, seguida de un crosswalk verificado y una evaluación shadow aislada. No ampliar el comportamiento legacy ni calcular valores hasta tener muestra y temporalidad suficientes.
