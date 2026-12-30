@@ -53,7 +53,9 @@ class ApiFootballInjuries:
             for d in range(days):
                 day = dt.date.today() + dt.timedelta(days=d)
                 for x in api.injuries_on(lg, day):
-                    out.append({"sport": "SOC", "team": x["team"], "player": x["player"], "position": None,
+                    out.append({"sport": "SOC", "team": x["team"], "player": x["player"],
+                                "team_api_id": x["team_api_id"], "player_api_id": x["player_api_id"],
+                                "position": None,
                                 "status": status_from_text(x["type"], x["reason"]), "is_qb": False,
                                 "value": float(values.get(x["player"], 0.0)), "backup_value": None})
         return out
