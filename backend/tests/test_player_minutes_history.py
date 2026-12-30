@@ -125,6 +125,12 @@ def test_missing_minutes_are_partial_not_zero():
     assert player["status"] == "provisional"
 
 
+def test_finalized_stats_cannot_be_observed_before_historical_fixture():
+    played_at = KICKOFF - dt.timedelta(days=2)
+    with pytest.raises(ValueError, match="cannot be observed before"):
+        project([row(1, played_at=played_at, observed_at=played_at - dt.timedelta(minutes=1))])
+
+
 def test_invalid_minutes_cutoff_and_window_fail_closed():
     with pytest.raises(ValueError, match="non-negative integer"):
         project([row(1, minutes=True)])
