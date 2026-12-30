@@ -56,7 +56,6 @@ def injury_constraint_tables():
         observations.c.provider_player_id,
         observations.c.provider_team_id,
         observations.c.provider_fixture_id,
-        observations.c.payload_hash,
         unique=True,
         postgresql_where=observations.c.provider_fixture_id.is_not(None),
     )
@@ -65,7 +64,6 @@ def injury_constraint_tables():
         observations.c.fetch_id,
         observations.c.provider_player_id,
         observations.c.provider_team_id,
-        observations.c.payload_hash,
         unique=True,
         postgresql_where=observations.c.provider_fixture_id.is_(None),
     )
@@ -102,18 +100,29 @@ def test_partial_indexes_reject_duplicate_null_and_known_fixture_keys(injury_con
             connection.execute(insert(observations).values(_observation("fetch-unique", "777")))
 
 
-def test_partial_indexes_allow_distinct_fixture_or_payload_keys(injury_constraint_tables):
+def test_partial_indexes_allow_distinct_fixture_keys_but_reject_changed_payload_for_same_identity(injury_constraint_tables):
     fetches, observations = injury_constraint_tables
     with engine.begin() as connection:
         connection.execute(insert(fetches).values(fetch_id="fetch-distinct"))
         connection.execute(insert(observations).values(_observation("fetch-distinct", None)))
         connection.execute(insert(observations).values(_observation("fetch-distinct", "777")))
         connection.execute(insert(observations).values(_observation("fetch-distinct", "778")))
-        connection.execute(
-            insert(observations).values(
-                _observation("fetch-distinct", None, payload_hash="b" * 64)
+
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(
+                insert(observations).values(
+                    _observation("fetch-distinct", None, payload_hash="b" * 64)
+                )
             )
-        )
+
+    with pytest.raises(IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(
+                insert(observations).values(
+                    _observation("fetch-distinct", "777", payload_hash="c" * 64)
+                )
+            )
 
 
 @pytest.mark.parametrize("fixture_id", [None, "777"])
@@ -205,7 +214,6 @@ Index(
     RetryObservation.provider_player_id,
     RetryObservation.provider_team_id,
     RetryObservation.provider_fixture_id,
-    RetryObservation.payload_hash,
     unique=True,
     postgresql_where=RetryObservation.provider_fixture_id.is_not(None),
 )
@@ -214,7 +222,6 @@ Index(
     RetryObservation.fetch_id,
     RetryObservation.provider_player_id,
     RetryObservation.provider_team_id,
-    RetryObservation.payload_hash,
     unique=True,
     postgresql_where=RetryObservation.provider_fixture_id.is_(None),
 )

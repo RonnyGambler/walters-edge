@@ -8,10 +8,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.ingest.injury_envelopes import build_injury_fetch_envelope
-from app.ingest.injury_persistence import (
-    persist_injury_fetch_envelope,
-    persist_injury_fetch_envelope_with_retry,
-)
+from app.ingest.injury_persistence import (\n    persist_injury_fetch_envelope,\n    persist_injury_fetch_envelope_with_retry,\n)
 
 
 class Base(DeclarativeBase):
