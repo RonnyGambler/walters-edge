@@ -73,12 +73,25 @@ No se considerará terminado un rediseño o motor por su apariencia. Cada releas
 - **UX:** móvil, accesibilidad, rendimiento, estados de carga/error/vacío y consistencia visual probados.
 - **Seguridad:** la UI no puede elevar stakes ni activar motores shadow.
 
-## 5. Próxima secuencia
+## 5. Secuencia y estado de trabajo (30 de diciembre de 2026)
 
-1. Terminar y validar el writer append-only aislado de lesiones (sin migración ni live wiring).
-2. Congelar el frente de hardening y no ampliarlo salvo defectos o gates reales.
-3. Definir el contrato de datos que alimentará las vistas SOC/NBA y reconciliar el cálculo frontend con el backend; no mantener dos motores contradictorios.
-4. Rediseñar la experiencia SOC como primer vertical premium, después NBA.
-5. Solo con datos y evaluación demostrados, decidir qué módulos pasan de shadow a una presentación de producción. Activación de modelos y stakes requiere autorización separada.
+### P0 — Seguridad, persistencia y contexto de jugadores
+
+- El writer append-only de lesiones, sus modelos, constraints y migration 0020 están implementados en staging; la adquisición real y el wiring live permanecen desconectados.
+- Los resolvers bitemporales de identidad de jugador/equipo y afiliación, sus correcciones/revocaciones append-only y el pipeline offline de observaciones/fusión/minutos están implementados y cubiertos por tests.
+- El diseño de persistencia y revisión de crosswalks está documentado en `docs/player-identity-persistence-design.md`; no hay tablas/migración de crosswalks ni mappings reales.
+- Cerrar las pruebas de regresión del scope de correcciones y confirmar CI sobre el último HEAD.
+- Tras cerrar esos gates, congelar hardening salvo defectos o riesgos de seguridad demostrables.
+
+### P1 — Contrato de análisis y verticales SOC/NBA
+
+1. Definir y validar el contrato de datos que alimentará las vistas SOC/NBA y reconciliar la matemática frontend con los motores backend; no mantener dos motores contradictorios.
+2. Construir primero la ficha SOC y sus estados de evidencia, procedencia, temporalidad y abstención.
+3. Completar evaluación walk-forward/OOS SOC con muestras y métricas reales.
+4. Construir la experiencia y motor NBA independientes cuando la fuente y el crosswalk de partidos estén validados.
+
+### Producto y promoción
+
+Rediseñar la experiencia visual después de fijar el contrato de datos, priorizando móvil y accesibilidad. Solo con datos y evaluación demostrados se decidirá qué módulos pasan de shadow a una presentación de producción. Activación de modelos y stakes requiere autorización separada.
 
 **Restricciones:** todo cambio de código se mantiene en `staging/p0-security`. No se modifica `main`, no se fusiona ni despliega, no se activan modelos, no se ejecutan backfills ni llamadas pagadas a proveedores sin aprobación explícita.
