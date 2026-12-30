@@ -175,3 +175,6 @@ Este documento no cambia el código, el esquema ni los modelos. No se han hecho 
 ### Estado de la frontera API-Football (30 dic 2026)
 
 El adaptador offline de lesiones conserva actualmente `team_api_id`, `player_api_id`, `fixture_api_id` cuando el payload lo proporciona, `league_api_id`, `season` y `query_date`, además de `status_raw` y `reason_raw` junto con el estado normalizado. La consulta y su contexto quedan identificados sin inferir la hora de publicación del proveedor. En `refresh_injuries()`, la resolución del equipo SOC usa `Team.api_id` exacto y con namespace de deporte; una fila con ID ausente/inválido o sin crosswalk detiene la actualización del snapshot y conserva las filas anteriores. `player_api_id` aún no se persiste: esa persistencia corresponde al historial append-only propuesto aquí, no a una ampliación improvisada de `InjuryRec`.
+
+
+Validación del seguimiento de lesiones (30 dic 2026): los cambios de resolución exacta de equipo y persistencia segura del snapshot pasaron los workflows #1008 y #1009; la ampliación de provenance y retención de campos originales pasó el workflow #1016 (`52710045776`) en el commit de código/tests `30e5e44`. Migraciones PostgreSQL, validador del ledger y suite backend/ledger finalizaron en `success`. Los commits posteriores solo actualizaron documentación.
