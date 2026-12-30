@@ -45,6 +45,70 @@ def status_from_text(kind: str, reason: str = "") -> str:
 class ApiFootballInjuries:
     name = "api_football_injuries"
 
+    def fetch_reports(self, leagues=None, days: int = 2) -> list:
+        """Return one scoped result per league/day, including empty and failed queries.
+
+        This is an additive, offline-testable interface for future append-only
+        persistence. The legacy fetch() contract remains a flat list and is
+        still used by the current provider registry.
+        """
+        api = ApiFootball()
+        values = _load("player_values.json", {}).get("SOC", {})
+        reports = []
+        for lg in leagues or LEAGUE_IDS:
+            for d in range(days):
+                day = dt.date.today() + dt.timedelta(days=d)
+                scope = {
+                    "sport": "SOC",
+                    "league": lg,
+                    "league_api_id": LEAGUE_IDS[lg],
+                    "season": api.season_for(day) if hasattr(api, "season_for") else None,
+                    "query_date": day.isoformat(),
+                }
+                try:
+                    source_rows = api.injuries_on(lg, day)
+                    if not isinstance(source_rows, list):
+                        raise SourceError("API-Football injuries: response is not a list")
+                    rows = []
+                    for x in source_rows:
+                        if not isinstance(x, dict):
+                            raise SourceError("API-Football injuries: row is not an object")
+                        rows.append({
+                            "sport": "SOC",
+                            "league": lg,
+                            "team": x.get("team") or "",
+                            "player": x.get("player") or "",
+                            "team_api_id": x.get("team_api_id"),
+                            "player_api_id": x.get("player_api_id"),
+                            "fixture_api_id": x.get("fixture_api_id"),
+                            "league_api_id": x.get("league_api_id", LEAGUE_IDS[lg]),
+                            "season": x.get("season", scope["season"]),
+                            "query_date": x.get("query_date", day.isoformat()),
+                            "status_raw": x.get("type") or "",
+                            "reason_raw": x.get("reason") or "",
+                            "position": None,
+                            "status": status_from_text(x.get("type") or "", x.get("reason") or ""),
+                            "is_qb": False,
+                            "value": float(values.get(x.get("player") or "", 0.0)),
+                            "backup_value": None,
+                        })
+                    reports.append({
+                        **scope,
+                        "coverage_status": "empty_unknown" if not rows else "partial",
+                        "result_count": len(rows),
+                        "rows": rows,
+                        "error": None,
+                    })
+                except SourceError as exc:
+                    reports.append({
+                        **scope,
+                        "coverage_status": "provider_error",
+                        "result_count": None,
+                        "rows": [],
+                        "error": str(exc)[:200],
+                    })
+        return reports
+
     def fetch(self, leagues=None, days: int = 2) -> list:
         api = ApiFootball()
         values = _load("player_values.json", {}).get("SOC", {})
