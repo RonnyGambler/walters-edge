@@ -173,8 +173,8 @@ def apply_month(month: str) -> dict:
         if item["entry"]["hash"] not in set(existing_hashes)
     ]
 
-    if len(merged) <= 1000:
-        # Keep the original single-file layout for small archives and existing tests.
+    if len(merged) <= 1000 and not any(path != base_archive_path for path in archive_paths):
+        # Keep the original single-file layout for small, unsharded archives.
         archive = {
             "month": month,
             "reason": "Repeated future-month registrations before the ledger preloaded all slate months.",
