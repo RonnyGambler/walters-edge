@@ -179,3 +179,30 @@ def test_normalize_fixture_players_marks_missing_games_object_as_partial():
     assert result["coverage_status"] == "partial"
     assert result["players"][0]["minutes"] is None
     assert result["players"][0]["statistics"][0]["goals"]["total"] == 1
+
+
+def test_normalize_fixture_players_rejects_non_ascii_minute_digits():
+    player = _player(101, minutes="²")
+    with pytest.raises(ValueError, match="non-negative integer"):
+        normalize_fixture_players(
+            9001,
+            [
+                {"team": {"id": 10}, "players": [player]},
+                {"team": {"id": 20}, "players": [_player(201)]},
+            ],
+            expected_team_ids=(10, 20),
+        )
+
+
+def test_normalize_fixture_players_deep_copies_provider_statistics():
+    player = _player(101)
+    result = normalize_fixture_players(
+        9001,
+        [
+            {"team": {"id": 10}, "players": [player]},
+            {"team": {"id": 20}, "players": [_player(201)]},
+        ],
+        expected_team_ids=(10, 20),
+    )
+    player["statistics"][0]["goals"]["assists"] = 99
+    assert result["players"][0]["statistics"][0]["goals"]["assists"] == 1

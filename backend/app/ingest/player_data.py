@@ -5,6 +5,7 @@ It preserves source statistics and refuses ambiguous player/team identities.
 """
 from __future__ import annotations
 
+import copy
 import math
 from collections.abc import Mapping
 
@@ -43,7 +44,7 @@ def _optional_minutes(value) -> int | None:
         raise ValueError("player minutes must be a non-negative integer or null")
     if isinstance(value, int):
         result = value
-    elif isinstance(value, str) and value.isdigit():
+    elif isinstance(value, str) and value.isascii() and value.isdecimal():
         result = int(value)
     else:
         raise ValueError("player minutes must be a non-negative integer or null")
@@ -144,7 +145,7 @@ def normalize_fixture_players(
                 "position": _optional_text(games.get("position"), "player position"),
                 "rating": _optional_rating(games.get("rating")),
                 "substitute": substitute,
-                "statistics": [dict(item) for item in statistics],
+                "statistics": [copy.deepcopy(dict(item)) for item in statistics],
             })
 
     missing = sorted(expected - seen_teams) if expected is not None else []
