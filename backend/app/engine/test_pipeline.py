@@ -223,3 +223,27 @@ class StoreLineTests(unittest.TestCase):
             stored = next(item for item in db.rows if isinstance(item, ModelPrediction))
             self.assertEqual(stored.side, side)
             self.assertEqual(stored.line, expected_line)
+
+
+class OddsSnapshotOrderingTests(unittest.TestCase):
+    def test_older_snapshot_cannot_replace_newer_persisted_odds(self):
+        existing = SimpleNamespace(
+            fetched_at=K, line=-3.5, price_home=1.91, price_away=1.91,
+            n_books=8,
+        )
+
+        class DB:
+            def scalar(self, statement): return existing
+            def add(self, row): raise AssertionError("existing snapshot should not be re-added")
+
+        PL.upsert_odds(
+            DB(), 7, "spread",
+            {"line": -2.5, "price_home": 1.80, "price_away": 2.00, "n_books": 3},
+            fetched_at=K - dt.timedelta(minutes=5),
+        )
+
+        self.assertEqual(existing.fetched_at, K)
+        self.assertEqual(existing.line, -3.5)
+        self.assertEqual(existing.price_home, 1.91)
+        self.assertEqual(existing.price_away, 1.91)
+        self.assertEqual(existing.n_books, 8)
