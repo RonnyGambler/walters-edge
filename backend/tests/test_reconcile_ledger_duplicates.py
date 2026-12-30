@@ -107,6 +107,71 @@ def test_apply_month_merges_existing_quarantine_and_is_idempotent(tmp_path, monk
     assert len(archive_after_retry["entries"]) == 2
 
 
+
+def test_apply_month_writes_append_only_shard_for_large_archive(tmp_path, monkeypatch):
+    sample = next(
+        entry for entry in ledger.load_month("2026-12")
+        if entry.get("line_home") is not None and entry.get("stake") == 0
+        and entry.get("result", {}).get("status") == "pendiente"
+    )
+    ledger_dir = tmp_path / "ledger"
+    data_dir = tmp_path / "data"
+    quarantine_dir = data_dir / "ledger_quarantine"
+    ledger_dir.mkdir()
+    quarantine_dir.mkdir(parents=True)
+    monkeypatch.setattr(ledger, "LED", str(ledger_dir))
+    monkeypatch.setattr(ledger, "DATA", str(data_dir))
+
+    canonical = copy.deepcopy(sample)
+    registered = dt.datetime.strptime(sample["registered_at"], "%Y-%m-%dT%H:%M:%SZ")
+    duplicates = [
+        _with_registration(
+            sample,
+            (registered + dt.timedelta(minutes=index)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+        for index in range(1, 1002)
+    ]
+    (ledger_dir / "2026-12.json").write_text(
+        json.dumps({"month": "2026-12", "entries": [canonical, *duplicates]}),
+        encoding="utf-8",
+    )
+    existing_rows = [{
+        "duplicate_of": {
+            "id": canonical["id"],
+            "hash": canonical["hash"],
+            "registered_at": canonical["registered_at"],
+        },
+        "entry": entry,
+    } for entry in duplicates[:-1]]
+    base_path = quarantine_dir / "2026-12-duplicates.json"
+    base_path.write_text(json.dumps({
+        "month": "2026-12",
+        "canonical_count": 1,
+        "duplicate_count": len(existing_rows),
+        "groups": [{
+            "id": canonical["id"],
+            "canonical_hash": canonical["hash"],
+            "canonical_registered_at": canonical["registered_at"],
+            "duplicate_hashes": [row["entry"]["hash"] for row in existing_rows],
+        }],
+        "entries": existing_rows,
+    }), encoding="utf-8")
+
+    result = reconcile.apply_month("2026-12")
+    shard_path = quarantine_dir / "2026-12-duplicates-extra-001.json"
+    shard = json.loads(shard_path.read_text(encoding="utf-8"))
+    base_after = json.loads(base_path.read_text(encoding="utf-8"))
+
+    assert result["duplicates"] == 1001
+    assert base_after["duplicate_count"] == 1000
+    assert shard["duplicate_count"] == 1
+    assert len(ledger.load_month("2026-12")) == 1
+
+    retry = reconcile.apply_month("2026-12")
+    assert retry["duplicates"] == 1001
+    assert json.loads(shard_path.read_text(encoding="utf-8"))["duplicate_count"] == 1
+
+
 def test_quarantine_merge_rejects_changed_canonical_identity():
     sample = next(
         entry for entry in ledger.load_month("2026-12")
