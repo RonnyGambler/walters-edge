@@ -175,3 +175,10 @@ Estas pruebas son sintéticas y no consultan bases de datos configuradas ni ejec
 
 **Estado de CI:** el commit de tests `383eae1d5079abca9dc8418bc9b8ccc9723ef6d9` todavía no tiene workflow run visible en la consulta de GitHub Actions realizada durante esta revisión. No se declara que las pruebas hayan pasado.
 
+## 8. CI follow-up — syntax failure found and corrected
+
+Workflow #1153 (`52820782149`) ran on test commit `383eae1d5079abca9dc8418bc9b8ccc9723ef6d9` and failed during pytest collection. The failure was a Python string-escaping SyntaxError in the settlement test's inline JSON SQL literal; migrations, dependency installation and ledger validation had already succeeded, but the test suite did not run.
+
+The test was corrected in commit `932d4a6b6f619085b29ad25c0388c1caa48b024e` by replacing the fragile inline JSON SQL literal with a bound SQLAlchemy parameter. This is a test-only correction; no production/runtime code or schema changed.
+
+GitHub Actions lookup for the corrected HEAD returned no run at the time of this note. Therefore the correction is **not yet CI-verified**, and the four tests are not claimed as passing. The next gate is a successful backend P0 workflow on the corrected code-bearing commit.
