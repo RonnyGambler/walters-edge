@@ -238,6 +238,37 @@ def test_invalid_type_coverage_and_naive_timestamps_fail_closed():
         project([observation(observed_at=dt.datetime(2026, 12, 30, 10))])
 
 
+def test_injury_status_is_normalized_and_preserved_as_a_typed_fact():
+    result = project([observation(
+        observation_type="injury",
+        status_normalized="out",
+    )])
+    assert result["observations"][0]["facts"] == {"status_normalized": "out"}
+
+
+def test_lineup_and_minutes_facts_are_type_checked():
+    result = project([observation(
+        observation_type="lineup",
+        is_starter=True,
+        minutes_played=75,
+    )])
+    assert result["observations"][0]["facts"] == {
+        "is_starter": True,
+        "minutes_played": 75,
+    }
+    with pytest.raises(ValueError, match="minutes_played"):
+        project([observation(minutes_played=True)])
+    with pytest.raises(ValueError, match="is_starter"):
+        project([observation(is_starter="yes")])
+
+
+def test_injury_status_is_required_and_uses_closed_vocabulary():
+    with pytest.raises(ValueError, match="status_normalized"):
+        project([observation(observation_type="injury")])
+    with pytest.raises(ValueError, match="status_normalized"):
+        project([observation(observation_type="injury", status_normalized="healthy")])
+
+
 def test_cutoff_must_precede_kickoff():
     with pytest.raises(ValueError, match="strictly before kickoff"):
         project_canonical_player_observations(
