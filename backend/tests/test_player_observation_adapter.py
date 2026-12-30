@@ -3,7 +3,10 @@ import datetime as dt
 
 import pytest
 
-from app.engine.player_observation_adapter import build_player_observations_from_normalized_fixture
+from app.engine.player_observation_adapter import (
+    build_injury_observations_from_envelope,
+    build_player_observations_from_normalized_fixture,
+)
 from app.ingest.player_data import normalize_fixture_lineups, normalize_fixture_players
 
 UTC = dt.timezone.utc
@@ -149,3 +152,48 @@ def test_rejects_naive_capture_time_and_unknown_data_type():
             provider_fixture_id="9001",
             observed_at=OBSERVED,
         )
+
+
+
+def injury_envelope(*, coverage="complete", fixture_id="9001"):
+    return {
+        "fetch_id": "inj-fetch-1",
+        "provider": "api_football",
+        "sport": "SOC",
+        "observed_at": OBSERVED,
+        "coverage_status": coverage,
+        "observations": [] if coverage not in {"complete", "partial"} else [{
+            "provider_player_id": "501",
+            "provider_team_id": "10",
+            "provider_fixture_id": fixture_id,
+            "status_normalized": "out",
+        }],
+    }
+
+
+def test_adapts_injury_envelope_with_exact_fixture_and_capture_time():
+    result = build_injury_observations_from_envelope(injury_envelope())
+    assert len(result) == 1
+    assert result[0]["observation_type"] == "injury"
+    assert result[0]["provider_fixture_id"] == "9001"
+    assert result[0]["provider_player_id"] == "501"
+    assert result[0]["status_normalized"] == "out"
+    assert result[0]["observed_at"] == OBSERVED.isoformat()
+    assert result[0]["coverage_status"] == "complete"
+
+
+def test_injury_partial_coverage_is_not_upgraded():
+    result = build_injury_observations_from_envelope(injury_envelope(coverage="partial"))
+    assert result[0]["coverage_status"] == "partial"
+
+
+def test_non_data_injury_coverage_produces_no_player_rows():
+    assert build_injury_observations_from_envelope(injury_envelope(coverage="empty_unknown")) == []
+    assert build_injury_observations_from_envelope(injury_envelope(coverage="provider_error")) == []
+
+
+def test_unscoped_injury_record_is_not_attached_to_a_fixture():
+    envelope = injury_envelope()
+    envelope["observations"][0]["provider_fixture_id"] = None
+    with pytest.raises(ValueError, match="without fixture ID"):
+        build_injury_observations_from_envelope(envelope)
