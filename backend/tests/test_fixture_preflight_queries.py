@@ -143,11 +143,16 @@ def test_settlement_preflight_flags_later_match_score_change_without_rewriting_s
         conn.execute(sa.text(
             "INSERT INTO matches VALUES (1,'SOC','EPL','af-99',99,10,20,2,1)"
         ))
-        conn.execute(sa.text(
-            "INSERT INTO shadow_predictions VALUES "
-            "(1,1,'{\\"outcome\\":\\"home_win\\",\\"home_score\\":2,\\"away_score\\":1}',"
-            "'2026-12-30T12:00:00Z')"
-        ))
+        conn.execute(
+            sa.text(
+                "INSERT INTO shadow_predictions (id, match_id, result, settled_at) "
+                "VALUES (1, 1, :result, :settled_at)"
+            ),
+            {
+                "result": '{"outcome":"home_win","home_score":2,"away_score":1}',
+                "settled_at": "2026-12-30T12:00:00Z",
+            },
+        )
         # A later provider correction changes only the current Match projection.
         conn.execute(sa.text(
             "UPDATE matches SET home_score=1, away_score=2 WHERE id=1"
