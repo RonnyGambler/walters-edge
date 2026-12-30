@@ -206,6 +206,33 @@ def test_team_loader_excludes_counterpart_stat_dated_after_as_of_cutoff():
 
 
 
+
+@pytest.mark.parametrize("missing_field", ["date", "updated_at"])
+def test_team_loader_excludes_counterpart_with_missing_temporal_provenance(missing_field):
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        played = TARGET - dt.timedelta(days=10)
+        db.add(Match(sport="SOC", league="epl", ext_id="af-1704", fixture_id=1704,
+                     home_id=home.id, away_id=away.id, kickoff=played, status="final",
+                     home_score=2, away_score=1))
+        db.flush()
+        counterpart_values = {
+            "team_id": away.id, "fixture_id": 1704, "date": played, "venue": "A",
+            "opponent": "Alpha FC", "gf": 1, "ga": 2, "xg_for": 1.0,
+            "xg_against": 1.4, "source": "api_football",
+            "updated_at": played + dt.timedelta(hours=3),
+        }
+        counterpart_values[missing_field] = None
+        db.add_all([
+            TeamStat(team_id=home.id, fixture_id=1704, date=played, venue="H",
+                     opponent="Beta FC", gf=2, ga=1, xg_for=1.4, xg_against=1.0,
+                     source="api_football", updated_at=played + dt.timedelta(hours=3)),
+            TeamStat(**counterpart_values),
+        ])
+        db.flush()
+        assert load_verified_team_xg(db, home.id, TARGET) == []
+
+
 def test_team_loader_rejects_cross_sport_opponent_identity():
     with Session(_database()) as db:
         home = Team(sport="SOC", name="Alpha FC", short="Alpha", api_id=11)
