@@ -194,6 +194,8 @@ def test_duplicate_player_observation_from_two_providers_is_retained_as_provisio
         **observation(),
         "provider": "other_provider",
         "provider_fixture_id": "fx-9",
+        "provider_player_id": "p-5",
+        "provider_team_id": "t-1",
         "source_record_id": "lineup-2",
     }
     result = project(
