@@ -123,7 +123,8 @@ class OddsApi:
                     continue
                 named = {
                     outcome.get("name"): outcome
-                    for outcome in outcomes if isinstance(outcome, dict)
+                    for outcome in outcomes
+                    if isinstance(outcome, dict) and isinstance(outcome.get("name"), str)
                 }
 
                 def valid_price(outcome):
