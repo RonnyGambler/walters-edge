@@ -365,9 +365,17 @@ class Data:
         from sqlalchemy import select
         from ..models import InjuryRec
         out = []
-        cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=36)
+        kickoff = fx["kickoff"]
+        if kickoff.tzinfo is None:
+            kickoff = kickoff.replace(tzinfo=dt.timezone.utc)
+        cutoff = kickoff - dt.timedelta(hours=36)
         for t, tid in (("h", fx["hid"]), ("a", fx["aid"])):
-            for i in self.db.scalars(select(InjuryRec).where(InjuryRec.team_id == tid, InjuryRec.fetched_at > cutoff)):
+            injury_rows = self.db.scalars(select(InjuryRec).where(
+                InjuryRec.team_id == tid,
+                InjuryRec.fetched_at >= cutoff,
+                InjuryRec.fetched_at < kickoff,
+            ))
+            for i in injury_rows:
                 st = next((v for k, v in STMAP if k in (i.status or "").lower()), None)
                 if st:
                     out.append({"t": t, "v": i.value, "bk": i.backup_value if i.backup_value is not None else 0.0, "st": st, "key": bool(i.is_qb)})
