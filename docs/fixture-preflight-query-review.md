@@ -161,3 +161,17 @@ Crear un schema de prueba que represente las migraciones 0017–0020 y probar:
 - [ ] Diseñar evento de corrección de settlement y evidencia de resultado antes de re-settlement operativo.
 
 **Conclusión:** el plan de preflight no debe ejecutarse literalmente todavía. Se puede mejorar y probar con datos sintéticos sin tocar bases reales. No se ha ejecutado SQL, no se ha accedido a DB, no se han cambiado modelos/migraciones ni se han llamado proveedores.
+
+## 7. Pruebas sintéticas implementadas
+
+Se añadió `backend/tests/test_fixture_preflight_queries.py` con un schema SQLite en memoria y cuatro regresiones SQL:
+
+1. TeamStat solo se asocia a Match SOC cuando la fuente es API-Football y coinciden `af-{fixture_id}`, sport, fixture y equipo; una coincidencia numérica NBA no se acepta.
+2. FixtureStatsSync detecta diferencias NULL-safe en fixture_id/league y aplica la regla `af-` solo al provider exacto `api_football`.
+3. NBA exige pareja recíproca por provider/game/observed_at, no solo dos filas.
+4. Una corrección posterior del marcador en Match se identifica sin reescribir el resultado congelado en ShadowPrediction.
+
+Estas pruebas son sintéticas y no consultan bases de datos configuradas ni ejecutan migraciones reales. SQLite valida la semántica funcional básica; aún falta ejecutar CI y, más adelante, revisar los planes/índices en PostgreSQL sintético. No equivalen a validación de performance ni a un preflight de datos reales.
+
+**Estado de CI:** el commit de tests `383eae1d5079abca9dc8418bc9b8ccc9723ef6d9` todavía no tiene workflow run visible en la consulta de GitHub Actions realizada durante esta revisión. No se declara que las pruebas hayan pasado.
+
