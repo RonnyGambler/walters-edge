@@ -96,6 +96,17 @@ def test_cross_provider_duplicates_are_preserved_and_never_summed():
     assert len(player["appearances"][0]["evidence"]) == 2
 
 
+def test_missing_minutes_from_one_provider_is_incomplete_not_conflicting():
+    result = project([
+        row(1, minutes=None, provider="api_football"),
+        row(1, minutes=90, provider="other_provider", source_record_id="other-1"),
+    ], max_appearances=1)
+    player = result["players"][0]
+    assert player["status"] == "provisional"
+    assert player["minutes_total"] is None
+    assert player["appearances"][0]["status"] == "duplicate_cross_provider"
+
+
 def test_cross_provider_disagreement_in_minutes_is_conflict():
     result = project([
         row(1, minutes=90, provider="api_football"),
