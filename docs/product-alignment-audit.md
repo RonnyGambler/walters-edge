@@ -164,3 +164,7 @@ La revisión del settlement shadow encontró que el worker copia outcome y marca
 Se definió en `docs/shadow-settlement-evidence-contract.md` una separación entre Match projection, ResultObservation, SettlementEvent y SettlementRevision, con reconstrucción original-as-known y latest-approved separadas. Se incluyeron reglas SOC/NBA y gates de fuente, licencias, revisión y concurrencia.
 
 **Estado:** diseño documental. Sin cambios runtime/ORM/schema, sin SQL, sin proveedores ni backfills.
+
+### Aclaración de alcance multideporte — prioridad de desarrollo, no exclusión
+
+WolfEdge conserva el alcance de aproximadamente cinco deportes previsto para el producto. La prioridad actual de implementación y aprendizaje se concentra temporalmente en Soccer (SOC) y Basketball (NBA), para estabilizar contratos, datos y evaluación cuantitativa antes de reintegrar progresivamente los demás deportes. Esta priorización no elimina ni descarta los otros deportes del roadmap. Los contratos compartidos deben permitir extensiones por deporte sin asumir que las taxonomías, mercados, calendarios, reglas de resultado o fuentes de un deporte se aplican a los demás.
