@@ -156,3 +156,12 @@ No se conectó ninguna DB real ni se ejecutó SQL contra datos compartidos. El t
 
 - [x] Ampliadas las pruebas NBA para detectar snapshots con una o tres observaciones y duplicados del mismo equipo incluso cuando el total de filas es dos.
 - [ ] Ejecutar y confirmar las seis pruebas en CI; no inferir éxito de la mera presencia del test.
+
+### Follow-up P0 — diagnóstico CI y expectativa de namespace
+
+- [x] Revisado el log completo de CI #1155: 792 passed, 1 failed.
+- [x] Identificado falso positivo en la expectativa de `FixtureStatsSync` para un proveedor distinto de API-Football.
+- [x] Corregida la expectativa sin modificar la consulta ni el runtime.
+- [ ] Verificar CI sobre el commit correctivo y sobre el HEAD actual.
+
+La corrección solo modifica el test sintético. No se ha alterado el comportamiento productivo ni se ha consultado una base de datos real.
