@@ -96,3 +96,16 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [ ] Diseñar tests PostgreSQL y migración aditiva solo tras aprobación de dominio y esquema.
 
 El contrato está en `docs/fixture-identity-contract.md`. La revisión detectó que `Match(league, ext_id)` no incorpora provider/sport; el fallback de ingesta por equipos y kickoff ±14h no deja crosswalk explícito; y los atributos actuales no conservan un historial completo de calendario/estado. No se modificó runtime, ORM ni schema. No se consultó ninguna base de datos ni proveedor, no se hicieron backfills ni se consumieron créditos.
+### Follow-up P0 — auditoría de compatibilidad de identidad de fixtures (30 de diciembre de 2026)
+
+- [x] Inventariadas dependencias de Match.id, provider fixture IDs y numeric fixture_id en cuotas, estadísticas, predicciones, shadow y settlement.
+- [x] Documentado que TeamStat usa (team_id, fixture_id) sin provider y FixtureStatsSync usa provider + fixture_id sin sport/product/entity_kind.
+- [x] Documentado que NBA observations son append-only/as-of pero todavía no tienen crosswalk hacia Match/canonical fixture.
+- [x] Documentado el riesgo de upsert por equipos/kickoff ±14h, snapshots de cuotas reemplazables y settlement basado en el resultado actual de Match.
+- [x] Propuesta de compatibilidad aditiva que conserva Match.id y los snapshots históricos; matriz de pruebas sintéticas.
+- [ ] Aprobar política de settlement correction y evidencia de resultado usada.
+- [ ] Aprobar almacenamiento histórico de cuotas si se requieren backtests de mercado/CLV.
+- [ ] Aprobar namespace y claves nuevas para TeamStat/FixtureStatsSync.
+- [ ] Inspección read-only autorizada de colisiones antes de cualquier migración.
+
+Detalle: `docs/fixture-identity-compatibility-audit.md`. Solo revisión estática. Sin SQL, DB inspection, runtime/schema changes, migración, proveedor ni backfill.
