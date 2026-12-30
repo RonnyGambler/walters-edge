@@ -26,6 +26,7 @@ def _report(rows=None, coverage="partial"):
         "season": 2026,
         "query_date": "2026-12-30",
         "coverage_status": coverage,
+        "coverage_evidence_ref": "synthetic:provider-contract-exhaustive" if coverage == "complete" else None,
         "result_count": len(rows) if coverage not in {"provider_error", "not_covered"} else None,
         "rows": rows,
         "error": "provider unavailable" if coverage == "provider_error" else None,
@@ -124,3 +125,18 @@ def test_provider_player_and_team_ids_must_be_positive_and_exact():
         _build(_report([{**row, "player_api_id": True}]))
     with pytest.raises(ValueError, match="positive provider ID"):
         _build(_report([{**row, "team_api_id": 0}]))
+
+
+
+def test_complete_coverage_requires_explicit_evidence_reference():
+    report = _report([], coverage="complete")
+    report["coverage_evidence_ref"] = None
+    with pytest.raises(ValueError, match="coverage_evidence_ref"):
+        _build(report)
+
+
+def test_unhashable_coverage_status_is_rejected_cleanly():
+    report = _report()
+    report["coverage_status"] = []
+    with pytest.raises(ValueError, match="unsupported coverage_status"):
+        _build(report)
