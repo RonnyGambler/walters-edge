@@ -157,3 +157,10 @@ La auditoría recomienda persistencia aditiva y resolución namespaced antes de 
 Se revisó estáticamente `docs/fixture-migration-preflight-plan.md` frente a los modelos y flujos. El join de TeamStat por fixture_id numérico aislado podía cruzar namespaces; FixtureStatsSync requería comparación NULL-safe; el preflight NBA debía comprobar reciprocidad; y OddsSnap no representa un histórico completo de mercado. También se documentó que el settlement shadow congela outcome/marcador, pero aún no conserva una referencia/versionado suficiente de la evidencia de resultado para una corrección auditable completa.
 
 El detalle y las consultas candidatas revisadas están en `docs/fixture-preflight-query-review.md`. Se requiere probarlas sobre schema sintético antes de cualquier acceso read-only real. Sin SQL ejecutado, cambios runtime, migraciones o backfills.
+### Follow-up P0 — evidencia de resultados y correcciones de settlement (30 de diciembre de 2026)
+
+La revisión del settlement shadow encontró que el worker copia outcome y marcador del Match actual a `ShadowPrediction.result` y evita sobrescribir un resultado ya registrado, pero no enlaza el settlement a una observación de resultado con provider namespace, referencia, hash y versión. `HistoricalCorrection` conserva algunos cambios de resultado, pero no constituye un ledger general de settlement/revision ni está conectado al flujo shadow.
+
+Se definió en `docs/shadow-settlement-evidence-contract.md` una separación entre Match projection, ResultObservation, SettlementEvent y SettlementRevision, con reconstrucción original-as-known y latest-approved separadas. Se incluyeron reglas SOC/NBA y gates de fuente, licencias, revisión y concurrencia.
+
+**Estado:** diseño documental. Sin cambios runtime/ORM/schema, sin SQL, sin proveedores ni backfills.
