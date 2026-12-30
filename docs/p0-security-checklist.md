@@ -119,3 +119,16 @@ Detalle: `docs/fixture-identity-compatibility-audit.md`. Solo revisión estátic
 - [ ] Revisar resultados con propietario del dominio antes de diseñar constraints/migración.
 
 Detalle en `docs/fixture-migration-preflight-plan.md`. Las consultas son propuestas y no se ejecutaron. Sin conexión a DB, SQL live, cambios de esquema, backfills ni proveedores.
+### Follow-up P0 — revisión de precisión del preflight de fixtures (30 de diciembre de 2026)
+
+- [x] Revisar las consultas candidatas contra los campos ORM estáticos.
+- [x] Identificar joins TeamStat que necesitaban provider/source y namespace SOC explícitos.
+- [x] Corregir conceptualmente comparaciones FixtureStatsSync para detectar discrepancias con NULL.
+- [x] Exigir reciprocidad de observaciones NBA, no solo dos IDs de equipo distintos.
+- [x] Distinguir OddsSnap actual de una serie histórica de cuotas y documentar el límite de provenance del settlement shadow.
+- [ ] Ejecutar tests de consultas contra schema sintético equivalente a migraciones 0017–0020.
+- [ ] Revisar planes/índices en entorno sintético representativo.
+- [ ] Obtener autorización read-only separada antes de consultar filas reales.
+- [ ] Diseñar evidencia/evento correctivo de settlement antes de cualquier re-settlement.
+
+Detalle: `docs/fixture-preflight-query-review.md`. No se ejecutó SQL ni se modificaron modelos, migraciones o datos.
