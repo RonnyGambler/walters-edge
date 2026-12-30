@@ -242,6 +242,10 @@ def test_injuries_on_preserves_provider_player_and_team_ids(monkeypatch):
     assert rows == [{
         "team_api_id": 39,
         "player_api_id": 8123,
+        "fixture_api_id": None,
+        "league_api_id": 39,
+        "season": 2026,
+        "query_date": "2026-12-30",
         "team": "Example FC",
         "player": "Example Player",
         "type": "Missing Fixture",
