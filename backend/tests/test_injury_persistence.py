@@ -229,7 +229,8 @@ def test_empty_or_failed_scope_persists_fetch_without_synthetic_observations(ses
     result = _persist(session, envelope)
     session.commit()
     assert result["observation_count"] == 0
-    assert session.query(InjuryFetch).count() == 1
+    stored = session.query(InjuryFetch).one()
+    assert stored.error_code == ("SOURCE_ERROR" if coverage == "provider_error" else None)
     assert session.query(InjuryObservation).count() == 0
 
 

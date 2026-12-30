@@ -193,6 +193,7 @@ def build_injury_fetch_envelope(
         "observed_at": observed_at_utc,
         "coverage_status": coverage,
         "coverage_evidence_ref": coverage_evidence_ref,
+        "error_code": error_code,
         "result_count": result_count,
         "normalizer_version": normalizer_version,
         "payload_hash": _sha256(fetch_payload),

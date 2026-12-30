@@ -153,3 +153,10 @@ def test_provider_error_requires_sanitized_error_code():
     report["error_code"] = "HTTP 500: provider response body"
     with pytest.raises(ValueError, match="error_code"):
         _build(report)
+
+
+def test_provider_error_envelope_preserves_only_safe_error_code():
+    report = _report([], coverage="provider_error")
+    envelope = _build(report)
+    assert envelope["error_code"] == "SOURCE_ERROR"
+    assert "error" not in envelope
