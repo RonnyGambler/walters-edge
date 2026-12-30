@@ -152,3 +152,8 @@ Se completó el mapa estático de dependencias desde Match hasta cuotas, estadí
 La auditoría recomienda persistencia aditiva y resolución namespaced antes de upsert, sin fuzzy matching. Los merges no reescriben match_id históricos. El historial de cuotas y la corrección de settlement necesitan contratos explícitos antes de usarse para backtests/reevaluación.
 
 **Estado:** documentado en `docs/fixture-identity-compatibility-audit.md`. Revisión estática únicamente; sin SQL/DB inspection, cambios runtime/schema, migraciones, backfills ni proveedores.
+### Follow-up P0 — revisión de precisión del preflight de fixtures (30 de diciembre de 2026)
+
+Se revisó estáticamente `docs/fixture-migration-preflight-plan.md` frente a los modelos y flujos. El join de TeamStat por fixture_id numérico aislado podía cruzar namespaces; FixtureStatsSync requería comparación NULL-safe; el preflight NBA debía comprobar reciprocidad; y OddsSnap no representa un histórico completo de mercado. También se documentó que el settlement shadow congela outcome/marcador, pero aún no conserva una referencia/versionado suficiente de la evidencia de resultado para una corrección auditable completa.
+
+El detalle y las consultas candidatas revisadas están en `docs/fixture-preflight-query-review.md`. Se requiere probarlas sobre schema sintético antes de cualquier acceso read-only real. Sin SQL ejecutado, cambios runtime, migraciones o backfills.
