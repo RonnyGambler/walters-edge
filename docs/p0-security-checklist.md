@@ -15,13 +15,16 @@
 - [x] Database constraints enforce ModelPrediction probability, odds, side/result, and positive-stake invariants (migration 0018). Migration preflight refuses to rewrite invalid legacy rows.
 - [x] Each fixture pipeline run is isolated in a database savepoint; one fixture failure cannot commit its partial writes.
 - [x] Push and pull-request CI runs migrations, PostgreSQL concurrency tests, ledger validation, Python tests, and Node atomic-write tests.
+- [x] Injury fetch envelopes and observations have append-only ORM storage, strict constraints, idempotent persistence and fresh-transaction retry handling (migration 0020); provider acquisition remains disconnected.
+- [x] Player/team identity and player-team affiliation have strict bitemporal offline resolvers, append-only correction/revocation semantics, exact-scope checks and regression tests; canonical player fixture projection, evidence fusion and minutes history remain pure/offline.
+- [x] Crosswalk persistence, review and provenance requirements are documented in `docs/player-identity-persistence-design.md`; no crosswalk tables or migration have been created.
 
 ## Deployment gates — deliberately not executed
 
 - [ ] Configure TRUSTED_PROXY_IPS with the exact reverse-proxy peer CIDRs used by the production deployment. Leaving it empty is safe but may rate-limit users behind a shared proxy as one address.
-- [ ] Run and review migration 0017/0018 against the target database. Migration 0018 intentionally aborts if legacy prediction rows violate the new invariants; inspect those rows rather than bypassing the preflight.
+- [ ] Run and review migrations 0017/0018/0020 against the target database. Migration 0018 intentionally aborts if legacy prediction rows violate the new invariants; migration 0020 adds append-only injury history. Inspect preflight results rather than bypassing constraints.
 - [ ] Verify production secrets, provider credentials, API request budget, and licensing before any historical data acquisition.
 - [ ] Keep experimental models in shadow mode. Do not activate calibration or connect experimental engines to stakes without sufficient versioned out-of-sample evidence and a separate manual approval.
 - [ ] Merge PR #6 and deploy only after explicit owner approval.
 
-No live provider backfill, paid API call, calibration activation, merge, or deployment is part of this staging completion.
+No live provider backfill, paid API call, crosswalk migration, calibration activation, merge, or deployment is part of this staging completion. Crosswalk persistence remains a reviewed design, not an implemented schema.
