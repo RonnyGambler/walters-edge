@@ -223,3 +223,109 @@ No se debe considerar que una relación contractual demuestra que el jugador est
 La propuesta no fija todavía la taxonomía final de tipos de relación ni el catálogo canónico de competiciones. Deben validarse contra fuentes reales y reglas de registro de SOC/NBA antes de definir enums, FK, índices de exclusión o migraciones. La ausencia actual de un modelo canónico de competición también impide inventar una FK de competición en esta etapa.
 
 **Resultado:** hay una dirección de diseño concreta para continuar la revisión, pero todavía no existe autorización ni base suficiente para crear tablas, migraciones o mappings reales.
+
+
+## 12. Ciclo de vida propuesto para Player canónico
+
+Esta sección concreta el contrato de dominio sin crear todavía ORM, tabla, migración ni IDs reales. Su objetivo es evitar que un crosswalk de proveedor cree o fusione jugadores de forma implícita.
+
+### 12.1 Identidad de dominio
+
+- Player representa un participante deportivo identificable dentro de un deporte, no una identidad civil ni una persona global para todos los deportes.
+- La clave canónica es interna, estable, opaca y no derivada de proveedor, nombre, dorsal, fecha de nacimiento ni atributos de presentación.
+- El deporte forma parte del ámbito de identidad. No se asume que dos perfiles de deportes distintos sean la misma entidad.
+- Los atributos descriptivos (nombre visible, alias, posición, nacionalidad, fecha de nacimiento si alguna fuente la ofrece) no son claves. No deben recopilarse ni persistirse salvo necesidad de producto, licencia y política de datos aprobadas.
+- La ausencia de atributos o su discrepancia no autoriza una fusión automática.
+
+### 12.2 Estados de ciclo de vida (propuesta, no enum implementado)
+
+1. **proposed**: candidato creado por un flujo controlado, aún no elegible para features.
+2. **active**: identidad canónica revisada y apta para recibir crosswalks aprobados.
+3. **merged**: perfil absorbido por otro ID canónico mediante un evento de consolidación auditable; no se borra ni se reutiliza el ID antiguo.
+4. **retired**: perfil desactivado por decisión administrativa sin sustitución conocida.
+5. **quarantined**: evidencia contradictoria, duplicidad o riesgo de identidad; no puede alimentar features.
+
+Solo active puede resolver a una identidad verificada para proyección de partido. proposed, merged, retired y quarantined deben producir un estado no utilizable o una resolución explícita de redirect auditado; nunca se deben convertir silenciosamente en active.
+
+### 12.3 Creación, revisión y consolidación
+
+- La creación de un perfil canónico requiere un flujo explícito con evidencia de origen, deporte, motivo y actor responsable.
+- Un mapping de proveedor puede proponer un perfil, pero no crearlo ni activarlo como efecto secundario de la resolución.
+- La aprobación del perfil y la aprobación del crosswalk son decisiones distintas; aprobar una no aprueba la otra.
+- Los IDs canónicos son inmutables y no se reciclan.
+- La fusión requiere evidencia revisada, motivo, actor, timestamp de conocimiento y referencia al ID superviviente.
+- La fusión se registra como evento append-only. Las referencias históricas al ID absorbido no se reescriben físicamente; los lectores aplican el evento solo cuando el known_at lo permite.
+- No se permite una cadena ambigua o cíclica de fusiones. La resolución de redirects debe terminar en exactamente un perfil activo; ciclos, múltiples supervivientes o destino no activo generan conflict/quarantined.
+- Deshacer una fusión no elimina el evento original: requiere un evento correctivo posterior y una nueva revisión.
+
+### 12.4 Separación de decisiones
+
+Se deben mantener separadas cuatro aprobaciones:
+- alta del perfil canónico;
+- asociación de un ID externo de proveedor;
+- corrección/revocación de esa asociación;
+- fusión o retiro de perfiles canónicos.
+
+Ninguna aprobación se hereda automáticamente de otra. La identidad canónica no acredita por sí sola afiliación, roster, convocatoria, titularidad ni disponibilidad.
+
+## 13. Catálogo canónico de competición y resolución contextual
+
+### 13.1 Entidades conceptuales
+
+La palabra league que hoy existe en Match es un atributo operativo heredado y no debe reinterpretarse directamente como una clave canónica.
+
+El futuro catálogo debe distinguir:
+- **Competition**: competición estable del dominio (por ejemplo, una liga o torneo), con deporte y organizador cuando esté verificado.
+- **Competition edition/season**: edición temporal concreta, con temporada/fechas y reglas propias.
+- **Provider competition crosswalk**: asociación bitemporal entre namespace de proveedor, ID externo y competición/edición canónica.
+- **Fixture context**: partido concreto con deporte, competición/edición, kickoff, participantes canónicos y rol local/visitante cuando aplique.
+
+No se debe asumir que etiquetas iguales de proveedores distintos son la misma competición. Tampoco que un mismo ID externo conserve significado idéntico entre temporadas sin evidencia.
+
+### 13.2 Contexto mínimo del resolver de afiliación
+
+La consulta futura no debe ser solo (canonical_player_id, sport). Debe recibir un contexto explícito que incluya:
+- canonical_player_id ya verificado;
+- sport;
+- competition_edition_id canónico, o estado explícito de competición desconocida;
+- fixture_id interno y kickoff;
+- expected_team_id canónico del lado del fixture;
+- known_at/feature cutoff;
+- clase de hecho que se intenta resolver: roster, inscripción, relación contractual/administrativa o elegibilidad documentada.
+
+El resolver debe devolver estados separados por dimensión: identidad, relación/afiliación, cobertura de la fuente y elegibilidad contextual. Un verified en identidad no puede elevar automáticamente los demás estados.
+
+### 13.3 Reglas de fail-closed
+
+- Si no hay competición canónica cuando la regla de afiliación la requiere, resultado unresolved; no usar solo el nombre de la liga.
+- Si el fixture no tiene equipos canónicos verificados, no proyectar afiliación a ese fixture.
+- Si dos equipos son elegibles para el mismo jugador, fixture, clase de hecho y cutoff, devolver conflict.
+- Si hay relaciones simultáneas en scopes distintos (por ejemplo club y selección), no hay conflicto hasta evaluar el fixture y la clase de hecho concretos.
+- Una relación contractual no demuestra inscripción en una competición; inscripción no demuestra convocatoria; convocatoria no demuestra titularidad ni minutos.
+- Una observación de lineup puede probar que una fuente reportó una alineación en su tiempo de conocimiento, pero no debe reescribir retrospectivamente el contrato o la afiliación.
+- Los hechos conocidos después del cutoff quedan excluidos, incluso si describen una vigencia deportiva anterior.
+- La falta de cobertura del proveedor debe ser distinguible de una ausencia confirmada de relación.
+
+### 13.4 Matriz de escenarios que debe cubrir la especificación
+
+| Caso | Contexto esperado | Resultado permitido |
+|---|---|---|
+| SOC: club + selección en fechas coincidentes | Fixture de club | Evaluar solo relación/inscripción compatible con club |
+| SOC: mismo jugador convocado por selección | Fixture internacional | Evaluar scope de selección; no conflicto con el club por sí solo |
+| SOC: cesión | Competición y fecha concretas | Origen y receptor conservados como relaciones distintas; elegibilidad solo con evidencia |
+| SOC: primer equipo y reserva | Fixture de uno de los equipos | No extrapolar afiliación del otro equipo |
+| SOC: inscripción por temporada | Edición concreta | No extrapolar a otra temporada/competición |
+| NBA: roster/contrato | Fixture NBA | No inferir minutos, titularidad ni disponibilidad |
+| NBA: asignación a equipo afiliado/desarrollo | Fixture del equipo correspondiente | Exigir relación y elegibilidad con scope y evidencia específicos |
+| Cualquier deporte: movimiento conocido tras cutoff | Fixture histórico | Reconstruir solo lo conocido antes del cutoff |
+| Cualquier deporte: dos equipos incompatibles en el mismo scope | Fixture y clase de hecho idénticos | conflict, sin escoger el más reciente |
+
+### 13.5 Compatibilidad y transición
+
+- No cambiar todavía Match.league, Team.api_id ni los resolvers existentes.
+- El catálogo nuevo debe convivir inicialmente con las cadenas heredadas; no convertirlas en canonical IDs mediante una migración automática.
+- La transición futura requiere crosswalks revisados, cobertura medida, reconciliación de fixtures y un reader read-only.
+- El reader nuevo debe poder devolver unresolved, conflict, stale, insufficient_coverage y verified; solo el último estado, con todas las dimensiones necesarias verificadas, puede habilitar una proyección contextual.
+- La migración de esquema se diseñará después de aprobar taxonomía, ciclo de vida, catálogo, permisos, retención/licencias y plan de rollback.
+
+**Estado de esta especificación:** propuesta técnica para revisión. No fija enums definitivos, no crea claves ni tablas, no modifica código runtime y no autoriza migraciones o backfills.
