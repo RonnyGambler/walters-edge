@@ -63,7 +63,7 @@ def validate_quarantine_archive(
     if archive.get("duplicate_count") != len(rows):
         raise ValueError("invalid duplicate quarantine count: " + path)
     canonical_count = archive.get("canonical_count")
-    if not isinstance(canonical_count, int) or canonical_count < 1 or canonical_count > len(canonical):
+    if type(canonical_count) is not int or canonical_count < 1 or canonical_count > len(canonical):
         raise ValueError("invalid quarantine canonical count: " + path)
     groups: dict[str, list[str]] = {}
     for item in rows:
@@ -106,6 +106,8 @@ def validate_quarantine_archive(
     declared_groups = archive.get("groups")
     if not isinstance(declared_groups, list):
         raise ValueError("invalid quarantine groups: " + path)
+    if len(declared_groups) > canonical_count:
+        raise ValueError("quarantine groups exceed declared canonical count: " + path)
     manifest: dict[str, list[str]] = {}
     for group in declared_groups:
         if not isinstance(group, dict) or not isinstance(group.get("id"), str):
