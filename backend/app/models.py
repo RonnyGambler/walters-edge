@@ -330,3 +330,82 @@ class NBATeamGameObservation(Base):
     offensive_rebounds: Mapped[int] = mapped_column(Integer)
     turnovers: Mapped[int] = mapped_column(Integer)
     normalizer_version: Mapped[str] = mapped_column(String(40))
+
+
+class InjuryReportFetch(Base):
+    """Immutable provider-scope envelope for one injury extraction attempt."""
+    __tablename__ = "injury_report_fetches"
+    __table_args__ = (
+        CheckConstraint(
+            "coverage_status IN ('complete', 'partial', 'empty_unknown', 'not_covered', 'provider_error')",
+            name="ck_injury_report_fetch_coverage",
+        ),
+        CheckConstraint(
+            "result_count IS NULL OR result_count >= 0",
+            name="ck_injury_report_fetch_result_count",
+        ),
+        CheckConstraint(
+            "(coverage_status = 'provider_error' AND error_code IS NOT NULL) "
+            "OR (coverage_status <> 'provider_error' AND error_code IS NULL)",
+            name="ck_injury_report_fetch_error_code",
+        ),
+        CheckConstraint(
+            "coverage_status <> 'complete' OR coverage_evidence_ref IS NOT NULL",
+            name="ck_injury_report_fetch_complete_evidence",
+        ),
+        Index(
+            "ix_injury_report_fetch_scope",
+            "sport", "league", "query_date",
+        ),
+    )
+
+    fetch_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    sport: Mapped[str] = mapped_column(String(4), nullable=False)
+    league: Mapped[str] = mapped_column(String(24), nullable=False)
+    provider_league_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    season: Mapped[int] = mapped_column(Integer, nullable=False)
+    query_date: Mapped[str] = mapped_column(String(10), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    coverage_status: Mapped[str] = mapped_column(String(24), nullable=False)
+    coverage_evidence_ref: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    error_code: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    result_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    normalizer_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class InjuryReportObservation(Base):
+    """Immutable player/team/fixture observation belonging to one fetch."""
+    __tablename__ = "injury_report_observations"
+    __table_args__ = (
+        Index(
+            "uq_injury_report_observation_fixture_known",
+            "fetch_id", "provider_player_id", "provider_team_id", "provider_fixture_id",
+            unique=True,
+            postgresql_where=(__import__("sqlalchemy").text("provider_fixture_id IS NOT NULL")),
+            sqlite_where=(__import__("sqlalchemy").text("provider_fixture_id IS NOT NULL")),
+        ),
+        Index(
+            "uq_injury_report_observation_fixture_null",
+            "fetch_id", "provider_player_id", "provider_team_id",
+            unique=True,
+            postgresql_where=(__import__("sqlalchemy").text("provider_fixture_id IS NULL")),
+            sqlite_where=(__import__("sqlalchemy").text("provider_fixture_id IS NULL")),
+        ),
+        Index("ix_injury_report_observation_player", "provider_player_id"),
+        Index("ix_injury_report_observation_team", "provider_team_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    fetch_id: Mapped[str] = mapped_column(
+        ForeignKey("injury_report_fetches.fetch_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    provider_player_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_team_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_fixture_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    status_raw: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    reason_raw: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    status_normalized: Mapped[str] = mapped_column(String(24), nullable=False)
+    payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
