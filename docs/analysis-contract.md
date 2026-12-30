@@ -226,3 +226,15 @@ dominios contradictorios y generación anterior a la predicción.
 **Validación CI de esta implementación:** pendiente. Los commits de esta fase
 no tenían workflow run asociado en la consulta de GitHub; no se afirma que la
 suite haya sido ejecutada ni aprobada.
+
+
+### Proyección del registro ORM (continuación)
+
+Se añadió `shadow_prediction_record_to_mapping(record)`, una proyección explícita
+y sin I/O de las columnas actuales de `ShadowPrediction`. Solo extrae ID, deporte,
+mercado, versión, timestamps, predicción y snapshots persistidos. No intenta
+deducir identidad del partido ni cobertura a partir de `Match.ext_id`,
+`fixture_id`, nombres de liga o conteos de snapshots. Esas evidencias siguen
+siendo argumentos separados y obligatorios del adaptador principal. Así evitamos
+que una futura API o interfaz convierta una coincidencia de IDs en identidad
+verificada o una lista de fixtures en cobertura completa.
