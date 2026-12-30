@@ -183,6 +183,16 @@ def test_history_conflict_and_unknown_are_preserved_not_imputed():
     assert unknown["players"][0]["historical_minutes"] is None
 
 
+def test_history_conflict_for_player_outside_current_roster_does_not_poison_context():
+    current = aggregate_player_fixture_evidence(projection(observations=[observation(player=501)]))
+    result = attach_player_minutes_history(
+        current,
+        minutes_history(rows=[history_row(999, status="conflict")], status="conflict"),
+    )
+    assert result["minutes_history_status"] == "unknown"
+    assert result["minutes_history_attached_count"] == 0
+
+
 def test_minutes_history_join_requires_matching_fixture_and_unique_player_rows():
     current = aggregate_player_fixture_evidence(projection(observations=[observation()]))
     with pytest.raises(ValueError, match="match IDs"):
