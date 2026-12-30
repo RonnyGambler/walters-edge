@@ -409,3 +409,22 @@ La resolución recibe dos tiempos distintos:
 El resultado es `verified` solo si existe exactamente una fila válida en ambos tiempos. Sin filas devuelve `unresolved`; más de una fila coincidente devuelve `conflict`, incluso si ambas apuntan al mismo ID canónico. No se selecciona por orden ni se intenta resolver por nombre. Los intervalos inválidos y timestamps sin zona horaria se rechazan.
 
 Los tests cubren proveedor/deporte, mapping futuro, intervalos históricos, duplicados solapados, conflicto entre IDs, falta de mapping y temporalidad. El contrato todavía no persiste crosswalks: antes de añadir tablas/migraciones habrá que aprobar el esquema, la procedencia, el proceso de revisión de mappings, la resolución de transferencias y las reglas para IDs reciclados por proveedor. Hasta entonces, la proyección de lesiones solo acepta mappings canónicos explícitos ya verificados.
+
+
+### 10.19 Proyección canónica de observaciones de jugador por encuentro (offline)
+
+Se añadió `backend/app/engine/canonical_player_fixture_context.py` para componer, en una sola frontera pura, la identidad bitemporal de jugador, identidad bitemporal de equipo y afiliación histórica jugador-equipo. No accede a SQL/ORM, no carga crosswalks, no llama a proveedores y no escribe datos.
+
+Cada observación debe aportar proveedor, deporte, fixture ID, player ID, team ID, hora de observación, tipo de observación (`injury`, `lineup` o `player_stats`) y cobertura (`complete` o `partial`). La proyección:
+
+- exige coincidencia exacta del provider fixture ID con el fixture canónico;
+- excluye observaciones y publicaciones en o después del cutoff;
+- resuelve jugador y equipo en el kickoff, con mappings conocidos estrictamente antes del cutoff;
+- exige que la afiliación canónica del jugador en el kickoff coincida con el equipo del proveedor;
+- exige que el equipo sea uno de los dos participantes del fixture;
+- conserva referencias de procedencia y no convierte nombres, dorsales ni heurísticas en identidad;
+- mantiene identidades ausentes como unresolved, conflictos como conflict y observaciones de varios proveedores como provisional para revisión/deduplicación.
+
+La salida solo canonicaliza y referencia observaciones; no interpreta todavía el contenido médico, titularidad, minutos ni estadísticas, ni agrega una variable predictiva. `complete` describe la cobertura declarada por la consulta, no una garantía de completitud de la población de jugadores. La ausencia no significa jugador sano, disponible o no convocado.
+
+Los tests offline cubren identidad y fixture exactos, afiliación, traspasos/discordancias, conflictos, multi-proveedor, cobertura parcial y temporalidad. El módulo permanece desconectado de `Data.players()`, `WaltersCore`, los motores SOC/NBA, scheduler, shadow collection, Top 5 y live. No se añade persistencia ni migración en esta etapa.
