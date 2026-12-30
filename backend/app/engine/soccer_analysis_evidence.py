@@ -119,8 +119,11 @@ def build_soccer_coverage_evidence(
             or not _positive_int(min_league_fixtures)):
         raise ValueError("coverage minimums must be positive integers")
     predicted_at = _utc(shadow.get("predicted_at"))
+    feature_cutoff = _utc(shadow.get("feature_cutoff"))
     if predicted_at is None:
         raise ValueError("shadow.predicted_at must be a valid timestamp")
+    if feature_cutoff is None or feature_cutoff > predicted_at:
+        raise ValueError("shadow.feature_cutoff must be valid and no later than predicted_at")
     feature = shadow.get("feature_snapshot")
     if not isinstance(feature, Mapping):
         raise ValueError("shadow.feature_snapshot must be an object")
@@ -181,14 +184,14 @@ def build_soccer_coverage_evidence(
                 last_success_at = _utc(_get(state, "last_success_at"))
                 # FixtureStatsSync is mutable. A row updated after this shadow
                 # was generated cannot prove what the sync state was then.
-                if state_updated_at is None or state_updated_at > predicted_at:
+                if state_updated_at is None or state_updated_at > feature_cutoff:
                     statuses.append("unknown")
                 elif provider != "api_football" or not _positive_int(state_match_id):
                     statuses.append("failed")
                 elif state_status == "failed":
                     statuses.append("failed")
                 elif (state_status == "complete" and omitted is False
-                      and last_success_at is not None and last_success_at <= predicted_at):
+                      and last_success_at is not None and last_success_at <= feature_cutoff):
                     statuses.append("complete")
                 elif state_status in {"partial", "provider_omitted"} or omitted is True:
                     statuses.append("partial")
