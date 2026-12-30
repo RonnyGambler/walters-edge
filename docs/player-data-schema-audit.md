@@ -214,3 +214,20 @@ La primera implementación append-only debe introducir un resultado por consulta
 ### 13.2 Interfaz de captura por scope y pruebas sintéticas
 
 Se añadió `ApiFootballInjuries.fetch_reports()` en `backend/app/ingest/injuries.py`, sin sustituir ni cambiar el método legacy `fetch()`. La interfaz paralela devuelve un objeto por combinación liga/día y preserva los scopes vacíos (`empty_unknown`), los scopes con filas sin exhaustividad demostrada (`partial`) y los fallos `SourceError` (`provider_error`). Incluye liga/provider ID, temporada, query date, recuento y filas; no inventa `observed_at` ni marca ninguna respuesta como `complete`. Se añadió una prueba offline que simula las tres salidas y verifica que los tres scopes se conservan. La interfaz aún no está conectada al registry/pipeline ni escribe en DB.
+
+
+### 13.3 Envelope determinista e idempotencia probada sin DB
+
+Se añadió `backend/app/ingest/injury_envelopes.py` como frontera pura entre el resultado por scope y una futura capa de persistencia. El helper valida IDs provider positivos, fechas ISO, cobertura, recuentos y `observed_at` timezone-aware; normaliza este último a UTC y calcula hashes SHA-256 sobre JSON canónico.
+
+La semántica implementada y probada:
+
+- Reutilizar `fetch_id` y `observed_at` en un retry produce el mismo envelope.
+- Una nueva consulta real usa otro fetch ID/observed_at aunque el payload sea igual; conserva el mismo hash de payload.
+- Una corrección crea un hash distinto y no muta el envelope anterior.
+- IDs de fixture NULL se conservan y participan en la identidad de deduplicación.
+- Duplicados idénticos de jugador/equipo/fixture se colapsan; la misma identidad con contenido contradictorio se rechaza.
+- Un player ID asignado a dos team IDs en el mismo fetch se rechaza.
+- Scopes vacíos/error/no cubiertos se preservan sin observaciones sintéticas; `complete` no se infiere ni se promociona.
+
+Los tests están en `backend/tests/test_injury_envelopes.py`. La capa todavía no escribe en DB y no define constraints SQL: la futura persistencia debe insertar fetch + observaciones dentro de una transacción, reutilizar fetch ID al reintentar esa escritura y respetar append-only. El workflow #1023 está pendiente; no declarar esta nueva implementación validada hasta que CI termine `success`.
