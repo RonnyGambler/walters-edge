@@ -220,3 +220,39 @@ def build_soccer_coverage_evidence(
     else:
         overall = "unknown"
     return {"overall_status": overall, "domains": domains}
+
+
+
+def build_soccer_analysis_evidence(
+    shadow: Mapping[str, Any],
+    *,
+    match: Any,
+    home_team: Any,
+    away_team: Any,
+    fixture_match_ids: Sequence[int] | None,
+    sync_states: Sequence[Any] | None,
+    canonical_match_ids: Mapping[int, int] | None,
+    min_team_matches: int = 5,
+    min_league_fixtures: int = 30,
+) -> dict[str, Any]:
+    """Compose identity and coverage evidence without database or provider I/O.
+
+    The caller must supply all rows from one consistent, read-only database
+    snapshot. This function deliberately does not create or manage transactions.
+    """
+    if not isinstance(shadow, Mapping):
+        raise ValueError("shadow must be an object")
+    identity = build_soccer_identity_evidence(
+        match,
+        home_team=home_team,
+        away_team=away_team,
+        fixture_match_ids=fixture_match_ids,
+    )
+    coverage = build_soccer_coverage_evidence(
+        shadow,
+        sync_states=sync_states,
+        canonical_match_ids=canonical_match_ids,
+        min_team_matches=min_team_matches,
+        min_league_fixtures=min_league_fixtures,
+    )
+    return {"match": identity, "coverage": coverage}
