@@ -41,6 +41,10 @@ def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
             return [{
                 "team_api_id": 39,
                 "player_api_id": 8123,
+                "fixture_api_id": 777,
+                "league_api_id": 39,
+                "season": 2026,
+                "query_date": "2026-12-30",
                 "team": "Example FC",
                 "player": "Example Player",
                 "type": "Questionable",
@@ -51,4 +55,9 @@ def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
     rows = injury_module.ApiFootballInjuries().fetch(leagues=["epl"], days=1)
     assert rows[0]["team_api_id"] == 39
     assert rows[0]["player_api_id"] == 8123
+    assert rows[0]["league"] == "epl"
+    assert rows[0]["league_api_id"] == 39
+    assert rows[0]["season"] == 2026
+    assert rows[0]["query_date"] == "2026-12-30"
+    assert rows[0]["fixture_api_id"] == 777
     assert rows[0]["status"] == "questionable"
