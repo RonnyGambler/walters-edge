@@ -258,11 +258,37 @@ def refresh_injuries(db: Session) -> None:
             continue
         rows = [r for r in res.data if r.get("sport") == sport]
         source_at = now() - dt.timedelta(seconds=res.stale_seconds or 0) if res.cached else now()
+        # API-Football injury rows carry provider IDs. Resolve the team only by
+        # its exact sport-scoped provider ID; never fuzzy-match an injury team
+        # name or create a new canonical team from an injury report.
+        prepared = []
+        try:
+            for r in rows:
+                if not isinstance(r, dict):
+                    raise SourceError("injury provider returned a non-object row")
+                if sport == "SOC" and res.provider == "api_football_injuries":
+                    team_api_id = r.get("team_api_id")
+                    player_api_id = r.get("player_api_id")
+                    if type(team_api_id) is not int or team_api_id <= 0:
+                        raise SourceError("API-Football injury row has invalid team_api_id")
+                    if type(player_api_id) is not int or player_api_id <= 0:
+                        raise SourceError("API-Football injury row has invalid player_api_id")
+                    team = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == team_api_id))
+                    if team is None:
+                        raise SourceError(f"API-Football injury team ID {team_api_id} has no exact SOC crosswalk")
+                else:
+                    team = team_for(db, sport, r["team"])
+                prepared.append((team, r))
+        except (KeyError, SourceError) as exc:
+            # Validate every row before deleting the current snapshot. A bad or
+            # unmapped provider identity must not erase the last usable report.
+            cache.mark_source(f"injuries:{sport}", False, str(exc))
+            continue
+
         team_ids = db.scalars(select(Team.id).where(Team.sport == sport)).all()
         if team_ids:
             db.execute(delete(InjuryRec).where(InjuryRec.team_id.in_(team_ids)))
-        for r in rows:
-            team = team_for(db, sport, r["team"])
+        for team, r in prepared:
             db.add(InjuryRec(team_id=team.id, player=r["player"], position=r.get("position"), status=r["status"],
                              is_qb=bool(r.get("is_qb")), value=float(r.get("value") or 0), backup_value=r.get("backup_value"),
                              source=res.provider, fetched_at=source_at))
