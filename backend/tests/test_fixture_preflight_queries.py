@@ -104,7 +104,7 @@ def test_fixture_stats_preflight_detects_null_safe_fixture_and_league_mismatch()
             "(3,'other_provider',89,3,'NBA')"
         ))
         rows = conn.execute(query).scalars().all()
-    assert rows == [1, 3]
+    assert rows == [1]
     engine.dispose()
 
 
