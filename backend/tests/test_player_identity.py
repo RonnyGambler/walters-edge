@@ -201,3 +201,14 @@ def test_correction_requires_existing_earlier_target_in_same_scope():
     )
     with pytest.raises(ValueError, match="recorded after its target"):
         resolve([future_target, correction_before_target])
+
+
+def test_correction_cannot_supersede_event_from_another_provider_scope():
+    other_scope = row(provider="other", event_id="foreign-player-event")
+    correction = row(
+        event_id="local-correction",
+        supersedes_event_id="foreign-player-event",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="same crosswalk scope"):
+        resolve([other_scope, row(event_id="local-player-event"), correction])
