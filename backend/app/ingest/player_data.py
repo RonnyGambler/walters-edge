@@ -83,8 +83,8 @@ def normalize_fixture_players(
 ) -> dict:
     """Normalize /fixtures/players response without inventing missing values.
 
-    coverage_status is only complete when both expected fixture teams are
-    present and every returned player has at least one statistics block.
+    coverage_status is both_teams_present only when both expected fixture teams
+    are present and every returned player has at least one statistics block.
     Without expected team IDs, coverage remains unverified.
     """
     fixture_id = _positive_id(fixture_id, "fixture ID")
@@ -142,7 +142,7 @@ def normalize_fixture_players(
             })
 
     missing = sorted(expected - seen_teams) if expected is not None else []
-    status = "unverified" if expected is None else ("complete" if not missing and complete else "partial")
+    status = "unverified" if expected is None else ("both_teams_present" if not missing and complete else "partial")
     return {
         "fixture_id": fixture_id,
         "team_ids": sorted(seen_teams),
