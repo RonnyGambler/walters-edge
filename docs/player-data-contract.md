@@ -254,3 +254,33 @@ Una respuesta HTTP exitosa no demuestra cobertura completa. `complete` solo pued
 6. Solo después, proponer migración Alembic y probarla en PostgreSQL de CI. No activar captura live ni backfill sin presupuesto y aprobación separados.
 
 **Estado:** diseño técnico para revisión. No se añadieron modelos, tablas, migraciones, workers ni escrituras en DB.
+
+
+### 10.5 Matriz de cobertura y fallos
+
+| Resultado de la consulta | Estado | ¿Puede crear observaciones de jugador? | Interpretación permitida |
+|---|---|---|---|
+| Error de red, proveedor o parseo sin respuesta fiable | `provider_error` | No | Se desconoce el contenido; nunca equivale a cero lesiones. |
+| Proveedor indica explícitamente que liga/temporada/endpoint no está cubierto | `not_covered` | No | No hay cobertura de fuente para ese alcance. |
+| Respuesta válida vacía, sin prueba de exhaustividad | `empty_unknown` | No | No se sabe si significa ausencia de reportes, falta de publicación o cobertura incompleta. |
+| Respuesta con datos, pero alcance parcial o filas rechazadas | `partial` | Solo filas validadas, manteniendo el lote parcial | No inferir exhaustividad; consumidores deben aplicar abstención. |
+| Respuesta válida y cobertura exhaustiva demostrada por contrato/metadata de fuente | `complete` | Sí, filas validadas | Solo cubre exactamente el scope registrado; no extiende a otras ligas/días. |
+
+Reglas fail-closed:
+- `complete` no es el valor por defecto y no se deriva de HTTP 200, `result_count > 0` ni de que todos los objetos recibidos sean parseables.
+- Si el parser detecta identidad inválida o colisión que impide confiar en el lote, el lote no se proyecta como `complete`; se registra `provider_error` o `partial` según se sepa si hubo filas válidas parciales. No se elimina un snapshot legacy previo.
+- En `provider_error` y `not_covered`, `result_count` es NULL salvo que la fuente haya devuelto un recuento verificable. En `empty_unknown`, `result_count=0`.
+- Una respuesta con cero jugadores nunca crea filas sintéticas de disponibilidad.
+
+### 10.6 Idempotencia y correcciones
+
+La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_id`):
+
+- El caller crea o recupera una sola fila de extracción para la misma operación de escritura/reintento de DB. Los reintentos de persistencia reutilizan ese `fetch_id`.
+- Dentro de un `fetch_id`, la clave candidata de observación es `(provider_player_id, provider_team_id, provider_fixture_id nullable, payload_hash, normalizer_version)`. La misma clave se inserta una sola vez.
+- Una nueva extracción real, aunque devuelva exactamente el mismo estado, tiene otro `fetch_id` y `observed_at`; conserva evidencia de que la fuente fue consultada de nuevo. No se confunde con una corrección.
+- Una corrección posterior tiene nuevo `fetch_id` y nuevo `payload_hash` (o nueva versión del normalizador si cambia la interpretación). Nunca se actualiza la fila anterior.
+- Dos filas del mismo jugador/fixture con equipos distintos en un mismo lote se rechazan salvo que el contrato de la fuente documente el caso; no se resuelve el conflicto por nombre.
+- Las constraints de DB deberán reflejar esta semántica con unique constraint por `fetch_id` + identidad provider + hash/version; los nullable del fixture requieren una estrategia explícita de NULLS NOT DISTINCT o clave normalizada para evitar duplicados en PostgreSQL. No fijar esa constraint hasta decidir la versión PostgreSQL soportada.
+
+**Límite actual detectado:** `ApiFootballInjuries.fetch()` aplana todas las respuestas de liga/día en una sola lista. Cuando una consulta devuelve cero filas, la frontera `registry.call()` no conserva una entidad que permita saber qué liga/día se consultó ni distinguir vacío de consulta omitida. Para implementar el contrato se deberá cambiar la interfaz de captura de lesiones o añadir una ruta nueva que devuelva resultados por consulta (incluidos vacíos y errores) sin romper el adaptador legacy. No inferir el historial de cobertura a partir de la lista aplanada.
