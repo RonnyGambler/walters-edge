@@ -26,6 +26,15 @@ def _positive(value, label: str) -> int:
     return value
 
 
+def _provider_id(value, label: str) -> str:
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError(f"{label} must be a string or integer")
+    result = str(value).strip()
+    if not result or len(result) > 80:
+        raise ValueError(f"{label} must be non-empty and at most 80 characters")
+    return result
+
+
 def _scope(provider: str, sport: str, provider_fixture_id) -> tuple[str, str, str]:
     if not isinstance(provider, str) or not provider.strip():
         raise ValueError("provider is required")
