@@ -130,13 +130,14 @@ def persist_injury_fetch_envelope(
         _observation_values(fetch_id, item)
         for item in envelope["observations"]
     ]
-    expected_rows = sorted(
+    expected_rows = [
         tuple(values[field] for field in (
             "provider_player_id", "provider_team_id", "provider_fixture_id",
             "status_raw", "reason_raw", "status_normalized", "payload_hash",
         ))
         for values in observations
-    )
+    ]
+    expected_rows.sort(key=lambda row: tuple("" if value is None else str(value) for value in row))
 
     # Savepoint covers the fetch row and every child row. The outer transaction
     # remains owned by the caller and may still be rolled back as a whole.
@@ -146,7 +147,8 @@ def persist_injury_fetch_envelope(
             if not _same_fetch(existing, fetch_values):
                 raise ValueError("fetch_id already exists with different immutable content")
             stored_rows = session.query(observation_model).filter_by(fetch_id=fetch_id).all()
-            actual_rows = sorted(_observation_key(row) for row in stored_rows)
+            actual_rows = [_observation_key(row) for row in stored_rows]
+            actual_rows.sort(key=lambda row: tuple("" if value is None else str(value) for value in row))
             if actual_rows != expected_rows:
                 raise ValueError("existing fetch observations do not match the retry envelope")
             return {
