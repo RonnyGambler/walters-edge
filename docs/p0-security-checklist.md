@@ -165,3 +165,12 @@ No se conectó ninguna DB real ni se ejecutó SQL contra datos compartidos. El t
 - [ ] Verificar CI sobre el commit correctivo y sobre el HEAD actual.
 
 La corrección solo modifica el test sintético. No se ha alterado el comportamiento productivo ni se ha consultado una base de datos real.
+
+### Follow-up P0 — regresiones del settlement shadow actual
+
+- [x] Añadida suite sintética `backend/tests/test_shadow_settlement_worker.py`.
+- [x] Cubiertos settlement inicial, idempotencia, no-overwrite tras corrección posterior de Match, estados no finales, kickoff futuro y cutoff timezone-aware.
+- [ ] Confirmar CI de la suite nueva sobre el HEAD vigente.
+- [ ] Diseñar y aprobar persistencia de observaciones de resultado, settlement events y revisiones append-only con provenance.
+
+Las pruebas verifican guardrails existentes en SQLite en memoria; no demuestran provenance completa ni habilitan re-settlement. Sin cambios de runtime, ORM o migración.
