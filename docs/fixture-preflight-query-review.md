@@ -184,3 +184,11 @@ Workflow #1153 (`52820782149`) ran on test commit `383eae1d5079abca9dc8418bc9b8c
 The test was corrected in commit `932d4a6b6f619085b29ad25c0388c1caa48b024e` by replacing the fragile inline JSON SQL literal with a bound SQLAlchemy parameter. This is a test-only correction; no production/runtime code or schema changed.
 
 GitHub Actions lookup for the corrected HEAD returned no run at the time of this note. Therefore the correction is **not yet CI-verified**, and the six tests are not claimed as passing. The next gate is a successful backend P0 workflow on the corrected code-bearing commit.
+
+## 8. Resultado de CI y corrección de expectativa
+
+La ejecución #1155 (`62367931d9fc7896e2ca06509575e9ab29ae351b`) completó las migraciones y la validación del ledger, y ejecutó 793 pruebas: 792 pasaron y una falló. El único fallo fue la expectativa de `test_fixture_stats_preflight_detects_null_safe_fixture_and_league_mismatch`: la consulta devolvió `[1]`, mientras el test esperaba `[1, 3]`.
+
+La fila 3 era un registro `other_provider` correctamente asociado a un Match NBA con el mismo fixture y league. La consulta aplica la convención `af-` exclusivamente a `api_football`; por tanto, no había discrepancia demostrada en esa fila. El test, no la consulta, contenía el falso positivo.
+
+Se corrigió la expectativa a `[1]` en el commit `0cafea6d23e874efc5ee9ec970c281702a60fcd6`. Esto no cambia runtime ni relaja una validación válida: alinea el test con la regla de namespace documentada. La nueva ejecución CI de este commit queda pendiente de observación.
