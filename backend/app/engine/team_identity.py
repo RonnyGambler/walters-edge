@@ -179,6 +179,8 @@ def resolve_player_team_affiliation(
     scoped_rows = []
     superseded_event_ids = set()
     seen_event_ids = set()
+    known_event_recorded_at = {}
+    supersession_events = []
     for row in affiliation_rows:
         if not isinstance(row, Mapping):
             raise ValueError("affiliation row must be an object")
@@ -200,11 +202,23 @@ def resolve_player_team_affiliation(
                 raise ValueError("supersedes_event_id must be a non-empty string")
             if event_id is None:
                 raise ValueError("a superseding affiliation event requires event_id")
+        if event_type == "revoke" and supersedes is None:
+            raise ValueError("a revoke affiliation event requires supersedes_event_id")
         recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
         if recorded < known_cutoff:
+            if event_id is not None:
+                known_event_recorded_at[event_id] = recorded
             if supersedes is not None:
                 superseded_event_ids.add(supersedes)
+                supersession_events.append((supersedes, recorded))
             scoped_rows.append((row, recorded))
+
+    for target_event_id, superseder_recorded_at in supersession_events:
+        target_recorded_at = known_event_recorded_at.get(target_event_id)
+        if target_recorded_at is None:
+            raise ValueError("supersedes_event_id must reference an earlier event in the same crosswalk scope")
+        if target_recorded_at >= superseder_recorded_at:
+            raise ValueError("superseding event must be recorded after its target event")
 
     candidates = []
     for row, recorded in scoped_rows:
