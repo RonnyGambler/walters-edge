@@ -227,7 +227,15 @@ def project_canonical_player_observations(
                         )
                     )
                 }
-                if observation_type in {"injury", "lineup"} and len(facts_values) > 1:
+                team_values = {
+                    item.get("canonical_team_id")
+                    for item in evidence
+                    if item.get("canonical_team_id") is not None
+                }
+                if len(team_values) > 1:
+                    previous["status"] = "conflict"
+                    previous["reason"] = "cross_provider_team_conflict"
+                elif observation_type in {"injury", "lineup"} and len(facts_values) > 1:
                     previous["status"] = "conflict"
                     previous["reason"] = "cross_provider_fact_conflict"
         elif previous["canonical_team_id"] != canonical_team_id:
