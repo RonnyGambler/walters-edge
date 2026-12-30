@@ -6,6 +6,7 @@ del scheduler están pensados para respetarla; ajusta ODDS_REGIONS y los mercado
 from __future__ import annotations
 
 import datetime as dt
+import math
 from statistics import median
 from typing import Optional
 
@@ -103,59 +104,101 @@ class OddsApi:
     @staticmethod
     def _normalize(ev: dict) -> dict:
         home, away = ev["home_team"], ev["away_team"]
-        sp_h, sp_a, h2h_h, h2h_a, h2h_d, tot = [], [], [], [], [], []
-        market_updates = {"spreads": [], "h2h": [], "totals": []}
-        for bk in ev.get("bookmakers", []):
-            for mk in bk.get("markets", []):
-                key = mk.get("key")
-                if key in market_updates:
-                    # Never aggregate a bookmaker's prices unless its market timestamp
-                    # is present, parseable, and timezone-aware. Otherwise a later
-                    # download timestamp could falsely make unknown-age odds look fresh.
-                    try:
-                        updated = _parse_dt(mk.get("last_update"))
-                        if updated.tzinfo is None or updated.utcoffset() is None:
-                            continue
-                        market_updates[key].append(updated.astimezone(dt.timezone.utc))
-                    except (TypeError, ValueError):
+        spread_rows, h2h_rows, total_rows = [], [], []
+        for bookmaker in ev.get("bookmakers", []):
+            for market in bookmaker.get("markets", []):
+                key = market.get("key")
+                if key not in ("spreads", "h2h", "totals"):
+                    continue
+                try:
+                    updated = _parse_dt(market.get("last_update"))
+                    if updated.tzinfo is None or updated.utcoffset() is None:
                         continue
-                for oc in mk.get("outcomes", []):
-                    nm, pt, pr = oc.get("name"), oc.get("point"), oc.get("price")
-                    if key == "spreads" and pt is not None:
-                        (sp_h if nm == home else sp_a).append((pt if nm == home else -pt, pr))   # línea en perspectiva del local
-                    elif key == "h2h":
-                        if nm == home:
-                            h2h_h.append(pr)
-                        elif nm == away:
-                            h2h_a.append(pr)
-                        else:
-                            h2h_d.append(pr)
-                    elif key == "totals" and pt is not None:
-                        tot.append((nm, pt, pr))
+                    updated = updated.astimezone(dt.timezone.utc)
+                except (TypeError, ValueError):
+                    continue
+
+                outcomes = market.get("outcomes")
+                if not isinstance(outcomes, list):
+                    continue
+                named = {
+                    outcome.get("name"): outcome
+                    for outcome in outcomes if isinstance(outcome, dict)
+                }
+
+                def valid_price(outcome):
+                    value = outcome.get("price") if isinstance(outcome, dict) else None
+                    return (
+                        isinstance(value, (int, float)) and not isinstance(value, bool)
+                        and math.isfinite(float(value)) and float(value) > 1.0
+                    )
+
+                def valid_point(outcome):
+                    value = outcome.get("point") if isinstance(outcome, dict) else None
+                    return (
+                        isinstance(value, (int, float)) and not isinstance(value, bool)
+                        and math.isfinite(float(value))
+                    )
+
+                if key == "spreads":
+                    h, a = named.get(home), named.get(away)
+                    if not (valid_price(h) and valid_price(a) and valid_point(h) and valid_point(a)):
+                        continue
+                    home_line, away_line = float(h["point"]), float(a["point"])
+                    if abs(home_line + away_line) > 1e-6:
+                        continue
+                    spread_rows.append((home_line, float(h["price"]), float(a["price"]), updated))
+                elif key == "h2h":
+                    h, a = named.get(home), named.get(away)
+                    if not (valid_price(h) and valid_price(a)):
+                        continue
+                    draw = named.get("Draw")
+                    draw_price = float(draw["price"]) if valid_price(draw) else None
+                    h2h_rows.append((float(h["price"]), float(a["price"]), draw_price, updated))
+                elif key == "totals":
+                    over, under = named.get("Over"), named.get("Under")
+                    if not (valid_price(over) and valid_price(under) and valid_point(over) and valid_point(under)):
+                        continue
+                    total_line = float(over["point"])
+                    if abs(total_line - float(under["point"])) > 1e-6:
+                        continue
+                    total_rows.append((total_line, float(over["price"]), float(under["price"]), updated))
+
         markets: dict = {}
-        if sp_h and sp_a:
-            line = median(p for p, _ in sp_h)
-            markets["spread"] = {
-                "line": line,
-                "price_home": _avg([pr for p, pr in sp_h if p == line] or [pr for _, pr in sp_h]),
-                "price_away": _avg([pr for p, pr in sp_a if p == line] or [pr for _, pr in sp_a]),
-                "best_home": max(p for p, _ in sp_h), "best_away": min(p for p, _ in sp_a),
-                "n_books": len(sp_h),
+        if spread_rows:
+            line = median(row[0] for row in spread_rows)
+            same = [row for row in spread_rows if row[0] == line]
+            if same:
+                markets["spread"] = {
+                    "line": line,
+                    "price_home": _avg([row[1] for row in same]),
+                    "price_away": _avg([row[2] for row in same]),
+                    "best_home": max(row[0] for row in same),
+                    "best_away": min(row[0] for row in same),
+                    "n_books": len(same),
+                    "fetched_at": min(row[3] for row in same),
+                }
+        if h2h_rows:
+            markets["h2h"] = {
+                "price_home": max(row[0] for row in h2h_rows),
+                "price_away": max(row[1] for row in h2h_rows),
+                "price_draw": max((row[2] for row in h2h_rows if row[2] is not None), default=None),
+                "n_books": len(h2h_rows),
+                "fetched_at": min(row[3] for row in h2h_rows),
             }
-        if h2h_h and h2h_a:
-            markets["h2h"] = {"price_home": max(h2h_h), "price_away": max(h2h_a),
-                              "price_draw": max(h2h_d) if h2h_d else None, "n_books": len(h2h_h)}
-        if tot:
-            line = median(p for _, p, _ in tot)
-            ov = [pr for n, p, pr in tot if n == "Over" and p == line]
-            un = [pr for n, p, pr in tot if n == "Under" and p == line]
-            if ov and un:
-                markets["totals"] = {"line": line, "price_home": _avg(ov), "price_away": _avg(un), "n_books": len(ov)}
-        for api_key, market_name in (("spreads", "spread"), ("h2h", "h2h"), ("totals", "totals")):
-            if market_name in markets and market_updates[api_key]:
-                # La hora conservadora es la más antigua de las cuotas agregadas, no la hora de descarga.
-                markets[market_name]["fetched_at"] = min(market_updates[api_key])
-        return {"ext_id": ev["id"], "home": home, "away": away, "kickoff": _parse_dt(ev["commence_time"]), "markets": markets}
+        if total_rows:
+            line = median(row[0] for row in total_rows)
+            same = [row for row in total_rows if row[0] == line]
+            if same:
+                markets["totals"] = {
+                    "line": line,
+                    "price_home": _avg([row[1] for row in same]),
+                    "price_away": _avg([row[2] for row in same]),
+                    "n_books": len(same),
+                    "fetched_at": min(row[3] for row in same),
+                }
+        return {"ext_id": ev["id"], "home": home, "away": away,
+                "kickoff": _parse_dt(ev["commence_time"]), "markets": markets}
 
 
 def _avg(xs: list) -> Optional[float]:
