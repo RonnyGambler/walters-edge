@@ -200,6 +200,96 @@ def reserve_daily_budget(key: str, limit: int, ttl: int = 172800) -> Optional[in
         raise
 
 
+
+def reserve_budget_batch(budgets: list[tuple[str, int, int, int]]) -> Optional[list[int]]:
+    """Atomically reserve multiple shared budget counters or reserve none.
+
+    Each item is (key, limit, ttl, amount). All counters are committed together.
+    """
+    if not isinstance(budgets, list) or not budgets:
+        raise ValueError("budgets must be a non-empty list")
+    normalized, seen = [], set()
+    for item in budgets:
+        if not isinstance(item, tuple) or len(item) != 4:
+            raise ValueError("each budget must be a (key, limit, ttl, amount) tuple")
+        key, limit, ttl, amount = item
+        if not isinstance(key, str) or not key or key in seen:
+            raise ValueError("budget keys must be unique non-empty strings")
+        for value, label in ((limit, "limit"), (ttl, "ttl"), (amount, "amount")):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise ValueError(f"budget {label} must be a positive integer")
+        seen.add(key)
+        normalized.append((key, limit, ttl, amount))
+
+    if _r is not None:
+        script = """
+        local counts = {}
+        for i, key in ipairs(KEYS) do
+            local current = tonumber(redis.call('GET', key) or '0')
+            if not current or current < 0 or current % 1 ~= 0 then
+                return redis.error_reply('invalid budget counter')
+            end
+            local limit = tonumber(ARGV[(i - 1) * 3 + 1])
+            local amount = tonumber(ARGV[(i - 1) * 3 + 3])
+            if current + amount > limit then return {0} end
+            counts[i] = current + amount
+        end
+        for i, key in ipairs(KEYS) do
+            redis.call('SET', key, counts[i], 'EX', tonumber(ARGV[(i - 1) * 3 + 2]))
+        end
+        return counts
+        """
+        try:
+            args = []
+            for _, limit, ttl, amount in normalized:
+                args.extend((limit, ttl, amount))
+            result = _r.eval(script, len(normalized), *[x[0] for x in normalized], *args)
+            if not result or int(result[0]) == 0:
+                return None
+            return [int(x) for x in result]
+        except Exception as exc:
+            logj("error", "budget_batch_reservation_failed", keys=[x[0] for x in normalized], error=str(exc))
+            raise
+
+    from sqlalchemy import select, text
+    from .db import SessionLocal
+    from .models import KvCache
+    ordered = sorted(normalized, key=lambda item: item[0])
+    try:
+        with SessionLocal() as db:
+            for key, _, _, _ in ordered:
+                db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:budget_key))"), {"budget_key": key})
+            rows = {key: db.scalar(select(KvCache).where(KvCache.key == key).with_for_update())
+                    for key, _, _, _ in ordered}
+            now = _now()
+            current = {}
+            for key, _, _, _ in normalized:
+                row = rows[key]
+                value = row.value if row is not None and (row.expires_at is None or row.expires_at > now) else 0
+                if isinstance(value, dict):
+                    value = value.get("count", 0)
+                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                    raise ValueError(f"stored budget counter is invalid: {key}")
+                current[key] = value
+            if any(current[key] + amount > limit for key, limit, _, amount in normalized):
+                db.commit()
+                return None
+            counts = []
+            for key, limit, ttl, amount in normalized:
+                count, row = current[key] + amount, rows[key]
+                expiry = now + dt.timedelta(seconds=ttl)
+                if row is None:
+                    db.add(KvCache(key=key, value=count, expires_at=expiry))
+                else:
+                    row.value, row.expires_at = count, expiry
+                counts.append(count)
+            db.commit()
+            return counts
+    except Exception as exc:
+        logj("error", "budget_batch_reservation_failed", keys=[x[0] for x in normalized], error=str(exc))
+        raise
+
+
 def try_lock(name: str, ttl: int = 300) -> Optional[str]:
     """Acquire a distributed owner-token lock. Fail closed if its shared backend is unavailable."""
     key = f"lock:{name}"
