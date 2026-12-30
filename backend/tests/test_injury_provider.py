@@ -21,3 +21,14 @@ def test_local_injury_provider_returns_matching_rows(monkeypatch):
     provider = FileInjuryProvider()
     assert provider.fetch(sport="NFL") == rows
     assert provider.health_check() is True
+
+
+def test_api_football_injury_status_does_not_guess_unknown_as_out():
+    from app.ingest.injuries import status_from_text
+
+    assert status_from_text("", "") == "unknown"
+    assert status_from_text("Unrecognized", "") == "unknown"
+    assert status_from_text("Missing Fixture", "") == "out"
+    assert status_from_text("Questionable", "Ankle") == "questionable"
+    assert status_from_text("Doubtful", "Knee") == "doubtful"
+    assert status_from_text("Probable", "") == "probable"
