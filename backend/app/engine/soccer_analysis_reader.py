@@ -247,11 +247,16 @@ def read_soccer_analysis_evidence(
 
             source = shadow.source_snapshot if isinstance(shadow.source_snapshot, dict) else {}
             feature = shadow.feature_snapshot if isinstance(shadow.feature_snapshot, dict) else {}
-            home_ids = _positive_ids(source.get("home_team_fixture_ids"))
-            away_ids = _positive_ids(source.get("away_team_fixture_ids"))
-            league_ids = _positive_ids(feature.get("league_fixture_ids"))
+            raw_home_ids = source.get("home_team_fixture_ids")
+            raw_away_ids = source.get("away_team_fixture_ids")
+            raw_league_ids = feature.get("league_fixture_ids")
+            if not all(isinstance(value, list) for value in (raw_home_ids, raw_away_ids, raw_league_ids)):
+                raise ValueError("shadow snapshot fixture ID domains must be lists")
+            home_ids = _positive_ids(raw_home_ids)
+            away_ids = _positive_ids(raw_away_ids)
+            league_ids = _positive_ids(raw_league_ids)
             all_ids = sorted(set(home_ids + away_ids + league_ids + ([match.fixture_id] if isinstance(match.fixture_id, int) and not isinstance(match.fixture_id, bool) and match.fixture_id > 0 else [])))
-            if not all_ids or len(home_ids) != len(source.get("home_team_fixture_ids", [])) or len(away_ids) != len(source.get("away_team_fixture_ids", [])) or len(league_ids) != len(feature.get("league_fixture_ids", [])):
+            if not all_ids or len(home_ids) != len(raw_home_ids) or len(away_ids) != len(raw_away_ids) or len(league_ids) != len(raw_league_ids):
                 raise ValueError("shadow snapshot contains missing or invalid fixture IDs")
 
             matches = list(session.scalars(
