@@ -93,3 +93,47 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 - No se consumieron créditos ni se añadieron proveedores/dependencias.
 - No se cambió `player_values.json`, `InjuryRec`, motores, stakes ni modelos live.
 - No se creó migración ni se desplegó nada.
+
+
+## 9. Auditoría estática del contrato API-Football para player stats y lineups (30 dic 2026)
+
+**Alcance:** lectura del código de staging y documentación pública oficial; no se ejecutaron peticiones a la API, no se usó una clave y no se consultó el dashboard de la cuenta. Por tanto, esta sección define campos documentados y límites publicados, pero no certifica cobertura efectiva de una competición/temporada concreta de WolfEdge.
+
+### Endpoints y campos documentados
+
+| Endpoint | Identidad y datos | Uso previsto / límite |
+|---|---|---|
+| `GET /leagues?id={league}&season={year}` | Devuelve la temporada y `coverage`, incluidos `fixtures.lineups`, `fixtures.statistics_fixtures`, `fixtures.statistics_players`, `players` e `injuries`. | Consultar primero por cada pareja liga-temporada. `true` es cobertura declarada, no garantía de que cada partido tenga datos completos. |
+| `GET /fixtures/lineups?fixture={id}` | Por equipo: `team.id`, formación, entrenador y sus IDs; `startXI` y suplentes con `id`, nombre, dorsal, posición y cuadrícula. | Alineación de partido. La respuesta puede estar vacía antes de publicación; no convertir una respuesta vacía en «sin cambios» ni en alineación confirmada. La documentación de API-Football indica que la disponibilidad suele ser próxima al kickoff y puede variar por competición. |
+| `GET /fixtures/players?fixture={id}` | Estadísticas por jugador y equipo; incluye `games.minutes`, titularidad/entrada como suplente, posición, rating, goles, asistencias, tiros, pases, tackles, duelos, dribbles, faltas, tarjetas y penaltis. | Fuente de rendimiento por partido; solo después de que el partido tenga estadísticas publicadas y con control de campos nulos. |
+| `GET /players?league={id}&season={year}&page={n}` | Perfil del jugador con ID estable del proveedor y bloques de estadísticas de temporada por equipo/competición: apariciones, alineaciones, minutos y métricas ofensivas/defensivas. | Importación estacional, no sustituto de las observaciones por partido. Respuesta paginada; documentación oficial indica 20 jugadores por página y que el plan Free de 2026 permite acceder solo a las tres primeras páginas. |
+| `GET /players/squads?team={id}` | Plantilla actual y jugador ID, nombre, dorsal y posición. | Referencia para roster actual; no constituye un roster histórico ni confirma disponibilidad para un partido. |
+
+### Comparación con la implementación de WolfEdge en este HEAD
+
+- `ApiFootball.fixture_stats()` solo consume `/fixtures/statistics` y normaliza métricas agregadas por equipo (xG, córners y tarjetas).
+- `ApiFootballStats.fetch()` expone actualmente `fixtures_between`, `last_fixtures`, `fixture_stats` y `h2h`; no expone `/fixtures/lineups`, `/fixtures/players`, `/players` ni `/players/squads`.
+- `FixtureStatsSync` y `sync_fixture_stats()` solo certifican el intento/cobertura de estadísticas de equipo. No certifican player stats ni lineups.
+- `InjuryRec` sigue sin guardar `provider_player_id`. Aunque el endpoint de lesiones devuelve ID de jugador, `injuries_on()` lo elimina al normalizar; conserva solo ID/nombre del equipo y nombre/tipo/motivo del jugador.
+- No existe en el repositorio una observación append-only de rendimiento por jugador ni un historial versionado de alineaciones. La identidad de equipo puede reutilizar `Team.api_id`; el partido puede vincularse mediante el `Match.fixture_id` canónico, sujeto a comprobar reciprocidad y deporte/competición.
+
+### Restricciones de cobertura y coste relevantes
+
+- La cobertura se declara por liga y temporada, no debe inferirse a partir de otra temporada ni de otra competición. Incluso con un flag `true`, API-Football advierte que puede faltar información de partidos o campos individuales.
+- La guía oficial publicada el 26 oct 2026 indica que el plan Free disponible en 2026 limita el histórico a las temporadas Year-4 a Year-2 y el acceso a `/players` a las tres primeras páginas. La guía de inicio indica 20 resultados por página. Estos límites deben confirmarse en el dashboard de la cuenta antes de diseñar un importador real; no se ha comprobado la cuenta ni se ha solicitado ninguna página.
+- El presupuesto interno de WolfEdge permanece en 85 peticiones/día. Una importación completa de jugadores por liga puede superar ampliamente ese presupuesto; no se debe incorporar al ciclo de 30 minutos ni recorrer páginas automáticamente.
+- La guía oficial describe que `GET /fixtures?id=...` puede incluir bloques `events`, `lineups`, `statistics` y `players` y que el parámetro `ids` puede agrupar hasta 20 fixtures cuando el plan lo permite. Esta opción debe verificarse con el plan real antes de usarla; no se ha añadido al cliente.
+
+### Decisión técnica
+
+1. No añadir todavía migraciones ni polling. Primero crear un inventario de cobertura por las seis competiciones prioritarias y temporada, usando únicamente información disponible localmente o documentación; la cobertura efectiva por liga/temporada queda **pendiente de verificación con el proveedor**.
+2. Mantener separados los datasets: `player_game_observations` para rendimiento por partido; snapshots append-only de lineups; historial de lesiones. Compartir IDs/provenance/temporalidad, no mezclar semánticas.
+3. Clave natural mínima candidata para observación de partido: proveedor + fixture ID + team ID + player ID + tipo de dato/versión de observación. Rechazar filas sin IDs o con equipo ajeno al fixture.
+4. Guardar `observed_at` de WolfEdge y `available_at` del proveedor cuando exista evidencia; si API-Football no expone cuándo publicó un registro, no inventar ese timestamp. Para backtests, no tratar `fetched_at` como hora histórica de publicación.
+5. Lineups: guardar por separado estado de cobertura (`covered`, `not_covered`, `not_yet_published`, `empty_unknown`, `provider_error`) y cada snapshot observado; solo etiquetar confirmado cuando el proveedor devuelva ambos equipos y XI completos con IDs válidos.
+6. Temporada `/players` puede servir como control agregado y roster histórico, pero no reconstruye por sí sola la cronología de minutos ni qué información estaba disponible antes de cada kickoff. Las observaciones de partido son la base preferida para modelar contribución individual.
+7. SOC continúa primero. NBA permanece bloqueado por selección de proveedor/crosswalk; no reutilizar este contrato de campos de fútbol como si fuera universal.
+
+**Fuentes públicas consultadas (documentación del proveedor):**
+- [API-Football: How to get started with API-Football (13 mar 2026)](https://www.api-football.com/news/post/how-to-get-started-with-api-football-the-complete-beginners-guide) — estructura de respuestas, paginación de `/players`, 20 filas por página y límites del plan Free.
+- [API-Football: How to get all data from a league (26 oct 2026)](https://www.api-football.com/news/post/how-to-get-all-data-from-a-league-with-api-football) — cobertura por liga-temporada, player stats, fixture details, temporadas del plan Free y acceso paginado.
