@@ -365,3 +365,27 @@ Esta semántica evita tanto duplicar un mismo scope accidentalmente dentro del l
 La captura append-only de las secciones 10.14–10.15 **no sustituye** el flujo legacy de lesiones ni se consume todavía en predicciones. El registry actual sigue invocando el contrato legacy `fetch()`; `refresh_injuries()` actualiza la tabla reemplazable `InjuryRec`, y el cálculo de contexto de jugadores consulta ese snapshot por equipo dentro de la ventana previa al kickoff. El método `fetch_reports()` y el caller de persistencia append-only son interfaces separadas y no están conectados al registry, scheduler, `InjuryRec`, motores SOC/NBA, shadow collection ni Top 5.
 
 Por tanto, las observaciones append-only **no deben interpretarse como features activas**, ni sus registros como evidencia de que el motor ya usa un historial de lesiones. Tampoco se debe convertir el historial en un snapshot de consumo mediante una lectura directa sin resolver primero identidad canónica jugador/equipo/fixture, cobertura, frescura, temporalidad, conflictos y ausencia de informes. La integración futura deberá definir explícitamente la proyección temporal que corresponde a cada kickoff, evitar doble contabilización con el snapshot legacy y probar que ningún dato observado después del cutoff llega al motor. Hasta superar esos gates, el almacenamiento es una frontera de captura/auditoría aislada, no una mejora predictiva ni una fuente de picks.
+
+
+### 10.17 Proyección temporal offline de contexto de lesiones (aislada)
+
+Se añadió `backend/app/engine/player_context_projection.py` como contrato puro para proyectar evidencia de lesiones ya capturada sobre un fixture concreto. No realiza I/O, no resuelve nombres, no consulta tablas, no adquiere datos y no está conectado a `Data.players()`, `WaltersCore`, registry, scheduler, shadow collection, Top 5 ni predicciones live.
+
+La función exige:
+- identidad explícita del fixture: deporte, Match ID, equipos canónicos distintos, kickoff y mapa exacto de IDs de fixture por proveedor;
+- cutoff timezone-aware estrictamente anterior al kickoff;
+- extracción observada estrictamente antes del cutoff;
+- fixture de proveedor exacto y crosswalks explícitos de jugador/equipo con estado `verified`;
+- equipo canónico perteneciente a uno de los dos equipos del fixture;
+- estado normalizado dentro del vocabulario permitido;
+- si la fuente proporciona `provider_published_at`, también debe ser anterior al cutoff.
+
+Reglas de interpretación:
+- `complete` describe el alcance de la consulta al proveedor, no garantiza que se hayan publicado informes médicos de todos los jugadores. La ausencia de una fila **nunca significa que el jugador esté sano o disponible**.
+- `empty_unknown`, `not_covered` y `provider_error` no crean observaciones ni disponibilidad sintética.
+- `partial` puede conservar observaciones individualmente verificadas, pero la proyección queda `provisional`.
+- Identidad sin verificar, fixture no mapeado, equipo ajeno y observaciones fuera del cutoff se excluyen y dejan motivo auditable.
+- Dos estados distintos para el mismo jugador/equipo canónico generan `conflict`; no se sobrescribe silenciosamente una observación con otra. Observaciones repetidas con el mismo estado conservan la más reciente que siga siendo pre-cutoff.
+- Un resultado sin observaciones queda `unknown`; no se completa con una lista de jugadores sanos.
+
+Los tests offline cubren identidad, fixture y equipo, cutoff exacto/post-cutoff, publicación posterior, cobertura parcial/vacía/error, ausencia desconocida, conflictos y duplicados del mismo estado. Este contrato es solo una primera proyección de lesiones; no resuelve todavía el crosswalk persistente de jugador ni el diseño de proyección de alineaciones/minutos. No se han añadido migraciones, llamadas a proveedores, backfills ni cambios al motor actual.
