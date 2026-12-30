@@ -80,22 +80,26 @@ def persist_captured_injury_reports(
     *,
     provider: str,
     normalizer_version: str,
+    capture_metadata: list[Mapping[str, Any]] | None = None,
     clock: Callable[[], dt.datetime] | None = None,
     fetch_model,
     observation_model,
 ) -> list[dict[str, Any]]:
-    """Persist a pre-captured list of scoped reports, one transaction per scope.
+    """Persist pre-captured scopes independently, with replay-safe identities.
 
-    This function performs no acquisition. It validates the entire batch shape
-    and rejects duplicate scope identities before the first write. Each report
-    gets its own fetch_id and capture timestamp. Persistence is intentionally
-    per-report rather than one giant transaction: a failed scope cannot erase
-    successful independent scopes, and the returned order matches input order.
+    Pass the returned fetch_id/observed_at pairs as capture_metadata when
+    retrying this same batch after an application-level interruption. A new
+    acquisition must omit or replace that metadata and receives new identities.
     """
     if not isinstance(reports, list):
         raise ValueError("reports must be a list")
+    if capture_metadata is not None:
+        if not isinstance(capture_metadata, list) or len(capture_metadata) != len(reports):
+            raise ValueError("capture_metadata must match the reports list")
     seen_scopes = set()
-    for report in reports:
+    seen_fetch_ids = set()
+    validated_metadata = []
+    for index, report in enumerate(reports):
         if not isinstance(report, Mapping):
             raise ValueError("every report must be a mapping")
         scope = (
@@ -104,23 +108,52 @@ def persist_captured_injury_reports(
             report.get("season"),
             report.get("query_date"),
         )
-        if any(value is None for value in scope):
-            raise ValueError("every report must contain a complete extraction scope")
+        sport, league_api_id, season, query_date = scope
+        if (
+            not isinstance(sport, str) or not sport.strip()
+            or isinstance(league_api_id, bool) or not isinstance(league_api_id, int) or league_api_id <= 0
+            or isinstance(season, bool) or not isinstance(season, int) or season <= 0
+            or not isinstance(query_date, str) or not query_date.strip()
+        ):
+            raise ValueError("every report must contain a valid complete extraction scope")
         if scope in seen_scopes:
             raise ValueError("duplicate extraction scope in report batch")
         seen_scopes.add(scope)
 
+        if capture_metadata is None:
+            validated_metadata.append(None)
+            continue
+        metadata = capture_metadata[index]
+        if not isinstance(metadata, Mapping):
+            raise ValueError("each capture metadata entry must be a mapping")
+        fetch_id = metadata.get("fetch_id")
+        observed_at = metadata.get("observed_at")
+        if not isinstance(fetch_id, str) or not fetch_id.strip():
+            raise ValueError("capture metadata fetch_id must be a non-empty string")
+        if fetch_id in seen_fetch_ids:
+            raise ValueError("capture metadata fetch_ids must be unique")
+        if (
+            not isinstance(observed_at, dt.datetime)
+            or observed_at.tzinfo is None
+            or observed_at.utcoffset() is None
+        ):
+            raise ValueError("capture metadata observed_at must be a timezone-aware datetime")
+        seen_fetch_ids.add(fetch_id)
+        validated_metadata.append({"fetch_id": fetch_id, "observed_at": observed_at})
+
     results = []
-    for report in reports:
+    for report, metadata in zip(reports, validated_metadata):
+        kwargs = metadata or {}
         results.append(
             persist_captured_injury_report(
                 report,
                 session_factory,
                 provider=provider,
                 normalizer_version=normalizer_version,
-                clock=clock,
+                clock=clock if metadata is None else None,
                 fetch_model=fetch_model,
                 observation_model=observation_model,
+                **kwargs,
             )
         )
     return results

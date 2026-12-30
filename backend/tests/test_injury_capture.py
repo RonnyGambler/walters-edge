@@ -169,3 +169,79 @@ def test_batch_rejects_duplicate_scope_before_any_write(session_factory):
     with session_factory() as session:
         assert session.query(InjuryReportFetch).count() == 0
         assert session.query(InjuryReportObservation).count() == 0
+
+
+def test_batch_retry_reuses_returned_capture_metadata_without_duplicates(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    reports = [_report(), {**_report(), "league": "la_liga", "league_api_id": 140}]
+    ticks = iter([CAPTURED_AT, CAPTURED_AT + dt.timedelta(seconds=1)])
+    kwargs = dict(
+        provider="api_football",
+        normalizer_version="injuries-v1",
+        fetch_model=InjuryReportFetch,
+        observation_model=InjuryReportObservation,
+    )
+    first = persist_captured_injury_reports(
+        reports, session_factory, clock=lambda: next(ticks), **kwargs,
+    )
+    metadata = [
+        {
+            "fetch_id": item["fetch_id"],
+            "observed_at": dt.datetime.fromisoformat(item["observed_at"]),
+        }
+        for item in first
+    ]
+    retry = persist_captured_injury_reports(
+        reports, session_factory, capture_metadata=metadata, **kwargs,
+    )
+
+    assert [item["status"] for item in first] == ["inserted", "inserted"]
+    assert [item["status"] for item in retry] == ["already_persisted", "already_persisted"]
+    assert [item["fetch_id"] for item in retry] == [item["fetch_id"] for item in first]
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 2
+        assert session.query(InjuryReportObservation).count() == 2
+
+
+@pytest.mark.parametrize("metadata", [
+    [{"fetch_id": "only-one", "observed_at": CAPTURED_AT}],
+    [
+        {"fetch_id": "same", "observed_at": CAPTURED_AT},
+        {"fetch_id": "same", "observed_at": CAPTURED_AT},
+    ],
+    [
+        {"fetch_id": "one", "observed_at": CAPTURED_AT},
+        {"fetch_id": "two", "observed_at": "2026-12-30T13:00:00Z"},
+    ],
+])
+def test_batch_rejects_invalid_retry_metadata_before_any_write(session_factory, metadata):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    reports = [_report(), {**_report(), "league": "la_liga", "league_api_id": 140}]
+    with pytest.raises(ValueError, match="capture_metadata"):
+        persist_captured_injury_reports(
+            reports,
+            session_factory,
+            provider="api_football",
+            normalizer_version="injuries-v1",
+            capture_metadata=metadata,
+            fetch_model=InjuryReportFetch,
+            observation_model=InjuryReportObservation,
+        )
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 0
+
+
+def test_empty_batch_returns_empty_without_opening_a_session(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    result = persist_captured_injury_reports(
+        [],
+        session_factory,
+        provider="api_football",
+        normalizer_version="injuries-v1",
+        fetch_model=InjuryReportFetch,
+        observation_model=InjuryReportObservation,
+    )
+    assert result == []
