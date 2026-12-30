@@ -145,3 +145,10 @@ Se documentó `docs/fixture-identity-contract.md` tras revisar estáticamente el
 Hallazgos relevantes: la constraint actual `(league, ext_id)` no incluye proveedor ni deporte; el upsert genérico puede unir por equipos/kickoff ±14 horas sin un crosswalk auditable; y el upsert SOC actualiza atributos de calendario en la fila operacional. Por ello, no se debe ampliar a multi-provider ni cambiar unicidad sin perfilar colisiones y definir compatibilidad.
 
 **Estado:** contrato documental, sin cambios de ORM/runtime/migraciones, sin SQL ni inspección de datos, sin llamadas a proveedores ni backfills. Pendiente aprobación de dominio, namespaces oficiales por proveedor y plan de persistencia aditiva.
+### Follow-up P0 — auditoría de compatibilidad de identidad de fixtures (30 de diciembre de 2026)
+
+Se completó el mapa estático de dependencias desde Match hasta cuotas, estadísticas, predicciones, NBA history y settlement. La PK local Match.id se comparte con OddsSnap, Prediction, ModelPrediction y ShadowPrediction y debe permanecer estable. TeamStat y FixtureStatsSync todavía dependen de IDs numéricos con namespaces incompletos; NBA observations conservan IDs externos por proveedor pero no se conectan a Match mediante crosswalk; OddsSnap es un snapshot mutable y el settlement SOC toma el resultado actual de Match.
+
+La auditoría recomienda persistencia aditiva y resolución namespaced antes de upsert, sin fuzzy matching. Los merges no reescriben match_id históricos. El historial de cuotas y la corrección de settlement necesitan contratos explícitos antes de usarse para backtests/reevaluación.
+
+**Estado:** documentado en `docs/fixture-identity-compatibility-audit.md`. Revisión estática únicamente; sin SQL/DB inspection, cambios runtime/schema, migraciones, backfills ni proveedores.
