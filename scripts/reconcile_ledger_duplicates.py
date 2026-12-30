@@ -141,36 +141,79 @@ def apply_month(month: str) -> dict:
     canonical, archived, _manifest = inspect_month(month)
     quarantine_dir = os.path.join(ledger.DATA, "ledger_quarantine")
     os.makedirs(quarantine_dir, exist_ok=True)
-    archive_path = os.path.join(quarantine_dir, month + "-duplicates.json")
+    base_archive_path = os.path.join(quarantine_dir, month + "-duplicates.json")
+    archive_paths = sorted(
+        os.path.join(quarantine_dir, filename)
+        for filename in os.listdir(quarantine_dir)
+        if filename.startswith(month + "-duplicates") and filename.endswith(".json")
+    )
 
     existing_rows: list[dict] = []
-    if os.path.exists(archive_path):
+    for archive_path in archive_paths:
         with open(archive_path, "r", encoding="utf-8") as stream:
             existing = json.load(stream)
-        if not isinstance(existing, dict) or existing.get("month") != month or not isinstance(existing.get("entries"), list):
+        if (
+            not isinstance(existing, dict)
+            or existing.get("month") != month
+            or not isinstance(existing.get("entries"), list)
+        ):
             raise ValueError("invalid existing quarantine archive: " + archive_path)
-        existing_rows = existing["entries"]
+        existing_rows.extend(existing["entries"])
 
     if not archived and not existing_rows:
         return {"month": month, "canonical": len(canonical), "duplicates": 0}
 
-    merged, manifest = _merge_quarantine_rows(month, canonical, existing_rows, archived)
-    archive = {
-        "month": month,
-        "reason": "Repeated future-month registrations before the ledger preloaded all slate months.",
-        "policy": "Keep the earliest registered_at entry; preserve every later pending zero-stake duplicate here.",
-        "canonical_count": len(canonical),
-        "duplicate_count": len(merged),
-        "groups": manifest,
-        "entries": merged,
-    }
+    existing_hashes = [item.get("entry", {}).get("hash") for item in existing_rows]
+    if len(existing_hashes) != len(set(existing_hashes)):
+        raise ValueError("duplicate hash already appears across quarantine shards: " + month)
 
-    # Write the archive first. If a later write fails, rerunning this command is
-    # safe: existing hashes are merged idempotently instead of aborting.
-    ledger.atomic_write(
-        archive_path,
-        json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n",
-    )
+    merged, manifest = _merge_quarantine_rows(month, canonical, existing_rows, archived)
+    new_rows = [
+        item for item in archived
+        if item["entry"]["hash"] not in set(existing_hashes)
+    ]
+
+    if len(merged) <= 1000:
+        # Keep the original single-file layout for small archives and existing tests.
+        archive = {
+            "month": month,
+            "reason": "Repeated future-month registrations before the ledger preloaded all slate months.",
+            "policy": "Keep the earliest registered_at entry; preserve every later pending zero-stake duplicate here.",
+            "canonical_count": len(canonical),
+            "duplicate_count": len(merged),
+            "groups": manifest,
+            "entries": merged,
+        }
+        ledger.atomic_write(
+            base_archive_path,
+            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+        )
+    elif new_rows:
+        # Large historical archives are append-only shards so a small delta never
+        # requires rewriting a multi-megabyte quarantine file.
+        shard_rows, shard_manifest = _merge_quarantine_rows(month, canonical, [], new_rows)
+        index = 1
+        while True:
+            shard_path = os.path.join(
+                quarantine_dir, f"{month}-duplicates-extra-{index:03d}.json"
+            )
+            if not os.path.exists(shard_path):
+                break
+            index += 1
+        archive = {
+            "month": month,
+            "reason": "Additional duplicate registrations preserved in an append-only quarantine shard.",
+            "policy": "Keep the earliest registered_at entry; preserve every later pending zero-stake duplicate here.",
+            "canonical_count": len(canonical),
+            "duplicate_count": len(shard_rows),
+            "groups": shard_manifest,
+            "entries": shard_rows,
+        }
+        ledger.atomic_write(
+            shard_path,
+            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+        )
+
     if archived:
         ledger.save_month(month, canonical)
 
@@ -184,13 +227,13 @@ def apply_month(month: str) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     ledger.atomic_write(
         os.path.join(ledger.DATA, "ledger_summary.json"),
-        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\n",
+        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\\n",
     )
     return {
         "month": month,
         "canonical": len(canonical),
         "duplicates": len(merged),
-        "archive": os.path.relpath(archive_path, os.path.dirname(ledger.DATA)),
+        "archive_shards": len(archive_paths) + (1 if new_rows and len(merged) > 1000 else 0),
     }
 
 def main() -> int:
