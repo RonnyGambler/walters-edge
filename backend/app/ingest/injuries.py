@@ -1,4 +1,4 @@
-"""Proveedores de lesiones. Interfaz común: fetch() -> lista de dicts
+""""Proveedores de lesiones. Interfaz común: fetch() -> lista de dicts
 
     {"sport", "team" (nombre), "player", "position", "status", "is_qb", "value", "backup_value"}
 
@@ -15,6 +15,7 @@ import json
 import os
 
 from .api_football import ApiFootball, LEAGUE_IDS, season_for
+from .base import SourceError
 
 _DATA = os.path.join(os.path.dirname(__file__), "..", "data")
 
