@@ -86,8 +86,11 @@ def observation(**overrides):
 
 
 def project(rows, *, players=None, teams=None, affiliations_rows=None):
+    fixture_data = fixture()
+    if any(row.get("provider") == "other_provider" for row in rows):
+        fixture_data["provider_fixture_ids"]["other_provider"] = "fx-9"
     return project_canonical_player_observations(
-        fixture(),
+        fixture_data,
         rows,
         player_crosswalk_rows=player_rows() if players is None else players,
         team_crosswalk_rows=team_rows() if teams is None else teams,
