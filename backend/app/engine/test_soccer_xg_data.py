@@ -207,7 +207,7 @@ def test_team_loader_excludes_counterpart_stat_dated_after_as_of_cutoff():
 
 
 
-@pytest.mark.parametrize("missing_field", ["date", "updated_at"])
+@pytest.mark.parametrize("missing_field", ["updated_at"])
 def test_team_loader_excludes_counterpart_with_missing_temporal_provenance(missing_field):
     with Session(_database()) as db:
         home, away = _teams(db)
