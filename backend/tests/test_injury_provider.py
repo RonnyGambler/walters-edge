@@ -102,6 +102,8 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
     assert reports[1]["result_count"] == 1
     assert reports[1]["rows"][0]["player_api_id"] == 8123
     assert reports[1]["rows"][0]["status_raw"] == "Questionable"
+    assert "error" not in reports[0]
+    assert "error" not in reports[1]
     assert reports[2]["coverage_status"] == "provider_error"
     assert reports[2]["result_count"] is None
     assert reports[2]["rows"] == []
@@ -112,3 +114,29 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
     assert all(report["season"] is not None for report in reports)
     assert len({report["query_date"] for report in reports}) == 3
     assert all("observed_at" not in report for report in reports)
+
+    
+def test_soc_injury_fetch_reports_sanitizes_malformed_provider_values(monkeypatch):
+    from app.ingest import injuries as injury_module
+
+    class FakeApiFootball:
+        def injuries_on(self, league, date):
+            return [{
+                "team_api_id": 39,
+                "player_api_id": 8123,
+                "fixture_api_id": 777,
+                "team": "Example FC",
+                "player": "Example Player",
+                "type": "Questionable",
+                "reason": "Ankle",
+            }]
+
+    monkeypatch.setattr(injury_module, "ApiFootball", FakeApiFootball)
+    monkeypatch.setattr(injury_module, "_load", lambda name, default: {"SOC": {"Example Player": "not-a-number"}})
+    reports = injury_module.ApiFootballInjuries().fetch_reports(leagues=["epl"], days=1)
+
+    assert len(reports) == 1
+    assert reports[0]["coverage_status"] == "provider_error"
+    assert reports[0]["error_code"] == "SOURCE_ERROR"
+    assert reports[0]["rows"] == []
+    assert "error" not in reports[0]
