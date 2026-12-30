@@ -40,6 +40,58 @@ class CacheFallbackTests(unittest.TestCase):
         self.assertIsNone(cache._memory_get("lock:refresh"))
 
 
+class AtomicBudgetBatchTests(unittest.TestCase):
+    def test_redis_reserves_multiple_counters_atomically(self):
+        class FakeRedis:
+            def __init__(self):
+                self.values = {}
+                self.calls = 0
+
+            def eval(self, script, numkeys, *args):
+                self.calls += 1
+                keys, argv = args[:numkeys], args[numkeys:]
+                counts = []
+                for i, key in enumerate(keys):
+                    current = int(self.values.get(key, 0))
+                    limit = int(argv[i * 3])
+                    amount = int(argv[i * 3 + 2])
+                    if current + amount > limit:
+                        return [0]
+                    counts.append(current + amount)
+                for i, key in enumerate(keys):
+                    self.values[key] = counts[i]
+                return counts
+
+        fake = FakeRedis()
+        with patch.object(cache, "_r", fake):
+            self.assertEqual(cache.reserve_budget_batch([
+                ("month", 10, 3600, 3), ("day", 4, 3600, 3)
+            ]), [3, 3])
+            self.assertIsNone(cache.reserve_budget_batch([
+                ("month", 10, 3600, 2), ("day", 4, 3600, 2)
+            ]))
+        self.assertEqual(fake.values, {"month": 3, "day": 3})
+        self.assertEqual(fake.calls, 2)
+
+    def test_budget_batch_rejects_duplicate_or_invalid_counters(self):
+        with patch.object(cache, "_r", None):
+            for budgets in (
+                [("same", 5, 60, 1), ("same", 5, 60, 1)],
+                [("bad", 5, 60, True)],
+                [],
+            ):
+                with self.subTest(budgets=budgets), self.assertRaises(ValueError):
+                    cache.reserve_budget_batch(budgets)
+
+    def test_redis_batch_backend_failure_fails_closed(self):
+        class BrokenRedis:
+            def eval(self, *args):
+                raise ConnectionError("redis unavailable")
+        with patch.object(cache, "_r", BrokenRedis()):
+            with self.assertRaises(ConnectionError):
+                cache.reserve_budget_batch([("month", 10, 3600, 1), ("day", 4, 3600, 1)])
+
+
 if __name__ == "__main__":
     unittest.main()
 
