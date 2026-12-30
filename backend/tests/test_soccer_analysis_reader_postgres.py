@@ -96,9 +96,10 @@ def test_reader_pins_repeatable_read_snapshot_across_concurrent_match_update():
             match = db.get(Match, match_id)
             if record is not None:
                 db.delete(record)
+                db.flush()
             if match is not None:
                 db.delete(match)
-            db.flush()
+                db.flush()
             for team_id in (home.id, away.id):
                 team = db.get(Team, team_id)
                 if team is not None:
