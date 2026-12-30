@@ -195,7 +195,7 @@ def test_duplicate_player_observation_from_two_providers_is_retained_as_provisio
         "source_record_id": "lineup-2",
     }
     result = project(
-        [observation(), second],
+        [observation(source_record_id=None), {**second, "source_record_id": None}],
         players=player_rows() + [{
             **player_rows()[0],
             "provider": "other_provider",
