@@ -284,3 +284,8 @@ La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_
 - Las constraints de DB deberán reflejar esta semántica con unique constraint por `fetch_id` + identidad provider + hash/version; los nullable del fixture requieren una estrategia explícita de NULLS NOT DISTINCT o clave normalizada para evitar duplicados en PostgreSQL. No fijar esa constraint hasta decidir la versión PostgreSQL soportada.
 
 **Límite actual detectado:** `ApiFootballInjuries.fetch()` aplana todas las respuestas de liga/día en una sola lista. Cuando una consulta devuelve cero filas, la frontera `registry.call()` no conserva una entidad que permita saber qué liga/día se consultó ni distinguir vacío de consulta omitida. Para implementar el contrato se deberá cambiar la interfaz de captura de lesiones o añadir una ruta nueva que devuelva resultados por consulta (incluidos vacíos y errores) sin romper el adaptador legacy. No inferir el historial de cobertura a partir de la lista aplanada.
+
+
+### 10.7 Interfaz de captura por consulta añadida en staging
+
+Se añadió `ApiFootballInjuries.fetch_reports()` como interfaz paralela y no conectada al pipeline live. Devuelve una entrada por liga/día con `league_api_id`, `season`, `query_date`, `coverage_status`, `result_count`, `rows` y error sanitizado. Las respuestas vacías se marcan `empty_unknown`; respuestas con datos sin prueba de exhaustividad se marcan `partial`; `SourceError` se representa como `provider_error`. No establece `observed_at`: ese timestamp debe asignarlo el futuro caller de persistencia al recibir la respuesta. El método legacy `fetch()` no se ha cambiado y continúa devolviendo la lista plana consumida por el registry.
