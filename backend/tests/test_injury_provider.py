@@ -63,3 +63,51 @@ def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
     assert rows[0]["status_raw"] == "Questionable"
     assert rows[0]["reason_raw"] == "Ankle"
     assert rows[0]["status"] == "questionable"
+
+
+def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monkeypatch):
+    from app.ingest import injuries as injury_module
+
+    class FakeApiFootball:
+        def __init__(self):
+            self.calls = 0
+
+        def injuries_on(self, league, date):
+            self.calls += 1
+            if self.calls == 1:
+                return []
+            if self.calls == 2:
+                return [{
+                    "team_api_id": 39,
+                    "player_api_id": 8123,
+                    "fixture_api_id": 777,
+                    "league_api_id": 39,
+                    "season": 2026,
+                    "query_date": date.isoformat(),
+                    "team": "Example FC",
+                    "player": "Example Player",
+                    "type": "Questionable",
+                    "reason": "Ankle",
+                }]
+            raise SourceError("synthetic provider failure")
+
+    monkeypatch.setattr(injury_module, "ApiFootball", FakeApiFootball)
+    reports = injury_module.ApiFootballInjuries().fetch_reports(leagues=["epl"], days=3)
+
+    assert len(reports) == 3
+    assert reports[0]["coverage_status"] == "empty_unknown"
+    assert reports[0]["result_count"] == 0
+    assert reports[0]["rows"] == []
+    assert reports[1]["coverage_status"] == "partial"
+    assert reports[1]["result_count"] == 1
+    assert reports[1]["rows"][0]["player_api_id"] == 8123
+    assert reports[1]["rows"][0]["status_raw"] == "Questionable"
+    assert reports[2]["coverage_status"] == "provider_error"
+    assert reports[2]["result_count"] is None
+    assert reports[2]["rows"] == []
+    assert "synthetic provider failure" in reports[2]["error"]
+    assert all(report["league"] == "epl" for report in reports)
+    assert all(report["league_api_id"] == 39 for report in reports)
+    assert all(report["season"] is not None for report in reports)
+    assert len({report["query_date"] for report in reports}) == 3
+    assert all("observed_at" not in report for report in reports)
