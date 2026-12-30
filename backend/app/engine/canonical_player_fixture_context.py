@@ -13,6 +13,30 @@ from .team_identity import resolve_player_team_affiliation, resolve_team_identit
 
 _ALLOWED_OBSERVATION_TYPES = frozenset({"injury", "lineup", "player_stats"})
 _ALLOWED_COVERAGE = frozenset({"complete", "partial"})
+_ALLOWED_INJURY_STATUS = frozenset({"out", "questionable", "doubtful", "probable", "unknown"})
+
+
+def _normalize_facts(observation: Mapping, observation_type: str) -> dict:
+    """Keep only typed, normalized player facts; never persist raw provider blobs."""
+    facts = {}
+    if observation_type == "injury":
+        status = observation.get("status_normalized")
+        if status not in _ALLOWED_INJURY_STATUS:
+            raise ValueError("injury observation requires supported status_normalized")
+        facts["status_normalized"] = status
+    if observation_type == "lineup":
+        starter = observation.get("is_starter")
+        if starter is not None and not isinstance(starter, bool):
+            raise ValueError("lineup is_starter must be boolean or null")
+        facts["is_starter"] = starter
+    if observation_type in {"lineup", "player_stats"}:
+        minutes = observation.get("minutes_played")
+        if minutes is not None and (
+            not isinstance(minutes, int) or isinstance(minutes, bool) or minutes < 0
+        ):
+            raise ValueError("minutes_played must be a non-negative integer or null")
+        facts["minutes_played"] = minutes
+    return facts
 
 
 def _timestamp(value, label: str) -> dt.datetime:
@@ -181,6 +205,7 @@ def project_canonical_player_observations(
             ),
             "coverage_status": coverage,
             "source_record_id": observation.get("source_record_id"),
+            "facts": _normalize_facts(observation, observation_type),
         }
         previous = accepted.get(key)
         if previous is None:
