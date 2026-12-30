@@ -78,6 +78,8 @@ def project_player_minutes_history(
         if observed_at >= cutoff:
             rejected.append("observed_at_or_after_cutoff")
             continue
+        if observed_at < played_at:
+            raise ValueError("finalized player statistics cannot be observed before the historical fixture")
         if row.get("match_status") != "final":
             rejected.append("historical_match_not_final")
             continue
