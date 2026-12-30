@@ -212,6 +212,34 @@ def test_duplicate_player_observation_from_two_providers_is_retained_as_provisio
     assert len(result["observations"][0]["evidence"]) == 2
 
 
+def test_conflicting_injury_facts_from_two_providers_are_conflict():
+    second = {
+        **observation(
+            provider="other_provider",
+            provider_fixture_id="fx-9",
+            observation_type="injury",
+            status_normalized="questionable",
+            source_record_id="injury-2",
+        ),
+    }
+    result = project(
+        [observation(observation_type="injury", status_normalized="out"), second],
+        players=player_rows() + [{
+            **player_rows()[0],
+            "provider": "other_provider",
+            "provider_player_id": "p-5",
+        }],
+        teams=team_rows() + [{
+            **team_rows()[0],
+            "provider": "other_provider",
+            "provider_team_id": "t-1",
+        }],
+    )
+    assert result["status"] == "conflict"
+    assert result["observations"][0]["status"] == "conflict"
+    assert result["observations"][0]["reason"] == "cross_provider_fact_conflict"
+
+
 def test_conflicting_provider_team_resolution_is_not_silently_selected():
     overlapping = team_rows() + [{
         **team_rows()[0],
