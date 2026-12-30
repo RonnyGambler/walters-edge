@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -383,15 +383,15 @@ class InjuryReportObservation(Base):
             "uq_injury_report_observation_fixture_known",
             "fetch_id", "provider_player_id", "provider_team_id", "provider_fixture_id",
             unique=True,
-            postgresql_where=(__import__("sqlalchemy").text("provider_fixture_id IS NOT NULL")),
-            sqlite_where=(__import__("sqlalchemy").text("provider_fixture_id IS NOT NULL")),
+            postgresql_where=(text("provider_fixture_id IS NOT NULL")),
+            sqlite_where=(text("provider_fixture_id IS NOT NULL")),
         ),
         Index(
             "uq_injury_report_observation_fixture_null",
             "fetch_id", "provider_player_id", "provider_team_id",
             unique=True,
-            postgresql_where=(__import__("sqlalchemy").text("provider_fixture_id IS NULL")),
-            sqlite_where=(__import__("sqlalchemy").text("provider_fixture_id IS NULL")),
+            postgresql_where=(text("provider_fixture_id IS NULL")),
+            sqlite_where=(text("provider_fixture_id IS NULL")),
         ),
         Index("ix_injury_report_observation_player", "provider_player_id"),
         Index("ix_injury_report_observation_team", "provider_team_id"),
