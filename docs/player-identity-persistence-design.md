@@ -167,3 +167,59 @@ Se contrastó el diseño con el árbol completo del repositorio y `backend/app/m
 No se debe implementar aún `canonical_players`, tablas de crosswalk ni FKs de afiliación. Primero se requiere una especificación independiente de entidad canónica de jugador y de scopes de afiliación, con ejemplos explícitos para SOC y NBA. Después se podrán definir claves, constraints, migración y reader read-only.
 
 Esta revisión es estática y no consultó ninguna base de datos, no cargó mappings, no llamó proveedores ni ejecutó backfills. No modifica el estado de P0: la resolución offline y sus pruebas están implementadas, pero la persistencia real sigue bloqueada por decisiones de dominio y aprobación.
+
+
+## 11. Propuesta de resolución para el modelo canónico y afiliaciones
+
+Esta propuesta reduce la ambigüedad sin convertir el diseño en una migración. Se debe validar antes de implementar:
+
+### 11.1 Entidad canónica de jugador
+
+- Tratar `Player` como **participante deportivo canónico**, no como un expediente de identidad civil.
+- Cada entidad pertenece a un deporte (`sport`); su ID interno es estable y no depende de ningún proveedor.
+- Mantener atributos de presentación mínimos y revisables (por ejemplo, nombre visible y estado del registro). No usar nombre, dorsal, fecha de nacimiento ni similitud textual como clave de unión.
+- No almacenar datos personales innecesarios. Las diferencias de nombre/alias y los perfiles duplicados deben quedar como evidencia de revisión del crosswalk, no como heurística automática.
+- La consolidación de dos perfiles canónicos debe ser un proceso auditado y versionado; no reutilizar ni reciclar IDs internos.
+
+Esto permite que SOC y NBA compartan la infraestructura de identidad sin forzar que sus atributos, estadísticas o afiliaciones sean iguales.
+
+### 11.2 Separar relación con el equipo de elegibilidad para un partido
+
+Una sola afiliación temporal no representa correctamente todos los casos. En SOC pueden coexistir contrato con un club, cesión a otro, inscripción en una competición y convocatoria de selección nacional. En NBA también hay que distinguir roster, contrato/estado de plantilla y elegibilidad efectiva, sin inferir minutos o participación.
+
+Por ello, el contrato futuro debe distinguir al menos:
+
+- **Tipo de relación:** por ejemplo `club_roster`, `national_team`, `academy`, `reserve_team`, `loan_parent` y `loan_host`. La taxonomía final debe validarse con ejemplos de proveedores y competición.
+- **Scope de competición:** una clave canónica de competición cuando la relación dependa de inscripción/registro específico; ausencia de scope significa relación general de equipo, no cobertura universal de toda competición.
+- **Vigencia deportiva y conocimiento:** `valid_from`, `valid_to`, `recorded_at`, con la misma semántica bitemporal.
+- **Evidencia y aprobación:** fuente, hash, revisión y eventos append-only.
+
+La consulta que prepara contexto de un partido deberá incluir deporte, competición, instante de kickoff y equipo canónico esperado. Solo relaciones compatibles con ese contexto podrán acreditar la afiliación para ese partido. Si más de un equipo resulta elegible dentro del mismo contexto, se devuelve `conflict`; no se escoge el más reciente ni el que coincida por nombre.
+
+### 11.3 Implicaciones para los resolvers offline
+
+El resolver actual `resolve_player_team_affiliation` filtra por jugador y deporte y espera una única afiliación. Ese contrato es deliberadamente estricto, pero no puede representar simultaneidad legítima entre tipos de relación o competiciones distintas.
+
+Antes de persistir afiliaciones reales, su siguiente versión deberá recibir un scope explícito (como mínimo competición y tipo de relación, o un objeto de contexto equivalente). El resultado debe separar:
+
+- relación contractual/administrativa;
+- roster o inscripción de competición;
+- elegibilidad para el fixture objetivo.
+
+No se debe considerar que una relación contractual demuestra que el jugador estaba convocado, alineado o disponible para jugar. Esas evidencias pertenecen a observaciones de roster/lineup y mantienen su propio cutoff temporal.
+
+### 11.4 Casos de aceptación que deben probarse antes de migrar
+
+1. Un jugador SOC inscrito en un club y convocado por una selección nacional en periodos coincidentes no genera conflicto si el fixture y el tipo de relación seleccionan un único contexto.
+2. Un jugador cedido tiene relación histórica con el club de origen y relación deportiva con el club receptor; la elegibilidad se resuelve por competición y fecha, sin borrar la relación anterior.
+3. Un jugador SOC aparece con equipo principal y equipo reserva: la resolución para un fixture del primer equipo no debe aceptar automáticamente la afiliación de reserva.
+4. Una inscripción específica de competición no se extrapola a otra competición o temporada.
+5. Una transferencia o cambio de equipo conocido después del feature cutoff no reescribe el conocimiento disponible antes del cutoff.
+6. Dos relaciones aprobadas incompatibles para el mismo fixture/contexto producen `conflict` y bloquean la proyección.
+7. En NBA, un jugador asignado entre equipo NBA y filial/desarrollo requiere scope y evidencia específicos; no se infiere que estar asociado al club matriz lo hace elegible para cualquier partido.
+
+### 11.5 Decisión que sigue abierta
+
+La propuesta no fija todavía la taxonomía final de tipos de relación ni el catálogo canónico de competiciones. Deben validarse contra fuentes reales y reglas de registro de SOC/NBA antes de definir enums, FK, índices de exclusión o migraciones. La ausencia actual de un modelo canónico de competición también impide inventar una FK de competición en esta etapa.
+
+**Resultado:** hay una dirección de diseño concreta para continuar la revisión, pero todavía no existe autorización ni base suficiente para crear tablas, migraciones o mappings reales.
