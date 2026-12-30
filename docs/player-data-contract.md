@@ -434,3 +434,19 @@ La proyección conserva un conjunto pequeño de hechos normalizados, no el paylo
 
 
 Si dos proveedores aportan la misma clase de observación para el mismo jugador, la proyección conserva ambas referencias como `duplicate_cross_provider` provisional para revisión; no suma minutos ni duplica al jugador. Si discrepan en el estado normalizado de lesión o en el indicador de titularidad, el resultado pasa a `conflict` y conserva ambas evidencias. Las diferencias de minutos entre capturas se mantienen como duplicidad provisional, no se promedian ni se fusionan automáticamente.
+
+
+### 10.20 Agregación no aditiva de evidencia por jugador (offline)
+
+Se añadió `backend/app/engine/player_context_fusion.py` para agrupar la proyección canónica por `canonical_player_id`, manteniendo una sola entrada de jugador y separando evidencia de lesiones, alineaciones y estadísticas/minutos. No genera ratings, probabilidades, features ni recomendaciones.
+
+Reglas:
+- cada jugador aparece una sola vez por fixture;
+- cada dominio conserva sus registros de evidencia y referencias de proveedor;
+- minutos de proveedores/capturas distintas nunca se suman ni promedian;
+- duplicados multi-proveedor quedan en una colección de revisión separada;
+- conflictos de identidad/equipo o de hechos se conservan y elevan el estado a `conflict`;
+- una proyección vacía permanece `unknown`, nunca disponible/sana;
+- la función no muta la entrada.
+
+Este contrato reduce el riesgo de doble conteo, pero no decide aún qué observación es la mejor fuente para una feature productiva. La selección de fuente, la ventana de minutos, la semántica de titularidad, la relevancia de cada estado de lesión y el valor predictivo incremental requieren evaluación OOS por deporte/competición. El módulo permanece desconectado de los motores, scheduler, shadow collection, Top 5 y live.
