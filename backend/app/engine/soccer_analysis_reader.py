@@ -124,6 +124,7 @@ def _snapshot_observations_match(
     rows_by_fixture: dict[int, list[TeamStat]],
     matches_by_fixture: dict[int, list[Match]],
     team_id: int,
+    expected_fixture_ids: list[int],
 ) -> bool:
     observations = snapshot.get(key)
     if not isinstance(observations, list):
@@ -163,7 +164,7 @@ def _snapshot_observations_match(
             or float(row.xg_against) != float(item["xg_against"])
         ):
             return False
-    return len(ids) == len(set(ids))
+    return len(ids) == len(set(ids)) and set(ids) == set(expected_fixture_ids)
 
 
 def _domain_pair_status(
@@ -397,12 +398,14 @@ def read_soccer_analysis_evidence(
             # Frozen team observations must still match the exact persisted rows
             # admitted by the model. This is stricter than sync-state validation.
             if domains[0]["status"] == "complete" and not _snapshot_observations_match(
-                source, "home_team_observations", rows_by_fixture, matches_by_fixture, home.id
+                source, "home_team_observations", rows_by_fixture, matches_by_fixture,
+                home.id, domains[0]["fixture_ids"]
             ):
                 domains[0]["status"] = "unknown"
                 domains[0]["reason"] = "home_team_snapshot_mismatch"
             if domains[1]["status"] == "complete" and not _snapshot_observations_match(
-                source, "away_team_observations", rows_by_fixture, matches_by_fixture, away.id
+                source, "away_team_observations", rows_by_fixture, matches_by_fixture,
+                away.id, domains[1]["fixture_ids"]
             ):
                 domains[1]["status"] = "unknown"
                 domains[1]["reason"] = "away_team_snapshot_mismatch"

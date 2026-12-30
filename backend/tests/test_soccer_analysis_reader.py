@@ -9,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.db import Base
 from app.engine.soccer_analysis_reader import (
     _league_baseline_snapshot_matches,
+    _snapshot_observations_match,
     read_soccer_analysis_evidence,
 )
 from app.models import Match, ShadowPrediction, Team
@@ -182,3 +183,30 @@ def test_league_baseline_snapshot_mismatch_stays_unverified():
         "home_multiplier": math.exp((2 / 32) * math.log(2.0)),
     }
     assert not _league_baseline_snapshot_matches(feature, [1, 2], matches, rows)
+
+
+def test_team_observations_must_match_exact_frozen_fixture_id_set():
+    matches = {
+        1: [SimpleNamespace(kickoff=dt.datetime(2026, 11, 1, tzinfo=UTC))],
+        2: [SimpleNamespace(kickoff=dt.datetime(2026, 11, 2, tzinfo=UTC))],
+    }
+    rows = {
+        1: [SimpleNamespace(team_id=11, date=dt.datetime(2026, 11, 1, tzinfo=UTC),
+                            xg_for=1.2, xg_against=0.8)],
+        2: [SimpleNamespace(team_id=11, date=dt.datetime(2026, 11, 2, tzinfo=UTC),
+                            xg_for=1.4, xg_against=0.6)],
+    }
+    snapshot = {
+        "home_team_observations": [
+            {"fixture_id": 1, "played_at": "2026-11-01T00:00:00+00:00",
+             "xg_for": 1.2, "xg_against": 0.8},
+            {"fixture_id": 2, "played_at": "2026-11-02T00:00:00+00:00",
+             "xg_for": 1.4, "xg_against": 0.6},
+        ]
+    }
+    assert _snapshot_observations_match(
+        snapshot, "home_team_observations", rows, matches, 11, [1, 2]
+    )
+    assert not _snapshot_observations_match(
+        snapshot, "home_team_observations", rows, matches, 11, [1]
+    )
