@@ -57,3 +57,10 @@ No live provider backfill, paid API call, crosswalk migration, calibration activ
 - [ ] Domain owner approval of taxonomy, cardinality, role assignments and double-approval thresholds.
 - [ ] Verify source licensing, permitted evidence fields, retention and deletion requirements.
 - [ ] Only after explicit approval: revise resolver contract, design persistence constraints/migrations and implement a read-only adapter. No runtime/schema changes were made.
+
+
+### Static resolver/reader boundary review
+
+- [x] Reviewed the offline player/team identity and affiliation resolver boundary; documented that approved-row filtering, active canonical-player validation, global event-ID uniqueness, coverage semantics and fixture eligibility belong to the future read-only adapter/domain contract.
+- [x] Confirmed no runtime change is currently justified; keep resolver signature and behavior unchanged until the domain contract and source policy are approved.
+- [ ] Approve the relation-scoped resolver contract and reader acceptance tests before any persistence implementation.
