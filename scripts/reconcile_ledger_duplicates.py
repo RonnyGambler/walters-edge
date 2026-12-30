@@ -186,7 +186,7 @@ def apply_month(month: str) -> dict:
         }
         ledger.atomic_write(
             base_archive_path,
-            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n",
         )
     elif new_rows:
         # Large historical archives are append-only shards so a small delta never
@@ -211,7 +211,7 @@ def apply_month(month: str) -> dict:
         }
         ledger.atomic_write(
             shard_path,
-            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\\n",
+            json.dumps(archive, ensure_ascii=False, separators=(",", ":")) + "\n",
         )
 
     if archived:
@@ -227,7 +227,7 @@ def apply_month(month: str) -> dict:
     now = dt.datetime.now(dt.timezone.utc)
     ledger.atomic_write(
         os.path.join(ledger.DATA, "ledger_summary.json"),
-        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\\n",
+        json.dumps(ledger.summary(all_entries, now), ensure_ascii=False, indent=1) + "\n",
     )
     return {
         "month": month,
