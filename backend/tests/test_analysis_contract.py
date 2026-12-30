@@ -36,7 +36,7 @@ def test_invalid_probability_rejected(value):
  with pytest.raises(ValueError):validate_analysis_envelope(p)
 def test_shadow_cannot_claim_validated_calibration():
  p=payload();p["model"]["calibration_status"]="validated";p["model"]["calibration_version"]="cal-v1";p["model"]["calibration_scope"]="SOC:1x2"
- with pytest.raises(ValueError,match="shadow"):validate_analysis_envelope(p)
+ with pytest.raises(ValueError,match="evaluated_oos"):validate_analysis_envelope(p)
 def test_observed_market_requires_bookmaker_count():
  p=payload();p["market"]={"status":"observed","provider":"odds","fetched_at":NOW.isoformat(),"bookmaker_count":0}
  with pytest.raises(ValueError,match="bookmaker_count"):validate_analysis_envelope(p)
