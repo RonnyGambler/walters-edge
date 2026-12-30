@@ -150,12 +150,17 @@ def attach_player_minutes_history(player_context: Mapping, minutes_history: Mapp
         copied["historical_minutes"] = dict(history) if history is not None else None
         attached.append(copied)
 
-    statuses = {row.get("status") for row in history_players}
+    attached_history = [
+        player["historical_minutes"]
+        for player in attached
+        if player["historical_minutes"] is not None
+    ]
+    statuses = {row.get("status") for row in attached_history}
     if "conflict" in statuses:
         history_status = "conflict"
-    elif "provisional" in statuses or minutes_history.get("status") == "provisional":
+    elif "provisional" in statuses:
         history_status = "provisional"
-    elif not history_players:
+    elif not attached_history:
         history_status = "unknown"
     else:
         history_status = "available"
