@@ -329,3 +329,104 @@ El resolver debe devolver estados separados por dimensión: identidad, relación
 - La migración de esquema se diseñará después de aprobar taxonomía, ciclo de vida, catálogo, permisos, retención/licencias y plan de rollback.
 
 **Estado de esta especificación:** propuesta técnica para revisión. No fija enums definitivos, no crea claves ni tablas, no modifica código runtime y no autoriza migraciones o backfills.
+
+
+## 14. Taxonomía candidata de hechos jugador-equipo y jugador-competición
+
+Esta taxonomía es una propuesta de dominio para revisión; no es un enum aprobado. La regla central es modelar hechos con sujetos, objetos y semántica distintos, en vez de usar una única fila genérica de "afiliación" para todo.
+
+### 14.1 Familias de hechos
+
+| Familia candidata | Relación / objeto | Qué permite afirmar | Qué NO permite afirmar |
+|---|---|---|---|
+| `contractual_association` | Player ↔ Team | Existe una relación contractual/administrativa documentada | Registro en competición, roster activo, convocatoria o elegibilidad |
+| `club_squad_membership` | Player ↔ Team | El jugador pertenece al grupo/plantilla del club según la fuente y el periodo | Inscripción en toda competición, titularidad o disponibilidad |
+| `national_team_membership` | Player ↔ National Team | Relación con una selección en el scope temporal documentado | Convocatoria para un partido concreto ni participación |
+| `academy_membership` | Player ↔ Academy Team | Pertenencia a una estructura de academia/formación | Elegibilidad para primer equipo o equipo reserva |
+| `reserve_squad_membership` | Player ↔ Reserve Team | Pertenencia al equipo reserva/filial identificado | Elegibilidad automática para el primer equipo |
+| `development_assignment` | Player ↔ Development/Affiliate Team | Asignación documentada a una estructura de desarrollo | Que el jugador esté habilitado para cualquier partido de la organización matriz |
+| `loan_relationship` | Player ↔ Loan record con club parent y host | Cesión documentada, preservando club de origen y receptor | Que el receptor haya inscrito al jugador o que una competición lo declare elegible |
+| `competition_registration` | Player ↔ Competition Edition (y, si aplica, Team) | Inscripción registrada para una edición concreta | Convocatoria, inclusión en lineup o minutos |
+| `fixture_selection` | Player ↔ Fixture/Team | Selección/convocatoria reportada para el fixture y cutoff | Titularidad o participación efectiva |
+| `fixture_lineup` | Player ↔ Fixture/Team + role | Alineación publicada/reportada (titular o suplente) | Minutos reales, salvo que exista una observación separada de participación |
+
+Las familias pueden compartir infraestructura de eventos y procedencia, pero no deben compartir una semántica que convierta automáticamente un hecho en otro. En particular, `competition_registration`, `fixture_selection` y `fixture_lineup` tienen objetos y granularidad propios; no son simples variantes de contrato.
+
+### 14.2 Cesiones y movimientos
+
+La cesión debe representarse como una relación/evento compuesto que identifique, cuando la evidencia lo permita:
+- jugador;
+- club de origen (parent/lender);
+- club receptor (host/borrower);
+- inicio y fin de la cesión;
+- competición/edición o restricciones documentadas;
+- fecha en que WolfEdge conoció el hecho;
+- fuente, estado de revisión y referencias a correcciones.
+
+No crear dos afiliaciones genéricas que impliquen que ambos clubes son elegibles de forma equivalente. El club de origen puede conservar una relación contractual, mientras el receptor puede tener roster/registro deportivo; cada afirmación se evalúa por separado y la elegibilidad requiere evidencia específica. Si la fuente solo acredita "loan" sin aclarar el estado de registro o elegibilidad, mantener esos estados como desconocidos.
+
+### 14.3 Scope y cardinalidad
+
+- Las relaciones generales Player-Team se consultan por deporte, equipo, tipo de hecho, vigencia deportiva y cutoff de conocimiento.
+- Los hechos de inscripción requieren `competition_edition_id`; si la fuente solo ofrece competición sin temporada/edición verificable, no se debe inventar la edición.
+- Los hechos de fixture requieren `fixture_id` canónico y equipo del fixture; no se extrapolan a otros partidos.
+- Los hechos de selección nacional se mantienen en su propio scope y no colisionan con una afiliación de club por coexistir temporalmente.
+- Las asignaciones a academia, reserva o desarrollo identifican el equipo concreto; no se heredan por pertenecer a una organización matriz.
+- Un conflicto solo existe entre hechos incompatibles para el mismo jugador, deporte, objeto/contexto, tipo de hecho y cutoff. La cardinalidad permitida debe documentarse por familia; no aplicar una exclusión global a todas las relaciones Player-Team.
+- La ausencia de un hecho no prueba su negación, salvo que la fuente y su cobertura permitan registrar una ausencia confirmada con procedencia y cutoff propios.
+
+### 14.4 Estados de evidencia independientes
+
+Para cada fixture, mantener como mínimo:
+1. identidad del jugador;
+2. identidad del equipo/competición/fixture;
+3. relación general o contractual;
+4. roster/inscripción;
+5. selección/lineup;
+6. elegibilidad documentada;
+7. cobertura y frescura de la fuente.
+
+Cada dimensión debe poder ser `verified`, `unresolved`, `conflict`, `stale`, `insufficient_coverage` o `not_applicable`, según el contrato que se apruebe. `not_applicable` no debe usarse para ocultar ausencia de cobertura. Ningún estado positivo se hereda de una dimensión a otra.
+
+## 15. Revisión humana, permisos y doble control
+
+Propuesta mínima de separación de funciones, pendiente de decisión del propietario del dominio:
+
+- **Contributor**: captura evidencia y propone perfiles/eventos; no aprueba sus propias propuestas.
+- **Reviewer**: verifica namespace, fuente, vigencia, scope, contradicciones y cobertura; puede solicitar cambios o rechazar con motivo.
+- **Approver**: autoriza que el evento revisado entre en el conjunto consultable; debe ser distinto del contributor.
+- **Identity steward / administrator**: gestiona estados de perfiles canónicos y cuarentena; no puede convertir una identidad ambigua en activa sin evidencia y revisión.
+- **Auditor**: lectura de eventos, decisiones, hashes y trazabilidad; sin permisos de mutación.
+
+### 15.1 Casos que requieren doble aprobación
+
+Se propone exigir dos aprobadores distintos, además del autor, para:
+- fusionar dos perfiles canónicos;
+- deshacer/corregir una fusión;
+- cambiar un crosswalk aprobado que afecte a múltiples temporadas o fixtures históricos;
+- resolver una colisión entre IDs externos reciclados;
+- retirar o sustituir un mapping con impacto sobre datos ya usados por evaluaciones;
+- modificar reglas de namespace o alcance que puedan cambiar la resolución de muchos registros.
+
+Las altas ordinarias y mappings de bajo riesgo podrían usar un aprobador independiente, siempre que la evidencia sea suficiente y no existan conflictos. Un evento de riesgo elevado debe permanecer en cuarentena si no hay segundo aprobador disponible; nunca degradar silenciosamente el control.
+
+### 15.2 Auditoría y separación de credenciales
+
+- Registrar actor, rol efectivo, decisión, timestamp del servidor, motivo, evidencia/hash y versión del normalizador.
+- No permitir que un mismo actor actúe como contributor y único approver de un mismo evento.
+- Las correcciones y revocaciones deben crear nuevos eventos; los eventos históricos aprobados no se editan ni borran.
+- Los permisos de lectura del motor son read-only y no incluyen aprobar, fusionar, corregir ni revocar.
+- Las cuentas de servicio no pueden aprobar mappings ni perfiles.
+- Las políticas de retención y borrado contractual deben tener un proceso auditado independiente; append-only no prevalece sobre obligaciones legales o licencias.
+
+### 15.3 Decisiones aún necesarias
+
+Antes de convertir esta propuesta en enums o tablas, el propietario debe confirmar:
+- si Contributor/Reviewer/Approver serán roles separados o combinaciones con controles equivalentes;
+- quién puede crear/activar/retirar perfiles canónicos;
+- qué operaciones concretas exigen doble aprobación;
+- qué evidencia y fuentes están permitidas para cada familia;
+- qué retención, borrado y acceso exige cada licencia;
+- qué estados deben bloquear completamente una feature o permitir solo contexto descriptivo.
+
+**Estado:** propuesta documental. No hay permisos configurados, usuarios designados, workflow de aprobación ni cambios de runtime. No se han consultado proveedores ni se han creado mappings.
