@@ -28,14 +28,18 @@ def _load(name: str, default):
 
 
 def status_from_text(kind: str, reason: str = "") -> str:
-    t = f"{kind} {reason}".lower()
+    t = f"{kind or ''} {reason or ''}".strip().lower()
+    if not t:
+        return "unknown"
     if "doubt" in t:
         return "doubtful"
     if "question" in t or "day to day" in t:
         return "questionable"
     if "probable" in t:
         return "probable"
-    return "out"          # 'Missing Fixture', suspensión, lesión confirmada...
+    if any(term in t for term in ("missing fixture", "out", "injur", "suspend", "unavailable", "not available", "absent")):
+        return "out"
+    return "unknown"
 
 
 class ApiFootballInjuries:
