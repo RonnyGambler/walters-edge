@@ -3,7 +3,10 @@ import copy
 
 import pytest
 
-from app.engine.player_context_fusion import aggregate_player_fixture_evidence
+from app.engine.player_context_fusion import (
+    aggregate_player_fixture_evidence,
+    attach_player_minutes_history,
+)
 
 
 def projection(*, status="available", observations=None):
@@ -130,3 +133,62 @@ def test_input_projection_is_not_mutated():
     before = copy.deepcopy(source)
     aggregate_player_fixture_evidence(source)
     assert source == before
+
+
+
+def minutes_history(*, match_id=77, rows=None, status="available"):
+    return {
+        "contract": "player_minutes_history.v1",
+        "match_id": match_id,
+        "status": status,
+        "players": rows or [],
+    }
+
+
+def history_row(player=501, *, status="available"):
+    return {
+        "canonical_player_id": player,
+        "appearances": [{"canonical_fixture_id": 1, "minutes_played": 90}],
+        "appearances_count": 1,
+        "minutes_known_count": 1,
+        "minutes_total": 90,
+        "minutes_mean": 90.0,
+        "minutes_coverage": "complete",
+        "status": status,
+    }
+
+
+def test_attaches_history_only_to_exact_current_canonical_roster_members():
+    current = aggregate_player_fixture_evidence(projection(observations=[
+        observation(player=501),
+        observation(player=502, kind="injury", facts={"status_normalized": "out"}),
+    ]))
+    history = minutes_history(rows=[history_row(501), history_row(999)])
+    result = attach_player_minutes_history(current, history)
+    assert result["minutes_history_status"] == "available"
+    assert result["minutes_history_attached_count"] == 1
+    assert result["players"][0]["historical_minutes"]["minutes_total"] == 90
+    assert result["players"][1]["historical_minutes"] is None
+
+
+def test_history_conflict_and_unknown_are_preserved_not_imputed():
+    current = aggregate_player_fixture_evidence(projection(observations=[observation()]))
+    conflict = attach_player_minutes_history(
+        current,
+        minutes_history(rows=[history_row(status="conflict")], status="conflict"),
+    )
+    assert conflict["minutes_history_status"] == "conflict"
+    unknown = attach_player_minutes_history(current, minutes_history())
+    assert unknown["minutes_history_status"] == "unknown"
+    assert unknown["players"][0]["historical_minutes"] is None
+
+
+def test_minutes_history_join_requires_matching_fixture_and_unique_player_rows():
+    current = aggregate_player_fixture_evidence(projection(observations=[observation()]))
+    with pytest.raises(ValueError, match="match IDs"):
+        attach_player_minutes_history(current, minutes_history(match_id=88))
+    with pytest.raises(ValueError, match="one row per"):
+        attach_player_minutes_history(
+            current,
+            minutes_history(rows=[history_row(501), history_row(501)]),
+        )
