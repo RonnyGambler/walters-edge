@@ -106,3 +106,26 @@ def test_provider_cache_key_never_contains_api_secret():
     assert result == [{"key": "sport"}]
     assert cache_store
     assert all("api-secret-value" not in key for key in cache_store)
+
+
+
+def test_legacy_odds_client_rejects_untrusted_or_unpaired_spreads(monkeypatch):
+    client = TheOddsApiClient(key="test-key")
+    payload = [{
+        "id": "event-legacy", "home_team": "Home", "away_team": "Away",
+        "commence_time": "2026-12-30T20:00:00Z",
+        "bookmakers": [
+            {"markets": [{"key": "spreads", "outcomes": [
+                {"name": "Home", "point": -3.5, "price": 1.91},
+                {"name": "Away", "point": 3.5, "price": 1.91},
+            ]}]},
+        ],
+    }]
+
+    async def fake_get(path, params, kind, url=None):
+        return payload
+
+    monkeypatch.setattr(client, "get", fake_get)
+    result = asyncio.run(client.spreads("basketball_nba", "us"))
+    assert result["data"] == []
+    assert result["data_completeness"] is False
