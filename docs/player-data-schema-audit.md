@@ -198,3 +198,14 @@ Hallazgos que condicionan el esquema:
 - Las observaciones no deben alimentar team_state() ni Data.players() en la primera fase; primero almacenamiento aislado, cobertura, crosswalk y evaluación shadow.
 
 El contrato detallado se encuentra en docs/player-data-contract.md, sección 10. Es una propuesta, no una implementación. No se han añadido modelos, migraciones, workers, llamadas al proveedor ni cambios en DB. Próximo trabajo: concretar la matriz de estados de cobertura y los casos de idempotencia mediante pruebas puramente sintéticas antes de proponer Alembic.
+
+
+### 13.1 Hallazgo adicional: se pierde el alcance de consultas vacías
+
+`ApiFootballInjuries.fetch()` recorre cada combinación de liga y día, invoca `injuries_on()` y concatena todas las filas en una sola lista. La interfaz `fetch() -> list` no devuelve un registro por consulta. En consecuencia:
+
+- Si una liga/día devuelve `[]`, el hecho de que esa consulta se ejecutó y quedó vacía desaparece.
+- Si varias ligas/días se mezclan, una fila no lleva un identificador de extracción/lote que permita reconstruir inequívocamente su consulta de origen; los campos `league` y `query_date` ayudan para filas positivas, pero no representan scopes vacíos ni errores.
+- La capa registry/pipeline solo recibe la lista plana, por lo que no puede distinguir una consulta omitida, una respuesta vacía ni una consulta que falló entre otras exitosas.
+
+La primera implementación append-only debe introducir un resultado por consulta (`fetch scope + rows + outcome`) o una interfaz paralela, sin romper el contrato legacy de lista. Debe conservar incluso scopes vacíos y fallidos. La matriz `complete/partial/empty_unknown/not_covered/provider_error` y la clave de idempotencia por `fetch_id` se especifican en la sección 10.5–10.6 de `docs/player-data-contract.md`.
