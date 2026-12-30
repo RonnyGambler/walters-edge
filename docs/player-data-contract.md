@@ -55,7 +55,7 @@ No almacenar fecha de nacimiento, nacionalidad u otros datos personales si no so
 
 Restricción candidata: unicidad de `(sport, provider, provider_player_id, valid_from)`; impedir dos vínculos `verified` solapados para el mismo ID proveedor. No imponer unicidad global de `player_id` por proveedor: un jugador puede tener varios IDs en distintas fuentes.
 
-**Resolución:** API-Football expone `player.id` en los endpoints documentados de lineups y fixture player stats. El cliente actual elimina ese ID al normalizar lesiones; el primer cambio de ingesta debe conservarlo, pero no crear el crosswalk automáticamente. Los nombres solo pueden sugerir candidatos a revisión.
+**Resolución:** API-Football expone `player.id` en los endpoints documentados de lineups, fixture player stats e injuries. El adaptador de lesiones ahora conserva `player_api_id` y `team_api_id` hasta la salida del proveedor; la proyección legacy `InjuryRec` todavía no persiste esos IDs y no debe usarse como crosswalk. No se crea ningún vínculo canónico automáticamente. Los nombres solo pueden sugerir candidatos a revisión.
 
 ### 3.3 `player_game_observations` — rendimiento por partido
 
