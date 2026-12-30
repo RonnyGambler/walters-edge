@@ -247,3 +247,48 @@ class OddsSnapshotOrderingTests(unittest.TestCase):
         self.assertEqual(existing.price_home, 1.91)
         self.assertEqual(existing.price_away, 1.91)
         self.assertEqual(existing.n_books, 8)
+
+
+class ActiveOddsSnapshotOrderingTests(unittest.TestCase):
+    def test_prediction_writer_does_not_replace_newer_odds_snapshot(self):
+        from app.engine import calibration as cal
+        existing = SimpleNamespace(
+            fetched_at=K, line=-3.5, price_home=1.91, price_away=1.91,
+            n_books=8,
+        )
+
+        class DB:
+            def __init__(self): self.calls = 0; self.added = []
+            def scalar(self, statement):
+                self.calls += 1
+                return None if self.calls == 1 else existing
+            def add(self, row): self.added.append(row)
+
+        db = DB()
+        data = PL.Data.__new__(PL.Data)
+        data.db = db
+        fx = dict(FX, kickoff=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=2))
+        row = {
+            "sport": "NBA", "league": "nba", "side": "home", "odds": 1.91,
+            "p_raw": 0.55, "p_cal": 0.55, "p_implied_novig": 0.5,
+            "edge_pct": 0.0, "stake": 0.0,
+            "flags": {"outlier": False, "rotation_risk": False, "neutral_venue": False},
+        }
+        output = {
+            "p14": row, "side": "home", "units": 0.0, "p7": 0.0, "p6": 0.0,
+            "p1": {"missing": []}, "p12": {"flags": [], "max_units": 3.0},
+            "home_advantage": 0.0,
+        }
+        older_odds = {
+            "line": 2.5, "price_home": 1.80, "price_away": 2.00,
+            "books": 3, "fetched_at": K - dt.timedelta(minutes=5),
+        }
+        with patch.object(PL, "validate_prediction_for_storage"):
+            with patch.object(cal, "production_engine_version", return_value="walters-core-v2"):
+                with patch("app.engine.pipeline._save_pred"):
+                    data.store(fx, output, older_odds)
+
+        self.assertEqual(existing.fetched_at, K)
+        self.assertEqual(existing.line, -3.5)
+        self.assertEqual(existing.price_home, 1.91)
+        self.assertEqual(existing.n_books, 8)
