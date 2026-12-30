@@ -303,7 +303,7 @@ Se añadió `backend/app/ingest/injury_envelopes.py`, una capa pura sin red, rel
 - Una identidad repetida jugador/equipo/fixture con payload idéntico se colapsa en una sola observación. Si la misma identidad trae payload contradictorio, el lote se rechaza. Un jugador asociado a dos equipos en un mismo fetch también se rechaza.
 - El envelope conserva el `result_count` del proveedor aunque observaciones idénticas duplicadas se colapsen. La diferencia permite auditar filas de origen frente a observaciones normalizadas únicas.
 - Respuestas `empty_unknown`, `provider_error` y `not_covered` conservan el scope y no fabrican observaciones. Los errores/no cobertura requieren recuento NULL y lista vacía.
-- El helper no decide ni eleva `coverage_status`: conserva el estado explícito entregado por el adaptador. En particular, no promueve `partial` a `complete`.
+- El helper no decide ni eleva `coverage_status`: conserva el estado explícito entregado por el adaptador. En particular, no promueve `partial` a `complete`. Si el caller declara `complete`, debe aportar `coverage_evidence_ref` no vacío que identifique la evidencia contractual/metadata de exhaustividad; esa referencia forma parte del hash y del envelope. Un `complete` sin evidencia se rechaza. Los estados no reconocidos también se rechazan limpiamente.
 
 Tests offline en `backend/tests/test_injury_envelopes.py` cubren retry con el mismo fetch ID, nueva extracción con respuesta igual, corrección append-only, duplicados idénticos/contradictorios, jugador en dos equipos, fixture ID NULL, scopes vacíos/error/no cubiertos y validación de timestamps/IDs.
 
