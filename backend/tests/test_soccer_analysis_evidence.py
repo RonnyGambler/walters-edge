@@ -119,7 +119,7 @@ def test_coverage_provider_omission_is_partial_and_failed_sync_is_failed():
 
 def test_coverage_rejects_duplicate_fixture_ids_and_marks_insufficient_history():
     duplicate = shadow()
-    duplicate["feature_snapshot"]["home_team_fixture_ids"] = [1, 1]
+    duplicate["source_snapshot"]["home_team_fixture_ids"] = [1, 1]
     value = build_soccer_coverage_evidence(
         duplicate, sync_states=[sync(i) for i in range(1, 7)],
         canonical_match_ids={i: i + 1000 for i in range(1, 7)},
@@ -129,7 +129,7 @@ def test_coverage_rejects_duplicate_fixture_ids_and_marks_insufficient_history()
     assert value["domains"][1]["status"] == "complete"
 
     sparse = shadow()
-    sparse["feature_snapshot"]["home_team_fixture_ids"] = [1]
+    sparse["source_snapshot"]["home_team_fixture_ids"] = [1]
     value = build_soccer_coverage_evidence(
         sparse, sync_states=[sync(i) for i in range(1, 7)],
         canonical_match_ids={i: i + 1000 for i in range(1, 7)},
