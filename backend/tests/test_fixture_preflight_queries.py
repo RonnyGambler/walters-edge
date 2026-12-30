@@ -165,3 +165,49 @@ def test_settlement_preflight_flags_later_match_score_change_without_rewriting_s
     assert '"home_score":2' in row.result
     assert (row.home_score, row.away_score) == (1, 2)
     engine.dispose()
+
+def test_nba_preflight_flags_snapshots_with_one_or_three_observations():
+    engine = _db()
+    query = sa.text(
+        """
+        SELECT provider, provider_game_id, observed_at, COUNT(*) AS row_count
+        FROM nba_team_game_observations
+        GROUP BY provider, provider_game_id, observed_at
+        HAVING COUNT(*) <> 2
+        ORDER BY provider_game_id
+        """
+    )
+    with engine.begin() as conn:
+        conn.execute(sa.text(
+            "INSERT INTO nba_team_game_observations VALUES "
+            "(1,'p','g-one','A','B','t1'), "
+            "(2,'p','g-three','C','D','t1'), "
+            "(3,'p','g-three','D','C','t1'), "
+            "(4,'p','g-three','E','C','t1')"
+        ))
+        rows = conn.execute(query).all()
+    assert rows == [("p", "g-one", "t1", 1), ("p", "g-three", "t1", 3)]
+    engine.dispose()
+
+
+def test_nba_preflight_flags_duplicate_team_observation_even_with_two_rows():
+    engine = _db()
+    query = sa.text(
+        """
+        SELECT provider, provider_game_id, observed_at, provider_team_id, COUNT(*) AS row_count
+        FROM nba_team_game_observations
+        GROUP BY provider, provider_game_id, observed_at, provider_team_id
+        HAVING COUNT(*) <> 1
+        ORDER BY provider_game_id, provider_team_id
+        """
+    )
+    with engine.begin() as conn:
+        conn.execute(sa.text(
+            "INSERT INTO nba_team_game_observations VALUES "
+            "(1,'p','g-duplicate','A','B','t1'), "
+            "(2,'p','g-duplicate','A','B','t1')"
+        ))
+        rows = conn.execute(query).all()
+    assert rows == [("p", "g-duplicate", "t1", "A", 2)]
+    engine.dispose()
+
