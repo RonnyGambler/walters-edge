@@ -467,3 +467,10 @@ Los tests usan las salidas reales de los normalizadores offline para verificar c
 
 
 El mismo adaptador también incluye `build_injury_observations_from_envelope`, que traduce los envelopes append-only de lesiones al contrato canónico. Conserva `fetch_id`, proveedor, deporte, `observed_at`, fixture/player/team IDs y estado normalizado. Las coberturas sin datos (`empty_unknown`, `not_covered`, `provider_error`) producen cero observaciones y nunca una lista de jugadores sanos. Una lesión sin provider fixture ID se rechaza para esta proyección por encuentro: no se adivina a qué partido pertenece. El envelope actual no aporta una hora de publicación médica independiente, así que el adaptador no inventa `provider_published_at`; la proyección se limita a la hora observada y al cutoff de conocimiento.
+
+
+### 10.22 Prueba integrada offline del recorrido de contexto de jugador
+
+Se añadió `backend/tests/test_player_context_pipeline.py` como prueba de contrato extremo a extremo sin red ni base de datos: normalizadores de jugadores → adaptador de estadísticas → adaptador de envelope de lesiones → crosswalk bitemporal de jugador/equipo → afiliación histórica → proyección canónica por fixture → agregación no aditiva por jugador.
+
+La prueba verifica que dos jugadores de equipos distintos quedan asociados correctamente al encuentro, que el mismo jugador puede conservar por separado su evidencia de lesión y minutos, y que no se duplica el registro canónico de jugador. No prueba adquisición real, persistencia de crosswalks ni valor predictivo; esos gates siguen pendientes.
