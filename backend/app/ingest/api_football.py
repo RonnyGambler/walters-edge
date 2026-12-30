@@ -241,8 +241,26 @@ class ApiFootball:
 
     def injuries_on(self, league: str, date: dt.date) -> list:
         res = self._get("injuries", {"league": LEAGUE_IDS[league], "season": season_for(date), "date": date.isoformat()})
-        return [{"team_api_id": x["team"]["id"], "team": x["team"]["name"], "player": x["player"]["name"],
-                 "type": x["player"].get("type") or "", "reason": x["player"].get("reason") or ""} for x in res]
+        rows = []
+        for item in res:
+            if not isinstance(item, dict) or not isinstance(item.get("team"), dict) or not isinstance(item.get("player"), dict):
+                raise SourceError("API-Football: injury row is missing team/player identity")
+            team = item["team"]
+            player = item["player"]
+            team_id = team.get("id")
+            player_id = player.get("id")
+            if (not isinstance(team_id, int) or isinstance(team_id, bool) or team_id <= 0
+                    or not isinstance(player_id, int) or isinstance(player_id, bool) or player_id <= 0):
+                raise SourceError("API-Football: injury row has invalid provider team/player ID")
+            rows.append({
+                "team_api_id": team_id,
+                "player_api_id": player_id,
+                "team": team.get("name") or "",
+                "player": player.get("name") or "",
+                "type": player.get("type") or "",
+                "reason": player.get("reason") or "",
+            })
+        return rows
 
     @staticmethod
     def _fixture(x: dict) -> dict:
