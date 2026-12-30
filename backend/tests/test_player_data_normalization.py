@@ -110,3 +110,14 @@ def test_normalize_fixture_lineups_rejects_duplicate_player_identity():
     team = _lineup(10, range(101, 112), (101,))
     with pytest.raises(ValueError, match="duplicate player ID"):
         normalize_fixture_lineups(9001, [team], expected_team_ids=(10, 20))
+
+def test_normalize_fixture_lineups_rejects_player_id_reused_by_opponent():
+    with pytest.raises(ValueError, match="duplicate player ID"):
+        normalize_fixture_lineups(
+            9001,
+            [
+                _lineup(10, range(101, 112)),
+                _lineup(20, [101, *range(202, 212)]),
+            ],
+            expected_team_ids=(10, 20),
+        )
