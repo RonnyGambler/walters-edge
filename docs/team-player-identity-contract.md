@@ -119,3 +119,14 @@ La evolución del resolver provisional debe seguir la especificación de las sec
 - No cambiar la firma del resolver actual, el esquema ni la semántica de Match/Team en esta fase.
 
 Estos puntos son propuesta de dominio pendiente de revisión; no son enums ni contratos runtime aprobados.
+
+
+## 11. Taxonomía y control de revisión propuestos
+
+La especificación detallada está en las secciones 14 y 15 de `docs/player-identity-persistence-design.md`. La taxonomía candidata separa relación contractual, pertenencia a roster de club/selección/academia/reserva/desarrollo, cesión, inscripción por edición de competición, selección para fixture y lineup. Cada familia tiene un objeto y una fuerza probatoria distintos; ninguna acredita automáticamente las siguientes.
+
+La cesión conserva club de origen y receptor como relaciones diferenciadas, pero no implica elegibilidad automática para ninguno. La inscripción se vincula a una edición de competición; selección y lineup se vinculan al fixture. Los conflictos se evalúan dentro del mismo contexto, tipo de hecho y cutoff, no globalmente por jugador/deporte.
+
+Se propone separar Contributor, Reviewer, Approver, Identity steward y Auditor, impedir autoaprobación y exigir doble control para fusiones, colisiones de IDs reciclados y correcciones de alto impacto. Son controles propuestos, no roles ni permisos implementados.
+
+**Estado:** taxonomía y controles documentados para revisión. No son enums aprobados, no alteran la firma de los resolvers y no autorizan persistencia ni datos reales.
