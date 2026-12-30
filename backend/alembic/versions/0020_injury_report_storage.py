@@ -117,10 +117,44 @@ def upgrade():
         "injury_report_observations", ["provider_team_id"],
     )
 
+    # Enforce append-only semantics even for direct SQL writers.
+    if bind.dialect.name == "postgresql":
+        op.execute(
+            "CREATE FUNCTION wolfedge_reject_injury_history_mutation() "
+            "RETURNS trigger LANGUAGE plpgsql AS "
+            "'BEGIN RAISE EXCEPTION ''injury history is append-only''; END;'"
+        )
+        for table in ("injury_report_fetches", "injury_report_observations"):
+            op.execute(
+                f"CREATE TRIGGER trg_{table}_append_only "
+                f"BEFORE UPDATE OR DELETE ON {table} "
+                "FOR EACH ROW EXECUTE FUNCTION wolfedge_reject_injury_history_mutation()"
+            )
+    elif bind.dialect.name == "sqlite":
+        for table in ("injury_report_fetches", "injury_report_observations"):
+            for operation in ("UPDATE", "DELETE"):
+                op.execute(
+                    f"CREATE TRIGGER trg_{table}_no_{operation.lower()} "
+                    f"BEFORE {operation} ON {table} "
+                    "BEGIN SELECT RAISE(ABORT, 'injury history is append-only'); END"
+                )
+    else:
+        raise RuntimeError(
+            f"append-only injury storage is unsupported on {bind.dialect.name}"
+        )
+
 
 def downgrade():
     bind = op.get_bind()
     tables = set(sa.inspect(bind).get_table_names())
+    if bind.dialect.name == "postgresql":
+        op.execute("DROP TRIGGER IF EXISTS trg_injury_report_observations_append_only ON injury_report_observations")
+        op.execute("DROP TRIGGER IF EXISTS trg_injury_report_fetches_append_only ON injury_report_fetches")
+        op.execute("DROP FUNCTION IF EXISTS wolfedge_reject_injury_history_mutation()")
+    elif bind.dialect.name == "sqlite":
+        for table in ("injury_report_observations", "injury_report_fetches"):
+            for operation in ("update", "delete"):
+                op.execute(f"DROP TRIGGER IF EXISTS trg_{table}_no_{operation}")
     if "injury_report_observations" in tables:
         op.drop_table("injury_report_observations")
     if "injury_report_fetches" in tables:
