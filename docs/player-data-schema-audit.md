@@ -40,7 +40,7 @@ No se debe crear aún un modelo de impacto numérico ni rellenar `player_values.
 1. **La tabla de lesiones no es un historial.** `refresh_injuries()` borra las filas del deporte para los equipos existentes y vuelve a insertar el snapshot recibido. Se pierde la secuencia histórica de cambios de estado, salvo el snapshot que sobreviva en la tabla. El filtro de `team_state()` reduce el riesgo de lookahead para snapshots conservados, pero no recupera versiones anteriores ya reemplazadas.
 2. **La identidad de jugador no es estable.** El flujo actual depende del nombre del jugador y nombre del equipo; el endpoint API-Football entrega un team provider ID, pero `refresh_injuries()` vuelve a resolver el equipo por nombre y no conserva ese ID en la lesión.
 3. **No se conoce la disponibilidad histórica real.** `fetched_at` aproxima cuándo WolfEdge recibió el snapshot; no registra cuándo el proveedor publicó el dato ni cuándo el dato se hizo visible. No basta para reconstruir con rigor qué se sabía antes de un kickoff histórico.
-4. **El consumo de lesiones no es uniforme.** El pipeline legacy `team_state()` carga lesiones sin filtro de frescura. La ruta de `Data.players()` filtra por 36 horas respecto al reloj actual, no respecto al kickoff objetivo. Cualquier reutilización para backtesting requiere corregir y probar explícitamente el corte temporal.
+4. **El corte temporal de lesiones está ahora alineado con el kickoff en las dos rutas revisadas.** `team_state()` y `Data.players()` solo consumen snapshots con `fetched_at` en `[kickoff - 36 horas, kickoff)`. La corrección evita usar un snapshot posterior al partido o relativo al reloj actual en lugar del kickoff objetivo. Sigue sin resolver la pérdida de historial ni demostrar cuándo el proveedor publicó el parte.
 5. **Los valores por defecto no son estimaciones.** Cuando el valor individual está ausente, se convierte en cero. En el motor, una baja con valor cero produce impacto numérico cero; esto no significa que el jugador no tenga importancia.
 6. **Estado desconocido no es disponibilidad confirmada.** La fuente API-Football no informa una lesión para cada jugador del roster. La ausencia de fila o un archivo vacío no puede interpretarse como «plantilla completa».
 7. **La ingesta de lesiones no puede validar cobertura por competición.** El snapshot no guarda competición/temporada ni un indicador de cobertura completa/incompleta; un resultado vacío o parcial no puede certificarse como un parte exhaustivo.
@@ -81,8 +81,8 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 
 ## 7. Corrección incremental incorporada
 
-- `team_state()` solo carga lesiones cuyo `fetched_at` está en `[kickoff - 36 horas, kickoff)`. Esto evita utilizar un parte obtenido después del comienzo del partido o un snapshot excesivamente antiguo.
-- Tests de regresión: snapshot reciente pre-kickoff aceptado; snapshot posterior, exactamente en kickoff y de 37 horas excluido.
+- `team_state()` y `Data.players()` aplican el mismo intervalo temporal: `fetched_at >= kickoff - 36 horas` y `fetched_at < kickoff`. `Data.players()` normaliza además un kickoff naive como UTC, en coherencia con el contrato del pipeline.
+- Tests de regresión para ambas rutas cubren snapshots recientes, el límite inferior exacto de 36 horas, snapshots posteriores al kickoff, el instante exacto del kickoff y snapshots de 37 horas. La prueba de `Data.players()` también cubre kickoff naive. Los resultados de CI de estos nuevos tests deben verificarse antes de declarar la validación completada.
 - Limitación pendiente: `InjuryRec` sigue siendo una tabla de snapshot reemplazable, sin IDs estables de jugador ni historial de cobertura/estados. La corrección no habilita backtesting individual ni permite inferir que un roster está sano cuando no hay filas.
 
 ## 8. Restricciones preservadas
@@ -91,7 +91,7 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 - No se hicieron llamadas a API-Football, LUMA, BALLDONTLIE ni otros proveedores.
 - No se descargaron históricos ni se iniciaron backfills.
 - No se consumieron créditos ni se añadieron proveedores/dependencias.
-- No se cambió `player_values.json`, `InjuryRec`, motores, stakes ni modelos live.
+- No se cambió `player_values.json`, el esquema de `InjuryRec`, stakes ni modelos live. Solo se ajustó el filtro temporal de lectura de lesiones en `team_state()` y `Data.players()`; no se añadió lógica de valoración individual.
 - No se creó migración ni se desplegó nada.
 
 
