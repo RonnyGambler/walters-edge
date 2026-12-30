@@ -464,3 +464,6 @@ Se añadió `backend/app/engine/player_observation_adapter.py` para convertir la
 - No almacena payloads, no hace I/O y no activa features.
 
 Los tests usan las salidas reales de los normalizadores offline para verificar cobertura, identidad del fixture, procedencia y valores nulos. Esta conexión de contratos reduce el trabajo futuro de integración, pero todavía no conecta la adquisición real ni el motor.
+
+
+El mismo adaptador también incluye `build_injury_observations_from_envelope`, que traduce los envelopes append-only de lesiones al contrato canónico. Conserva `fetch_id`, proveedor, deporte, `observed_at`, fixture/player/team IDs y estado normalizado. Las coberturas sin datos (`empty_unknown`, `not_covered`, `provider_error`) producen cero observaciones y nunca una lista de jugadores sanos. Una lesión sin provider fixture ID se rechaza para esta proyección por encuentro: no se adivina a qué partido pertenece. El envelope actual no aporta una hora de publicación médica independiente, así que el adaptador no inventa `provider_published_at`; la proyección se limita a la hora observada y al cutoff de conocimiento.
