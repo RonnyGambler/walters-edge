@@ -342,3 +342,18 @@ El `fetch_id` ya vincula cada observación a un único encabezado, cuyo `provide
 La unicidad de `injury_report_fetches.fetch_id` también debe imponerse en DB. Si dos transacciones intentan insertar simultáneamente el mismo `fetch_id`, la constraint única es la autoridad final: una inserción puede ganar y la otra debe recibir conflicto de unicidad. El writer actual usa un savepoint y no hace commit; no debe interpretar ese conflicto como éxito ni ocultarlo. El caller deberá revertir/reiniciar la transacción de escritura y volver a leer el fetch en una transacción nueva para comparar el encabezado y el conjunto de observaciones. Solo si ambos coinciden exactamente podrá clasificarlo como retry idempotente; si difieren, debe fallar como conflicto de contenido. Esto también evita depender de snapshots REPEATABLE READ que podrían no ver la fila concurrente recién confirmada.
 
 La prueba SQLite actual demuestra el round-trip de NULL y la comparación de retries en la capa de aplicación, pero **no demuestra** que PostgreSQL rechace duplicados NULL bajo la constraint compuesta ordinaria usada por el modelo ORM de prueba. Antes de crear tablas/migración, añadir pruebas PostgreSQL reales de ambos índices parciales, incluyendo dos inserts concurrentes y el caso de fixture NULL. La migración seguirá bloqueada hasta cerrar esos tests, revisar la política de retry del caller y confirmar la versión PostgreSQL objetivo.
+
+
+### 10.12 Frontera con el snapshot legacy y almacenamiento operativo
+
+La auditoría de `staging/p0-security` confirma que el pipeline actual sigue consumiendo `registry.call("injuries")` y reemplaza el conjunto de filas `InjuryRec` por deporte después de validar las filas recibidas. `InjuryRec` no conserva historial append-only: es un snapshot reemplazable usado por el motor legacy, que además aplica su propia ventana temporal antes del kickoff.
+
+La nueva ruta `ApiFootballInjuries.fetch_reports()` es aditiva y no está registrada como consumidor del pipeline legacy. Conserva una entrada por liga/día, incluidos vacíos y errores, pero todavía no asigna `fetch_id` ni `observed_at`, no crea envelopes automáticamente y no escribe en base de datos. El helper de envelopes y el writer transaccional también permanecen desconectados.
+
+Esta separación debe mantenerse hasta que exista una migración revisada, constraints de unicidad probadas en PostgreSQL, política de retry concurrente y tests de integración. No se debe convertir `InjuryRec` en historial ni hacer que el motor legacy lea directamente las tablas append-only como parte de esa migración.
+
+Regla de almacenamiento del proyecto:
+- GitHub conserva código, contratos, migraciones, tests y documentación versionada.
+- PostgreSQL conserva registros operativos consultables y relacionales: extracciones, observaciones, identidad, predicciones, resultados y auditoría temporal.
+- Datasets voluminosos y artefactos derivados se guardan fuera del repositorio Git, en almacenamiento de objetos versionado por hashes/referencias cuando el volumen lo justifique.
+- Los datos se adquieren progresivamente por demanda; no se realizan backfills ni consultas de proveedor sin autorización y presupuesto explícitos.
