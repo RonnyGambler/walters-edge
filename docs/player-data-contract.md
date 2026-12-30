@@ -289,3 +289,22 @@ La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_
 ### 10.7 Interfaz de captura por consulta añadida en staging
 
 Se añadió `ApiFootballInjuries.fetch_reports()` como interfaz paralela y no conectada al pipeline live. Devuelve una entrada por liga/día con `league_api_id`, `season`, `query_date`, `coverage_status`, `result_count`, `rows` y error sanitizado. Las respuestas vacías se marcan `empty_unknown`; respuestas con datos sin prueba de exhaustividad se marcan `partial`; `SourceError` se representa como `provider_error`. No establece `observed_at`: ese timestamp debe asignarlo el futuro caller de persistencia al recibir la respuesta. El método legacy `fetch()` no se ha cambiado y continúa devolviendo la lista plana consumida por el registry.
+
+
+### 10.8 Envelope puro de extracción e idempotencia (staging)
+
+Se añadió `backend/app/ingest/injury_envelopes.py`, una capa pura sin red, reloj del sistema ni escrituras DB. `build_injury_fetch_envelope(report, fetch_id, observed_at, provider, normalizer_version)` valida el scope y devuelve un envelope serializable:
+
+- El caller debe crear `fetch_id` y `observed_at` una sola vez por intento de extracción. Un retry de persistencia reutiliza ambos valores y obtiene el mismo envelope.
+- Una nueva consulta real recibe otro `fetch_id` y otro `observed_at`, aunque la respuesta sea idéntica. El `payload_hash` permanece igual cuando el contenido normalizado es igual.
+- Una corrección posterior recibe un nuevo fetch ID y produce nuevo hash; no muta la extracción previa.
+- `observed_at` debe ser timezone-aware y se normaliza a UTC. No se lee el reloj desde el helper.
+- Los IDs provider player/team deben ser positivos; fixture ID puede ser NULL y se conserva como NULL.
+- Una identidad repetida jugador/equipo/fixture con payload idéntico se colapsa en una sola observación. Si la misma identidad trae payload contradictorio, el lote se rechaza. Un jugador asociado a dos equipos en un mismo fetch también se rechaza.
+- El envelope conserva el `result_count` del proveedor aunque observaciones idénticas duplicadas se colapsen. La diferencia permite auditar filas de origen frente a observaciones normalizadas únicas.
+- Respuestas `empty_unknown`, `provider_error` y `not_covered` conservan el scope y no fabrican observaciones. Los errores/no cobertura requieren recuento NULL y lista vacía.
+- El helper no decide ni eleva `coverage_status`: conserva el estado explícito entregado por el adaptador. En particular, no promueve `partial` a `complete`.
+
+Tests offline en `backend/tests/test_injury_envelopes.py` cubren retry con el mismo fetch ID, nueva extracción con respuesta igual, corrección append-only, duplicados idénticos/contradictorios, jugador en dos equipos, fixture ID NULL, scopes vacíos/error/no cubiertos y validación de timestamps/IDs.
+
+**Límite deliberado:** todavía no hay repositorio de persistencia, constraint SQL ni migración. La unidad de idempotencia del storage futuro seguirá siendo `fetch_id`; el helper solo produce un envelope determinista para que esa capa pueda implementarse y probarse antes de conectar una DB.
