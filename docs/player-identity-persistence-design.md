@@ -590,3 +590,17 @@ Revisión estática de `backend/app/models.py` en staging. No se modificó el mo
 - Ejecutar primero en staging con fixtures sintéticos; no backfill real hasta autorización.
 
 **Conclusión:** el ORM actual conserva etiquetas de competición/temporada y algunos IDs de proveedor, pero no un catálogo canónico multi-provider. La diferencia es una limitación de modelado, no una razón para alterar el esquema antes de aprobar namespace, lifecycle, licencia y migración. Esta revisión fue estática y no ejecutó SQL ni inspeccionó datos de producción.
+## 19. Identidad canónica de fixtures y crosswalk multi-provider
+
+El contrato detallado de fixtures queda definido en `docs/fixture-identity-contract.md`. Separa:
+
+- ID canónico e inmutable del evento deportivo;
+- ID externo del proveedor dentro de namespace provider/product + sport + entity kind + external ID;
+- crosswalk bitemporal, revisado y append-only;
+- snapshots/versiones de atributos (kickoff, equipos, competición/edición, estado y resultado).
+
+La revisión estática encontró que `Match` usa unicidad `(league, ext_id)`, que la ingesta genérica puede reconciliar por equipos y kickoff ±14 horas sin persistir un crosswalk de proveedor, y que el upsert SOC puede actualizar kickoff/equipos en la fila actual. `FixtureStatsSync` tiene namespace de proveedor pero su constraint no incluye sport/product; el campo numérico `Match.fixture_id` tampoco contiene proveedor. Estos son límites del esquema actual, no autorización para cambiarlo.
+
+El contrato define reprogramaciones, IDs reciclados, estados raw/canónicos, abandono/cancelación/awarded, correcciones de resultado, alias/fusiones y reconstrucción as-of. SOC/NBA tienen matriz de aceptación separada. Ninguna identidad se infiere por fuzzy matching ni por proximidad temporal.
+
+**Estado:** diseño documental únicamente. No se ejecutó SQL ni se inspeccionaron filas reales; no se cambiaron ORM, constraints, migraciones, ingesta, resolvers o motores; no se consumieron APIs ni se hicieron backfills.
