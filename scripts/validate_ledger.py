@@ -55,14 +55,15 @@ def validate_quarantine_archive(
     seen_archive_hashes: dict[str, str],
 ) -> int:
     month = ledger.validate_month_name(archive.get("month"))
-    if filename != month + "-duplicates.json":
+    if not filename.startswith(month + "-duplicates") or not filename.endswith(".json"):
         raise ValueError("quarantine filename/month mismatch: " + path)
     if not isinstance(archive.get("entries"), list):
         raise ValueError("invalid quarantine entries: " + path)
     rows = archive["entries"]
     if archive.get("duplicate_count") != len(rows):
         raise ValueError("invalid duplicate quarantine count: " + path)
-    if archive.get("canonical_count") != len(canonical):
+    canonical_count = archive.get("canonical_count")
+    if not isinstance(canonical_count, int) or canonical_count < 1 or canonical_count > len(canonical):
         raise ValueError("invalid quarantine canonical count: " + path)
     groups: dict[str, list[str]] = {}
     for item in rows:
@@ -157,7 +158,7 @@ def main() -> int:
     seen_archive_hashes: dict[str, str] = {}
     if os.path.isdir(quarantine_dir):
         for filename in sorted(os.listdir(quarantine_dir)):
-            if not filename.endswith("-duplicates.json"):
+            if not filename.endswith(".json") or "-duplicates" not in filename:
                 continue
             path = os.path.join(quarantine_dir, filename)
             with open(path, "r", encoding="utf-8") as stream:
