@@ -120,3 +120,12 @@ Se amplió el diseño conceptual para evitar que un único vínculo Player-Team 
 - se proponen roles de contribución, revisión, aprobación, administración de identidad y auditoría, con doble aprobación para operaciones de alto impacto.
 
 **Estado:** propuesta documental pendiente de aprobación del propietario del dominio y validación de licencias/retención. No hay enums definitivos, roles configurados, cambios runtime, tablas, migraciones, mappings reales ni adquisición de datos.
+
+
+### Follow-up P0 — catálogo de competición y edición (30 de diciembre de 2026)
+
+El diseño distingue competición estable, edición/temporada y fase opcional. Los crosswalks de Competition y CompetitionEdition tienen namespaces separados y conservan vigencia, tiempo de conocimiento y evidencia. No se infiere temporada por el año del kickoff ni se convierte `Match.league` en identidad canónica. Cuando solo hay evidencia de competición, la edición permanece sin resolver; las features que la necesitan deben abstenerse de usarla.
+
+Se documentaron escenarios SOC/NBA, IDs externos cambiantes/reciclados, reglas de integridad y una migración futura aditiva sin backfill textual automático.
+
+**Estado:** propuesta documental pendiente de aprobación de jerarquía, claves de edición, fases, cardinalidad y fuentes/licencias. No hay runtime, esquema, migraciones, IDs ni mappings nuevos.
