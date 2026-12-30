@@ -32,3 +32,23 @@ def test_api_football_injury_status_does_not_guess_unknown_as_out():
     assert status_from_text("Questionable", "Ankle") == "questionable"
     assert status_from_text("Doubtful", "Knee") == "doubtful"
     assert status_from_text("Probable", "") == "probable"
+
+def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
+    from app.ingest import injuries as injury_module
+
+    class FakeApiFootball:
+        def injuries_on(self, league, date):
+            return [{
+                "team_api_id": 39,
+                "player_api_id": 8123,
+                "team": "Example FC",
+                "player": "Example Player",
+                "type": "Questionable",
+                "reason": "Ankle",
+            }]
+
+    monkeypatch.setattr(injury_module, "ApiFootball", FakeApiFootball)
+    rows = injury_module.ApiFootballInjuries().fetch(leagues=["epl"], days=1)
+    assert rows[0]["team_api_id"] == 39
+    assert rows[0]["player_api_id"] == 8123
+    assert rows[0]["status"] == "questionable"
