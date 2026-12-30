@@ -87,8 +87,10 @@ def observation(**overrides):
 
 def project(rows, *, players=None, teams=None, affiliations_rows=None):
     fixture_data = fixture()
-    if any(row.get("provider") == "other_provider" for row in rows):
-        fixture_data["provider_fixture_ids"]["other_provider"] = "fx-9"
+    for row in rows:
+        provider = row.get("provider")
+        if isinstance(provider, str) and provider != "api_football":
+            fixture_data["provider_fixture_ids"][provider] = row.get("provider_fixture_id")
     return project_canonical_player_observations(
         fixture_data,
         rows,
@@ -238,6 +240,43 @@ def test_conflicting_injury_facts_from_two_providers_are_conflict():
     assert result["status"] == "conflict"
     assert result["observations"][0]["status"] == "conflict"
     assert result["observations"][0]["reason"] == "cross_provider_fact_conflict"
+
+
+def test_third_provider_fact_conflict_is_retained_without_overwriting_prior_duplicate():
+    second = observation(
+        provider="other_provider",
+        provider_fixture_id="fx-9",
+        observation_type="injury",
+        status_normalized="out",
+        source_record_id=None,
+    )
+    third = observation(
+        provider="third_provider",
+        provider_fixture_id="fx-10",
+        observation_type="injury",
+        status_normalized="questionable",
+        source_record_id=None,
+    )
+    players = player_rows() + [
+        {**player_rows()[0], "provider": "other_provider", "provider_player_id": "p-5"},
+        {**player_rows()[0], "provider": "third_provider", "provider_player_id": "p-6"},
+    ]
+    teams = team_rows() + [
+        {**team_rows()[0], "provider": "other_provider", "provider_team_id": "t-1"},
+        {**team_rows()[0], "provider": "third_provider", "provider_team_id": "t-2"},
+    ]
+    result = project(
+        [
+            observation(observation_type="injury", status_normalized="out", source_record_id=None),
+            second,
+            third,
+        ],
+        players=players,
+        teams=teams,
+    )
+    assert result["status"] == "conflict"
+    assert result["observations"][0]["status"] == "conflict"
+    assert len(result["observations"][0]["evidence"]) == 3
 
 
 def test_conflicting_provider_team_resolution_is_not_silently_selected():
