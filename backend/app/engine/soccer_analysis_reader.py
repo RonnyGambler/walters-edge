@@ -250,7 +250,7 @@ def read_soccer_analysis_evidence(
             home_ids = _positive_ids(source.get("home_team_fixture_ids"))
             away_ids = _positive_ids(source.get("away_team_fixture_ids"))
             league_ids = _positive_ids(feature.get("league_fixture_ids"))
-            all_ids = sorted(set(home_ids + away_ids + league_ids))
+            all_ids = sorted(set(home_ids + away_ids + league_ids + ([match.fixture_id] if isinstance(match.fixture_id, int) and not isinstance(match.fixture_id, bool) and match.fixture_id > 0 else [])))
             if not all_ids or len(home_ids) != len(source.get("home_team_fixture_ids", [])) or len(away_ids) != len(source.get("away_team_fixture_ids", [])) or len(league_ids) != len(feature.get("league_fixture_ids", [])):
                 raise ValueError("shadow snapshot contains missing or invalid fixture IDs")
 
