@@ -166,3 +166,16 @@ def test_invalid_or_duplicate_crosswalk_event_ids_fail_closed():
         resolve([row(supersedes_event_id="old")])
     with pytest.raises(ValueError, match="must be unique"):
         resolve([row(event_id="same"), row(event_id="same")])
+
+
+
+def test_revoke_event_requires_explicit_mapping_event_target():
+    with pytest.raises(ValueError, match="requires supersedes_event_id"):
+        resolve([{
+            "provider": "api_football",
+            "sport": "SOC",
+            "provider_player_id": "501",
+            "event_type": "revoke",
+            "event_id": "revoke-without-target",
+            "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+        }])
