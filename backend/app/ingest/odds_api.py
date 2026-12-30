@@ -38,15 +38,21 @@ def spend_odds_credits(cost: int) -> None:
     day_key = f"odds_daily:the_odds_api:{now:%Y%m%d}"
     monthly_limit = max(1, int(settings.odds_monthly_credit_budget))
     daily_limit = max(1, int(settings.odds_daily_credit_budget))
-    month_used = int(cache.get_json(month_key) or 0)
-    day_used = int(cache.get_json(day_key) or 0)
-    if month_used + cost > monthly_limit:
-        raise SourceError(f"The Odds API: presupuesto mensual agotado ({month_used}+{cost}/{monthly_limit})")
-    if day_used + cost > daily_limit:
+    try:
+        reserved = cache.reserve_budget_batch([
+            (month_key, monthly_limit, 40 * 86400, cost),
+            (day_key, daily_limit, 2 * 86400, cost),
+        ])
+    except Exception as exc:
+        raise SourceError("The Odds API: no se pudo reservar el presupuesto compartido de forma segura") from exc
+    if reserved is None:
+        month_used = int(cache.get_json(month_key) or 0)
+        day_used = int(cache.get_json(day_key) or 0)
+        if month_used + cost > monthly_limit:
+            raise SourceError(f"The Odds API: presupuesto mensual agotado ({month_used}+{cost}/{monthly_limit})")
         raise SourceError(f"The Odds API: presupuesto diario agotado ({day_used}+{cost}/{daily_limit})")
-    # Cuenta antes de llamar: si el proveedor falla, el presupuesto reservado no se reutiliza a ciegas.
-    cache.set_json(month_key, month_used + cost, 40 * 86400)
-    cache.set_json(day_key, day_used + cost, 2 * 86400)
+    # Both shared counters are reserved atomically before the provider request.
+    # Failed provider calls keep their reservation rather than risking free retries.
 
 
 def _parse_dt(s: str) -> dt.datetime:
