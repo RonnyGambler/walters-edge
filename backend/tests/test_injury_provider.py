@@ -60,4 +60,6 @@ def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
     assert rows[0]["season"] == 2026
     assert rows[0]["query_date"] == "2026-12-30"
     assert rows[0]["fixture_api_id"] == 777
+    assert rows[0]["status_raw"] == "Questionable"
+    assert rows[0]["reason_raw"] == "Ankle"
     assert rows[0]["status"] == "questionable"
