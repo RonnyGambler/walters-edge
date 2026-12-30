@@ -106,7 +106,11 @@ def project_player_minutes_history(
     for (player_id, fixture_id), records in grouped.items():
         records.sort(key=lambda item: (item["observed_at"], item["provider"]))
         player = player_history.setdefault(player_id, [])
-        minutes_values = {record["minutes_played"] for record in records}
+        minutes_values = {
+            record["minutes_played"]
+            for record in records
+            if record["minutes_played"] is not None
+        }
         played_at_values = {record["played_at"] for record in records}
         providers = {record["provider"] for record in records}
         if len(minutes_values) > 1 or len(played_at_values) > 1:
