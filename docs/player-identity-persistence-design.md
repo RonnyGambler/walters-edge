@@ -462,3 +462,95 @@ Antes de entregar filas al resolver, el reader deberá:
 - exponer solo los campos mínimos permitidos por licencia/retención.
 
 **Conclusión:** no se identificó una razón para alterar ahora los resolvers puros. La siguiente modificación de runtime debe esperar a la aprobación del contrato de relación, al catálogo canónico, a la política de evidencia/licencia y a la decisión de permisos. Esta revisión fue estática; no ejecutó pruebas, no consultó DB ni proveedores y no cambió código.
+
+
+## 17. Catálogo canónico de competiciones y ediciones
+
+Esta sección define un modelo candidato, no aprobado ni implementado. Su objetivo es evitar que el campo histórico `Match.league` (texto libre) se trate como identidad estable de competición o temporada.
+
+### 17.1 Entidades y responsabilidades
+
+| Entidad candidata | Identidad / significado | No debe confundirse con |
+|---|---|---|
+| `Competition` | Competición estable a lo largo del tiempo (p. ej. una liga o copa) dentro de un deporte y organizador/ámbito definido | Temporada, edición, fase o proveedor |
+| `CompetitionEdition` | Instancia temporal concreta de una Competition: temporada, torneo anual o edición identificable | Nombre de liga sin temporada |
+| `CompetitionStage` | Fase/grupo/etapa dentro de una edición cuando la fuente y el producto necesiten esa granularidad | Competición independiente por defecto |
+| `CompetitionTeamEntry` (opcional) | Participación de un equipo en una edición, con vigencia y evidencia | Identidad canónica del Team |
+| `ProviderCompetitionCrosswalk` | Relación temporal entre ID externo y Competition canónica | Identidad canónica o alias visible |
+| `ProviderEditionCrosswalk` | Relación temporal entre ID externo y CompetitionEdition canónica | Crosswalk de Competition |
+
+Competition es la entidad estable; CompetitionEdition resuelve temporada/edición. CompetitionStage solo se crea si el dominio o las fuentes lo identifican de manera fiable y su granularidad es necesaria. No inventar fases para completar datos ausentes.
+
+### 17.2 Identidad y namespace
+
+La identidad canónica de Competition debe ser opaca, inmutable y scoped al deporte. El organizador/ámbito forma parte de la evidencia y del proceso de resolución; no usar solo el nombre normalizado como clave.
+
+Un crosswalk externo se identifica por namespace exacto:
+`provider + sport + entity_kind + external_id`, con `entity_kind` distinto para Competition y CompetitionEdition. Mantener:
+- canonical_id;
+- `valid_from/valid_to` (vigencia del mapping en el sistema/proveedor);
+- `recorded_at` (cuándo WolfEdge conoció el mapping);
+- fuente, hash/referencia de evidencia, revisión y estado;
+- evento de corrección/revocación y `supersedes_event_id`.
+
+Un mismo external ID puede ser reutilizado por un proveedor en periodos distintos solo si la fuente lo demuestra y los intervalos no se solapan. Dos IDs externos pueden apuntar a la misma entidad canónica si el proveedor documenta alias/variantes; no fusionar dos competiciones distintas solo por nombres parecidos. Los crosswalks de Competition y Edition nunca se mezclan.
+
+### 17.3 Reglas para CompetitionEdition
+
+- Cada edición pertenece exactamente a una Competition canónica.
+- La edición debe tener una clave de temporada/torneo sustentada por evidencia, además de fechas opcionales de inicio/fin.
+- La etiqueta de temporada es texto informativo, no clave global: `2026`, `2026-27`, `2026/2027` o una etiqueta del organizador pueden describir periodos diferentes.
+- No inferir edición únicamente por año calendario ni por fecha de kickoff. NBA y otras ligas pueden cruzar años; copas y torneos pueden usar ventanas distintas.
+- Una edición puede tener etapas/grupos, pero la etapa no sustituye la edición.
+- Los solapamientos de fechas entre ediciones de la misma Competition pueden ser legítimos (fases, formatos, torneos especiales); conflicto requiere evidencia de que ambas filas representan la misma identidad/slot, no solo fechas solapadas.
+- Si la fuente solo acredita Competition y no una edición, conservar la identidad de Competition y marcar edición como desconocida/no resuelta; no crear una edición sintética.
+
+### 17.4 Integridad y cardinalidad candidatas
+
+1. Un `CompetitionEdition` referencia una única Competition del mismo deporte.
+2. Un crosswalk aprobado de Competition apunta a una Competition activa del mismo deporte; el de Edition apunta a una Edition activa cuya Competition/sport sean coherentes.
+3. Para un mismo namespace, external ID y entidad, los mappings aprobados no pueden tener intervalos de vigencia solapados si apuntan a destinos distintos.
+4. La unicidad del evento es global; la validación de supersesión conserva namespace, entity_kind y familia.
+5. Una Competition puede tener muchas Editions; no asumir que cada proveedor usa el mismo identificador para ambas.
+6. La participación de Team en Edition es un hecho temporal y con procedencia, no una propiedad permanente de Team.
+7. No usar `Match.league` como FK implícita ni backfill automático basado en coincidencia textual.
+8. Fixture debe referenciar CompetitionEdition cuando se haya resuelto con evidencia; CompetitionStage es opcional y debe pertenecer a esa misma Edition.
+
+### 17.5 Resolución de fixtures y cutoff
+
+La proyección de fixture debe transportar, como mínimo:
+- sport;
+- competition_id (si está resuelta);
+- competition_edition_id o estado explícito `unknown/unresolved`;
+- competition_stage_id opcional;
+- fixture_id y kickoff;
+- provider namespace y referencias de crosswalk;
+- `known_at`/cutoff;
+- estado de cobertura y revisión.
+
+Si la feature necesita saber la edición y esta no está resuelta, debe abstenerse de usar esa dimensión contextual. No sustituirla por `Match.league` ni por el año del kickoff. Un mapping o corrección registrada después del cutoff no puede alterar una reconstrucción histórica.
+
+### 17.6 Candidatos de aceptación para SOC y NBA
+
+| Caso | Comportamiento esperado |
+|---|---|
+| Soccer, liga con temporadas 2026 y 2026-27 | Competition compartida; Editions separadas según evidencia oficial |
+| Soccer, copa anual con fases | Una Edition; stages opcionales si son identificables |
+| Soccer, competición continental y liga doméstica | Competition distintas aunque participe el mismo Team |
+| NBA, temporada que cruza dos años | Una Edition con clave de temporada documentada; no dividir por año natural |
+| NBA, torneo in-season dentro de temporada | Modelar como Competition/Edition separada solo si la identidad deportiva y fuente la tratan como competición diferenciada; no duplicar por branding sin evidencia |
+| Proveedor cambia external ID entre temporadas | Crosswalk temporal nuevo; conservar historial y procedencia |
+| Dos proveedores usan IDs diferentes para la misma edición | Crosswalks separados hacia una misma Edition solo tras revisión |
+| Fuente sin season/edition ID | Competition puede resolverse; Edition permanece unknown/unresolved |
+
+### 17.7 Migración y compatibilidad
+
+La introducción futura del catálogo no debe cambiar silenciosamente el significado del campo legacy `Match.league`. La migración, si se aprueba, será aditiva:
+- nuevas entidades y crosswalks con constraints/FK;
+- `Match.competition_edition_id` nullable al principio;
+- ninguna conversión automática de league strings;
+- backfill solo por lotes acotados, con evidencia, métricas de cobertura y autorización separada;
+- lectura dual temporal con discrepancias visibles;
+- retirar dependencia legacy únicamente tras cobertura y gates aprobados.
+
+**Estado:** diseño conceptual pendiente de aprobación de claves, jerarquía, granularidad de etapas, cardinalidades y fuentes. No se han creado tablas, migraciones, IDs ni mappings; no se han consultado proveedores ni ejecutado backfills.
