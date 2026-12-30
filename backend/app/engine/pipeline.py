@@ -395,8 +395,21 @@ class Data:
         db.add(mp)
         if od:
             s = db.scalar(select(OddsSnap).where(OddsSnap.match_id == fx["id"], OddsSnap.market == "spread")) or OddsSnap(match_id=fx["id"], market="spread")
-            s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], od.get("fetched_at") or now
-            db.add(s)
+            incoming_at = od.get("fetched_at") or now
+            if isinstance(incoming_at, str):
+                incoming_at = dt.datetime.fromisoformat(incoming_at.replace("Z", "+00:00"))
+            if incoming_at.tzinfo is None:
+                incoming_at = incoming_at.replace(tzinfo=dt.timezone.utc)
+            stored_at = s.fetched_at
+            if isinstance(stored_at, str):
+                stored_at = dt.datetime.fromisoformat(stored_at.replace("Z", "+00:00"))
+            if stored_at is not None and stored_at.tzinfo is None:
+                stored_at = stored_at.replace(tzinfo=dt.timezone.utc)
+            # The active prediction writer also preserves snapshot ordering;
+            # do not let a delayed response replace a newer persisted quote.
+            if stored_at is None or incoming_at.astimezone(dt.timezone.utc) >= stored_at.astimezone(dt.timezone.utc):
+                s.line, s.price_home, s.price_away, s.n_books, s.fetched_at = -od["line"], od["price_home"], od["price_away"], od["books"], incoming_at
+                db.add(s)
         side, ln = o["side"], (od or {}).get("line")
         tip = "Sin apuesta" if side == "none" or ln is None else f"{fx['home'] if side == 'home' else fx['away']} {(-ln if side == 'home' else ln):+g}"
         miss = o["p1"]["missing"]
