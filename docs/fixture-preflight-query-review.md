@@ -169,7 +169,9 @@ Se añadió `backend/tests/test_fixture_preflight_queries.py` con un schema SQLi
 1. TeamStat solo se asocia a Match SOC cuando la fuente es API-Football y coinciden `af-{fixture_id}`, sport, fixture y equipo; una coincidencia numérica NBA no se acepta.
 2. FixtureStatsSync detecta diferencias NULL-safe en fixture_id/league y aplica la regla `af-` solo al provider exacto `api_football`.
 3. NBA exige pareja recíproca por provider/game/observed_at, no solo dos filas.
-4. Una corrección posterior del marcador en Match se identifica sin reescribir el resultado congelado en ShadowPrediction.
+4. NBA detecta snapshots con una o tres observaciones (la cardinalidad debe ser exactamente dos).
+5. NBA detecta observaciones duplicadas del mismo equipo aunque el total del snapshot sea dos.
+6. Una corrección posterior del marcador en Match se identifica sin reescribir el resultado congelado en ShadowPrediction.
 
 Estas pruebas son sintéticas y no consultan bases de datos configuradas ni ejecutan migraciones reales. SQLite valida la semántica funcional básica; aún falta ejecutar CI y, más adelante, revisar los planes/índices en PostgreSQL sintético. No equivalen a validación de performance ni a un preflight de datos reales.
 
@@ -181,4 +183,4 @@ Workflow #1153 (`52820782149`) ran on test commit `383eae1d5079abca9dc8418bc9b8c
 
 The test was corrected in commit `932d4a6b6f619085b29ad25c0388c1caa48b024e` by replacing the fragile inline JSON SQL literal with a bound SQLAlchemy parameter. This is a test-only correction; no production/runtime code or schema changed.
 
-GitHub Actions lookup for the corrected HEAD returned no run at the time of this note. Therefore the correction is **not yet CI-verified**, and the four tests are not claimed as passing. The next gate is a successful backend P0 workflow on the corrected code-bearing commit.
+GitHub Actions lookup for the corrected HEAD returned no run at the time of this note. Therefore the correction is **not yet CI-verified**, and the six tests are not claimed as passing. The next gate is a successful backend P0 workflow on the corrected code-bearing commit.
