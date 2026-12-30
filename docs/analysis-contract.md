@@ -238,3 +238,16 @@ deducir identidad del partido ni cobertura a partir de `Match.ext_id`,
 siendo argumentos separados y obligatorios del adaptador principal. Así evitamos
 que una futura API o interfaz convierta una coincidencia de IDs en identidad
 verificada o una lista de fixtures en cobertura completa.
+
+
+### SOC identity and coverage evidence groundwork (30 Dec 2026)
+
+Added `backend/app/engine/soccer_analysis_evidence.py` with pure/offline builders:
+
+- `build_soccer_identity_evidence` verifies SOC sport, positive canonical fixture ID, exact `ext_id == af-{fixture_id}`, reciprocal local home/away team IDs, distinct positive API-Football team IDs, and a caller-supplied complete list showing exactly one local Match for that fixture. Missing crosswalk evidence remains unresolved; contradictions become conflict.
+- `build_soccer_coverage_evidence` derives three domains from the immutable shadow feature fixture-ID lists: home-team xG history, away-team xG history and league baseline. A domain is complete only when it meets its configured minimum and every fixture has exactly one API-Football `FixtureStatsSync` row in `complete` state, with `provider_omitted == false`, bound to the expected canonical Match ID.
+- Missing sync state/canonical crosswalk remains `unknown`; provider omissions and partial syncs remain `partial`; failed or contradictory sync records become `failed`. Duplicate feature fixture IDs fail closed. No count-only inference of complete coverage is allowed.
+
+These functions are intentionally not wired to the database, adapter, endpoint, scheduler, UI or operational selection. A future read-only evidence reader must query the canonical Match/team/sync rows in one consistent DB snapshot and supply the complete fixture-to-Match crosswalk; it must not infer identity from names or kickoff dates. Legacy TeamStat rows without a matching sync-state record therefore remain unknown under this conservative coverage policy, even when the existing xG loader admitted them after its reciprocal-row, score, venue, opponent, source and temporal checks.
+
+Added offline regression tests for exact fixture identity, duplicate crosswalks, team provider-ID collisions, missing state, provider omission, failed state, insufficient history and sync-state-to-Match mismatch. GitHub Actions has not yet reported a run for the new HEAD; tests are not claimed as executed or passing. No migrations, provider calls, backfills, DB writes, model activation, live wiring, stakes, merge or deployment.
