@@ -474,3 +474,12 @@ El mismo adaptador también incluye `build_injury_observations_from_envelope`, q
 Se añadió `backend/tests/test_player_context_pipeline.py` como prueba de contrato extremo a extremo sin red ni base de datos: normalizadores de jugadores → adaptador de estadísticas → adaptador de envelope de lesiones → crosswalk bitemporal de jugador/equipo → afiliación histórica → proyección canónica por fixture → agregación no aditiva por jugador.
 
 La prueba verifica que dos jugadores de equipos distintos quedan asociados correctamente al encuentro, que el mismo jugador puede conservar por separado su evidencia de lesión y minutos, y que no se duplica el registro canónico de jugador. No prueba adquisición real, persistencia de crosswalks ni valor predictivo; esos gates siguen pendientes.
+
+
+### 10.23 Historial de minutos del jugador con corte temporal estricto (offline)
+
+Se añadió `backend/app/engine/player_minutes_history.py` para proyectar minutos de participaciones históricas de cada jugador hacia un encuentro objetivo. Solo acepta partidos finalizados anteriores al kickoff objetivo y observaciones capturadas estrictamente antes del feature cutoff. Excluye explícitamente el encuentro objetivo, partidos futuros, encuentros no finalizados, identidades no verificadas y capturas posteriores al cutoff.
+
+La ventana por defecto son las últimas cinco apariciones, configurable entre 1 y 20. El módulo calcula total y media únicamente cuando todas las apariciones seleccionadas tienen minutos inequívocos; un valor ausente no se convierte en cero. Repeticiones del mismo proveedor conservan la captura más reciente si los valores coinciden. Duplicados entre proveedores se conservan para revisión y no se suman; desacuerdos de minutos o fechas producen conflicto.
+
+Este resumen es descriptivo y no es una feature predictiva validada. Antes de utilizarlo en SOC/NBA hay que confirmar semántica de minutos, cobertura de partidos, transferencias, ventanas apropiadas por deporte y valor incremental OOS. El módulo no adquiere datos, no consulta DB y no está conectado a motores ni live.
