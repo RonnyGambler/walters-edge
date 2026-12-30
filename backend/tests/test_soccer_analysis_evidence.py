@@ -2,6 +2,7 @@ import datetime as dt
 from types import SimpleNamespace
 
 from app.engine.soccer_analysis_evidence import (
+    build_soccer_analysis_evidence,
     build_soccer_coverage_evidence,
     build_soccer_identity_evidence,
 )
@@ -190,3 +191,21 @@ def test_coverage_requires_timestamped_success_for_complete_state():
         min_team_matches=2, min_league_fixtures=2,
     )
     assert value["domains"][0]["status"] == "unknown"
+
+
+
+def test_composed_evidence_keeps_identity_and_coverage_separate():
+    home, away = teams()
+    evidence = build_soccer_analysis_evidence(
+        shadow(),
+        match=match(),
+        home_team=home,
+        away_team=away,
+        fixture_match_ids=[101],
+        sync_states=[sync(i) for i in range(1, 7)],
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2,
+        min_league_fixtures=2,
+    )
+    assert evidence["match"]["identity_status"] == "verified"
+    assert evidence["coverage"]["overall_status"] == "complete"
