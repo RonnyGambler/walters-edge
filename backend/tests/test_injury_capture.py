@@ -245,3 +245,80 @@ def test_empty_batch_returns_empty_without_opening_a_session(session_factory):
         observation_model=InjuryReportObservation,
     )
     assert result == []
+
+
+def test_batch_recovers_after_interruption_between_independent_transactions(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    reports = [_report(), {**_report(), "league": "la_liga", "league_api_id": 140}]
+    metadata = [
+        {"fetch_id": "recoverable-batch-1", "observed_at": CAPTURED_AT},
+        {
+            "fetch_id": "recoverable-batch-2",
+            "observed_at": CAPTURED_AT + dt.timedelta(seconds=1),
+        },
+    ]
+    calls = []
+
+    def interrupted_factory():
+        calls.append("open")
+        if len(calls) == 2:
+            raise RuntimeError("simulated interruption before second transaction")
+        return session_factory()
+
+    kwargs = dict(
+        provider="api_football",
+        normalizer_version="injuries-v1",
+        capture_metadata=metadata,
+        fetch_model=InjuryReportFetch,
+        observation_model=InjuryReportObservation,
+    )
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        persist_captured_injury_reports(
+            reports, interrupted_factory, **kwargs,
+        )
+
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 1
+        assert session.query(InjuryReportObservation).count() == 1
+
+    recovered = persist_captured_injury_reports(
+        reports, session_factory, **kwargs,
+    )
+    assert [item["status"] for item in recovered] == [
+        "already_persisted", "inserted",
+    ]
+    assert [item["fetch_id"] for item in recovered] == [
+        "recoverable-batch-1", "recoverable-batch-2",
+    ]
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 2
+        assert session.query(InjuryReportObservation).count() == 2
+
+
+def test_batch_later_envelope_failure_preserves_prior_scope_commit(session_factory):
+    from app.ingest.injury_capture import persist_captured_injury_reports
+
+    first = _report()
+    invalid_second = {
+        **_report(),
+        "league": "la_liga",
+        "league_api_id": 140,
+        "rows": [{**_report()["rows"][0], "status": ""}],
+    }
+    with pytest.raises(ValueError, match="status"):
+        persist_captured_injury_reports(
+            [first, invalid_second],
+            session_factory,
+            provider="api_football",
+            normalizer_version="injuries-v1",
+            clock=lambda: CAPTURED_AT,
+            fetch_model=InjuryReportFetch,
+            observation_model=InjuryReportObservation,
+        )
+
+    with session_factory() as session:
+        assert session.query(InjuryReportFetch).count() == 1
+        assert session.query(InjuryReportObservation).count() == 1
+        assert session.query(InjuryReportFetch).filter_by(league="epl").count() == 1
+        assert session.query(InjuryReportFetch).filter_by(league="la_liga").count() == 0
