@@ -128,3 +128,65 @@ def build_player_observations_from_normalized_fixture(
         return result
 
     raise ValueError("data_type must be players or lineups")
+
+
+
+def build_injury_observations_from_envelope(envelope: Mapping) -> list:
+    """Convert an immutable injury envelope into canonicalizer input rows.
+
+    Reports without fixture-level identity cannot be projected to a match and
+    are rejected rather than attached to a fixture by guesswork. Non-data
+    coverage envelopes yield an empty list and never imply player availability.
+    """
+    if not isinstance(envelope, Mapping):
+        raise ValueError("injury envelope must be an object")
+    provider = envelope.get("provider")
+    sport = envelope.get("sport")
+    fetch_id = envelope.get("fetch_id")
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("injury envelope provider is required")
+    if not isinstance(sport, str) or not sport.strip():
+        raise ValueError("injury envelope sport is required")
+    if not isinstance(fetch_id, str) or not fetch_id.strip():
+        raise ValueError("injury envelope fetch_id is required")
+    observed = _aware(envelope.get("observed_at"), "observed_at")
+    coverage = envelope.get("coverage_status")
+    if coverage not in {"complete", "partial", "empty_unknown", "not_covered", "provider_error"}:
+        raise ValueError("unsupported injury envelope coverage")
+    source_rows = envelope.get("observations")
+    if not isinstance(source_rows, list):
+        raise ValueError("injury envelope observations must be a list")
+    if coverage not in {"complete", "partial"}:
+        if source_rows:
+            raise ValueError("non-data injury coverage cannot contain observations")
+        return []
+
+    result = []
+    for row in source_rows:
+        if not isinstance(row, Mapping):
+            raise ValueError("injury envelope observation must be an object")
+        fixture_id = row.get("provider_fixture_id")
+        if fixture_id is None:
+            raise ValueError("injury observation without fixture ID cannot be projected to a fixture")
+        fixture_id = _provider_id(fixture_id, "provider_fixture_id")
+        player_id = _provider_id(row.get("provider_player_id"), "provider_player_id")
+        team_id = _provider_id(row.get("provider_team_id"), "provider_team_id")
+        status = row.get("status_normalized")
+        if status not in {"out", "questionable", "doubtful", "probable", "unknown"}:
+            raise ValueError("injury observation has unsupported normalized status")
+        result.append({
+            "provider": provider.strip(),
+            "sport": sport.strip().upper(),
+            "provider_fixture_id": fixture_id,
+            "provider_player_id": player_id,
+            "provider_team_id": team_id,
+            "observed_at": observed.isoformat(),
+            "provider_published_at": None,
+            "observation_type": "injury",
+            "coverage_status": coverage,
+            "status_normalized": status,
+            "source_record_id": (
+                f"{fetch_id}:{player_id}:{team_id}:{fixture_id}"
+            ),
+        })
+    return result
