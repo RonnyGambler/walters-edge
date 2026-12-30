@@ -450,3 +450,17 @@ Reglas:
 - la función no muta la entrada.
 
 Este contrato reduce el riesgo de doble conteo, pero no decide aún qué observación es la mejor fuente para una feature productiva. La selección de fuente, la ventana de minutos, la semántica de titularidad, la relevancia de cada estado de lesión y el valor predictivo incremental requieren evaluación OOS por deporte/competición. El módulo permanece desconectado de los motores, scheduler, shadow collection, Top 5 y live.
+
+
+### 10.21 Adaptador de normalizadores de proveedor a observaciones canónicas
+
+Se añadió `backend/app/engine/player_observation_adapter.py` para convertir las salidas puras de `normalize_fixture_players` y `normalize_fixture_lineups` en filas tipadas consumibles por `project_canonical_player_observations`. El caller debe proporcionar proveedor, deporte, provider fixture ID y `observed_at` capturado como timestamp timezone-aware. No se lee el reloj ni se consulta el proveedor.
+
+- Solo acepta cobertura verificada: `both_teams_present` para estadísticas de jugadores y `confirmed` para alineaciones; cobertura parcial permanece partial y `unverified` se rechaza.
+- Contrasta exactamente el fixture ID normalizado con el ID externo suministrado.
+- Mantiene los IDs externos de jugador/equipo sin convertirlos a canónicos; la resolución bitemporal posterior es obligatoria.
+- En alineaciones, mapea role starter/substitute a un booleano explícito y no inventa minutos.
+- En estadísticas, preserva minutos nulos y no deduce titularidad desde el flag `substitute`.
+- No almacena payloads, no hace I/O y no activa features.
+
+Los tests usan las salidas reales de los normalizadores offline para verificar cobertura, identidad del fixture, procedencia y valores nulos. Esta conexión de contratos reduce el trabajo futuro de integración, pero todavía no conecta la adquisición real ni el motor.
