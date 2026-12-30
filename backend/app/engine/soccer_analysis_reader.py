@@ -1,0 +1,348 @@
+"""Read-only SOC evidence reader with an owned, consistent database snapshot.
+
+This module is deliberately disconnected from API routes, schedulers, providers,
+live predictions and stake logic. It reads only the stored shadow record and
+its provenance rows, then delegates identity/sync interpretation to the pure
+evidence builders.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from collections import defaultdict
+from typing import Any, Callable
+
+from sqlalchemy import select, text
+
+from ..models import (
+    FixtureStatsSync,
+    Match,
+    ShadowPrediction,
+    Team,
+    TeamStat,
+)
+from .soccer_analysis_evidence import build_soccer_analysis_evidence
+
+
+UTC = dt.timezone.utc
+PROVIDER = "api_football"
+
+
+def _utc(value: dt.datetime | str | None) -> dt.datetime | None:
+    if isinstance(value, str):
+        try:
+            value = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if not isinstance(value, dt.datetime):
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
+
+
+def _positive_ids(value: Any) -> list[int]:
+    if not isinstance(value, list):
+        return []
+    if any(isinstance(item, bool) or not isinstance(item, int) or item <= 0 for item in value):
+        return []
+    return list(value)
+
+
+def _valid_xg(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+        and value >= 0
+    )
+
+
+def _name_matches(actual: Any, expected: Any) -> bool:
+    # Exact stored-name comparison only. No fuzzy or normalized identity matching.
+    return isinstance(actual, str) and isinstance(expected, str) and actual == expected
+
+
+def _team_stat_pair_valid(
+    match: Match,
+    home: Team,
+    away: Team,
+    rows: list[TeamStat],
+    cutoff: dt.datetime,
+) -> bool:
+    if (
+        match.sport != "SOC"
+        or match.status != "final"
+        or match.fixture_id is None
+        or match.ext_id != f"af-{match.fixture_id}"
+        or match.home_score is None
+        or match.away_score is None
+        or home.sport != "SOC"
+        or away.sport != "SOC"
+        or home.id == away.id
+        or len(rows) != 2
+    ):
+        return False
+    by_team = {row.team_id: row for row in rows}
+    if len(by_team) != 2:
+        return False
+    home_row, away_row = by_team.get(home.id), by_team.get(away.id)
+    if home_row is None or away_row is None:
+        return False
+
+    kickoff = _utc(match.kickoff)
+    if kickoff is None:
+        return False
+    for row, team, opponent, venue, gf, ga in (
+        (home_row, home, away, "H", match.home_score, match.away_score),
+        (away_row, away, home, "A", match.away_score, match.home_score),
+    ):
+        row_date = _utc(row.date)
+        updated = _utc(row.updated_at)
+        if (
+            row.team_id != team.id
+            or row.fixture_id != match.fixture_id
+            or row_date is None
+            or abs((row_date - kickoff).total_seconds()) > 86400
+            or updated is None
+            or updated >= cutoff
+            or row.venue != venue
+            or not _name_matches(row.opponent, opponent.name)
+            or row.gf != gf
+            or row.ga != ga
+            or row.source != PROVIDER
+            or not _valid_xg(row.xg_for)
+            or not _valid_xg(row.xg_against)
+        ):
+            return False
+    return True
+
+
+def _snapshot_observations_match(
+    snapshot: dict,
+    key: str,
+    rows_by_fixture: dict[int, list[TeamStat]],
+    matches_by_fixture: dict[int, list[Match]],
+    team_id: int,
+) -> bool:
+    observations = snapshot.get(key)
+    if not isinstance(observations, list):
+        return False
+    ids = []
+    for item in observations:
+        if not isinstance(item, dict):
+            return False
+        fixture_id = item.get("fixture_id")
+        played_at = _utc(item.get("played_at"))
+        if (
+            isinstance(fixture_id, bool)
+            or not isinstance(fixture_id, int)
+            or fixture_id <= 0
+            or played_at is None
+            or not _valid_xg(item.get("xg_for"))
+            or not _valid_xg(item.get("xg_against"))
+        ):
+            return False
+        ids.append(fixture_id)
+        candidates = matches_by_fixture.get(fixture_id, [])
+        if len(candidates) != 1:
+            return False
+        match = candidates[0]
+        rows = rows_by_fixture.get(fixture_id, [])
+        row = next((r for r in rows if r.team_id == team_id), None)
+        if row is None:
+            return False
+        kickoff = _utc(match.kickoff)
+        row_date = _utc(row.date)
+        if (
+            kickoff is None
+            or row_date is None
+            or played_at != kickoff
+            or row_date != kickoff
+            or float(row.xg_for) != float(item["xg_for"])
+            or float(row.xg_against) != float(item["xg_against"])
+        ):
+            return False
+    return len(ids) == len(set(ids))
+
+
+def _domain_pair_status(
+    fixture_ids: list[int],
+    matches_by_fixture: dict[int, list[Match]],
+    rows_by_fixture: dict[int, list[TeamStat]],
+    teams_by_id: dict[int, Team],
+    cutoff: dt.datetime,
+) -> dict[int, bool]:
+    result = {}
+    for fixture_id in fixture_ids:
+        candidates = matches_by_fixture.get(fixture_id, [])
+        if len(candidates) != 1:
+            result[fixture_id] = False
+            continue
+        match = candidates[0]
+        home, away = teams_by_id.get(match.home_id), teams_by_id.get(match.away_id)
+        result[fixture_id] = bool(
+            home is not None
+            and away is not None
+            and _team_stat_pair_valid(
+                match, home, away, rows_by_fixture.get(fixture_id, []), cutoff
+            )
+        )
+    return result
+
+
+def read_soccer_analysis_evidence(
+    session_factory: Callable,
+    shadow_prediction_id: int,
+    *,
+    generated_at: dt.datetime,
+    min_team_matches: int = 5,
+    min_league_fixtures: int = 30,
+) -> dict[str, Any]:
+    """Read one SOC shadow's evidence inside an owned consistent read snapshot.
+
+    PostgreSQL uses REPEATABLE READ READ ONLY, set before the first SELECT.
+    SQLite explicitly starts a read transaction. Other dialects fail closed.
+    The factory must create a new, dedicated SQLAlchemy Session.
+    """
+    if (
+        isinstance(shadow_prediction_id, bool)
+        or not isinstance(shadow_prediction_id, int)
+        or shadow_prediction_id <= 0
+    ):
+        raise ValueError("shadow_prediction_id must be a positive integer")
+    generated = _utc(generated_at)
+    if generated is None:
+        raise ValueError("generated_at must be a valid timestamp")
+
+    session = session_factory()
+    try:
+        bind = session.get_bind()
+        dialect = bind.dialect.name
+        with session.begin():
+            if dialect == "postgresql":
+                session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+            elif dialect == "sqlite":
+                # sqlite3's legacy transaction mode does not begin on SELECT.
+                # Explicit BEGIN pins all subsequent reads to one snapshot.
+                session.connection().exec_driver_sql("BEGIN")
+            else:
+                raise RuntimeError("SOC evidence snapshot is unsupported for this database dialect")
+
+            shadow = session.scalar(
+                select(ShadowPrediction).where(ShadowPrediction.id == shadow_prediction_id)
+            )
+            if shadow is None:
+                raise ValueError("shadow prediction does not exist")
+            if shadow.sport != "SOC" or shadow.market != "1x2":
+                raise ValueError("reader accepts only SOC 1x2 shadow predictions")
+
+            match = session.get(Match, shadow.match_id)
+            if match is None:
+                raise ValueError("shadow prediction has no canonical Match row")
+            home = session.get(Team, match.home_id)
+            away = session.get(Team, match.away_id)
+            if home is None or away is None:
+                raise ValueError("canonical match team rows are missing")
+
+            source = shadow.source_snapshot if isinstance(shadow.source_snapshot, dict) else {}
+            feature = shadow.feature_snapshot if isinstance(shadow.feature_snapshot, dict) else {}
+            home_ids = _positive_ids(source.get("home_team_fixture_ids"))
+            away_ids = _positive_ids(source.get("away_team_fixture_ids"))
+            league_ids = _positive_ids(feature.get("league_fixture_ids"))
+            all_ids = sorted(set(home_ids + away_ids + league_ids))
+            if not all_ids or len(home_ids) != len(source.get("home_team_fixture_ids", [])) or len(away_ids) != len(source.get("away_team_fixture_ids", [])) or len(league_ids) != len(feature.get("league_fixture_ids", [])):
+                raise ValueError("shadow snapshot contains missing or invalid fixture IDs")
+
+            matches = list(session.scalars(
+                select(Match).where(Match.sport == "SOC", Match.fixture_id.in_(all_ids))
+            ))
+            matches_by_fixture: dict[int, list[Match]] = defaultdict(list)
+            for item in matches:
+                matches_by_fixture[item.fixture_id].append(item)
+            canonical_ids = {
+                fixture_id: candidates[0].id
+                for fixture_id, candidates in matches_by_fixture.items()
+                if len(candidates) == 1
+            }
+
+            sync_states = list(session.scalars(
+                select(FixtureStatsSync).where(
+                    FixtureStatsSync.provider == PROVIDER,
+                    FixtureStatsSync.fixture_id.in_(all_ids),
+                )
+            ))
+            stat_rows = list(session.scalars(
+                select(TeamStat).where(TeamStat.fixture_id.in_(all_ids))
+            ))
+            rows_by_fixture: dict[int, list[TeamStat]] = defaultdict(list)
+            for row in stat_rows:
+                rows_by_fixture[row.fixture_id].append(row)
+
+            team_ids = {home.id, away.id}
+            for fixture_matches in matches_by_fixture.values():
+                for fixture_match in fixture_matches:
+                    team_ids.update((fixture_match.home_id, fixture_match.away_id))
+            teams = list(session.scalars(select(Team).where(Team.id.in_(sorted(team_ids)))))
+            teams_by_id = {team.id: team for team in teams}
+
+            fixture_match_ids = [
+                item.id for item in matches_by_fixture.get(match.fixture_id, [])
+            ]
+            evidence = build_soccer_analysis_evidence(
+                {
+                    "predicted_at": shadow.predicted_at,
+                    "feature_snapshot": feature,
+                    "source_snapshot": source,
+                },
+                match=match,
+                home_team=home,
+                away_team=away,
+                fixture_match_ids=fixture_match_ids,
+                sync_states=sync_states,
+                canonical_match_ids=canonical_ids,
+                min_team_matches=min_team_matches,
+                min_league_fixtures=min_league_fixtures,
+            )
+
+            cutoff = _utc(shadow.feature_cutoff)
+            if cutoff is None:
+                raise ValueError("shadow feature_cutoff is invalid")
+            pair_ok = _domain_pair_status(
+                all_ids, matches_by_fixture, rows_by_fixture, teams_by_id, cutoff
+            )
+            domains = evidence["coverage"]["domains"]
+            for domain in domains:
+                ids = domain["fixture_ids"]
+                if domain["status"] == "complete" and not all(pair_ok.get(fid, False) for fid in ids):
+                    domain["status"] = "unknown"
+                    domain["reason"] = "team_stat_pair_missing_invalid_or_post_cutoff"
+            # Frozen team observations must still match the exact persisted rows
+            # admitted by the model. This is stricter than sync-state validation.
+            if domains[0]["status"] == "complete" and not _snapshot_observations_match(
+                source, "home_team_observations", rows_by_fixture, matches_by_fixture, home.id
+            ):
+                domains[0]["status"] = "unknown"
+                domains[0]["reason"] = "home_team_snapshot_mismatch"
+            if domains[1]["status"] == "complete" and not _snapshot_observations_match(
+                source, "away_team_observations", rows_by_fixture, matches_by_fixture, away.id
+            ):
+                domains[1]["status"] = "unknown"
+                domains[1]["reason"] = "away_team_snapshot_mismatch"
+            statuses = [domain["status"] for domain in domains]
+            evidence["coverage"]["overall_status"] = (
+                "failed" if "failed" in statuses
+                else "complete" if statuses and all(s == "complete" for s in statuses)
+                else "partial" if "partial" in statuses
+                else "unknown"
+            )
+            evidence["shadow"] = {
+                "id": shadow.id,
+                "match_id": shadow.match_id,
+                "engine_version": shadow.engine_version,
+                "feature_cutoff": shadow.feature_cutoff,
+                "predicted_at": shadow.predicted_at,
+            }
+            return evidence
+    finally:
+        session.close()
