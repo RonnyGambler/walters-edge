@@ -121,3 +121,46 @@ def test_normalize_fixture_lineups_rejects_player_id_reused_by_opponent():
             ],
             expected_team_ids=(10, 20),
         )
+
+
+
+def test_normalize_fixture_players_rejects_multiple_statistics_blocks():
+    player = _player(101)
+    player["statistics"].append({"games": {"minutes": 45}})
+    with pytest.raises(ValueError, match="exactly one statistics block"):
+        normalize_fixture_players(
+            9001,
+            [
+                {"team": {"id": 10}, "players": [player]},
+                {"team": {"id": 20}, "players": [_player(201)]},
+            ],
+            expected_team_ids=(10, 20),
+        )
+
+
+def test_normalize_fixture_players_rejects_boolean_rating():
+    with pytest.raises(ValueError, match="player rating"):
+        normalize_fixture_players(
+            9001,
+            [
+                {"team": {"id": 10}, "players": [_player(101, rating=True)]},
+                {"team": {"id": 20}, "players": [_player(201)]},
+            ],
+            expected_team_ids=(10, 20),
+        )
+
+
+def test_normalize_fixture_players_marks_empty_statistics_as_partial():
+    player = _player(101)
+    player["statistics"] = []
+    result = normalize_fixture_players(
+        9001,
+        [
+            {"team": {"id": 10}, "players": [player]},
+            {"team": {"id": 20}, "players": [_player(201)]},
+        ],
+        expected_team_ids=(10, 20),
+    )
+    assert result["coverage_status"] == "partial"
+    assert result["players"][0]["minutes"] is None
+    assert result["players"][0]["rating"] is None
