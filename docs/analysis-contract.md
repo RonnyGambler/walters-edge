@@ -193,3 +193,36 @@ Solo puede aparecer bajo `execution_mode=operational_legacy`, con una advertenci
 6. Definir el contrato NBA cuando exista proveedor/crosswalk validado y un motor que produzca magnitudes apropiadas.
 
 **Gate:** este documento no autoriza migraciones, provider calls, backfills, activación de modelos, stake changes, integración live ni despliegue.
+
+
+## 12. Implementación inicial SOC — 30 de diciembre de 2026
+
+Se añadió `backend/app/engine/soccer_analysis_adapter.py` y su suite offline
+`backend/app/engine/test_soccer_analysis_adapter.py`.
+
+- El adaptador recibe explícitamente el registro shadow, identidad canónica del
+  partido, IDs de proveedor, estado de cobertura y hora de generación. No consulta
+  SQLAlchemy, APIs, proveedores ni la UI.
+- Solo acepta SOC/1X2 y valida la salida con el validador compartido
+  `validate_analysis_envelope`.
+- Conserva `feature_snapshot`, `source_snapshot` y `market_snapshot` bajo
+  `provenance`; no los convierte automáticamente en cobertura ni mercado.
+- La identidad verificada exige al menos un provider ID explícito. La cobertura
+  completa exige dominios no vacíos y todos completos.
+- El orden temporal se comprueba con cutoff y predicted_at estrictamente antes
+  del kickoff. El adaptador no reescribe timestamps defectuosos: degrada a
+  `abstained` y conserva los valores observados.
+- Sin evidencia separada de calibración, mercado, incertidumbre o evaluación,
+  declara respectivamente `unknown`, `missing`, `not_available` y
+  `not_run`. No calcula edge ni unidades.
+- El adaptador no está conectado a endpoint, scheduler, UI ni selección operativa.
+  No cambia las escrituras ni el ciclo de vida de ShadowPrediction.
+
+Pruebas añadidas: salida completa explícita, cobertura parcial, identidad no
+verificada, temporalidad inválida, rechazo de deporte/mercado ajeno, evidencia
+de identidad/cobertura ausente, probabilidades inválidas, provider IDs vacíos,
+dominios contradictorios y generación anterior a la predicción.
+
+**Validación CI de esta implementación:** pendiente. Los commits de esta fase
+no tenían workflow run asociado en la consulta de GitHub; no se afirma que la
+suite haya sido ejecutada ni aprobada.
