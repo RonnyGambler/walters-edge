@@ -104,3 +104,18 @@ Por tanto:
 Casos mínimos antes de una futura migración: club + selección simultáneos; préstamo entre club de origen y receptor; equipo principal + reserva; registro por competición/temporada; movimiento conocido después del cutoff; y asignación NBA a equipo afiliado/desarrollo.
 
 La propuesta detallada y sus gates están en `docs/player-identity-persistence-design.md`, secciones 10 y 11. No se modifica todavía la firma del resolver ni se crea esquema: primero deben validarse taxonomía, catálogo de competiciones y ejemplos de datos reales permitidos.
+
+
+## 10. Lifecycle canónico y contexto de competición
+
+La evolución del resolver provisional debe seguir la especificación de las secciones 12 y 13 de `docs/player-identity-persistence-design.md`:
+
+- Player será un participante deportivo canónico con ID estable, no reciclable y separado por deporte.
+- Alta, activación, crosswalk, corrección y fusión son decisiones auditables independientes.
+- Los perfiles propuestos, fusionados, retirados o en cuarentena no se pueden usar como identidad activa sin una resolución explícita y revisada.
+- Competition y su edición/temporada deben distinguirse de la cadena heredada Match.league.
+- La afiliación para un fixture se evalúa con jugador, deporte, edición de competición, kickoff, equipo esperado, clase de relación y known_at.
+- Identidad, afiliación, cobertura de fuente y elegibilidad son estados separados. No inferir roster, convocatoria, titularidad, minutos ni disponibilidad desde una relación contractual.
+- No cambiar la firma del resolver actual, el esquema ni la semántica de Match/Team en esta fase.
+
+Estos puntos son propuesta de dominio pendiente de revisión; no son enums ni contratos runtime aprobados.
