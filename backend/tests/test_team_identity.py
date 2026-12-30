@@ -180,3 +180,70 @@ def test_affiliation_rejects_invalid_canonical_ids_and_naive_timestamps():
             [affiliation_row()], canonical_player_id=9001, sport="SOC",
             identity_valid_at=dt.datetime(2026, 12, 30, 12), known_at=KNOWN_AT,
         )
+
+
+
+def test_team_mapping_correction_supersedes_old_event_as_of_known_at():
+    old = team_row(event_id="team-map-v1")
+    correction = team_row(
+        event_id="team-map-v2",
+        supersedes_event_id="team-map-v1",
+        canonical_team_id=7002,
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    before = resolve_team_identity(
+        [old, correction],
+        provider="api_football",
+        sport="SOC",
+        provider_team_id=101,
+        identity_valid_at=VALID_AT,
+        known_at=dt.datetime(2026, 12, 30, 12, 15, tzinfo=UTC),
+    )
+    after = resolve_team([old, correction])
+    assert before["canonical_team_id"] == 7001
+    assert after["canonical_team_id"] == 7002
+
+
+def test_team_revoke_event_removes_mapping_without_mutating_old_row():
+    revoke = {
+        "provider": "api_football",
+        "sport": "SOC",
+        "provider_team_id": "101",
+        "event_type": "revoke",
+        "event_id": "team-revoke-v1",
+        "supersedes_event_id": "team-map-v1",
+        "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    }
+    result = resolve_team([team_row(event_id="team-map-v1"), revoke])
+    assert result["status"] == "unresolved"
+
+
+def test_player_affiliation_correction_and_revoke_are_bitemporal():
+    old = affiliation_row(event_id="affiliation-v1")
+    correction = affiliation_row(
+        event_id="affiliation-v2",
+        supersedes_event_id="affiliation-v1",
+        canonical_team_id=7002,
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    result = resolve_affiliation([old, correction])
+    assert result["status"] == "verified"
+    assert result["canonical_team_id"] == 7002
+    revoke = {
+        "canonical_player_id": 9001,
+        "sport": "SOC",
+        "event_type": "revoke",
+        "event_id": "affiliation-revoke-v1",
+        "supersedes_event_id": "affiliation-v2",
+        "recorded_at": dt.datetime(2026, 12, 30, 12, 45, tzinfo=UTC),
+    }
+    assert resolve_affiliation([old, correction, revoke])["status"] == "unresolved"
+
+
+def test_team_and_affiliation_event_ids_must_be_unique_and_superseding_rows_named():
+    with pytest.raises(ValueError, match="requires event_id"):
+        resolve_team([team_row(supersedes_event_id="old")])
+    with pytest.raises(ValueError, match="must be unique"):
+        resolve_team([team_row(event_id="same"), team_row(event_id="same")])
+    with pytest.raises(ValueError, match="requires event_id"):
+        resolve_affiliation([affiliation_row(supersedes_event_id="old")])
