@@ -103,7 +103,7 @@ class ApiFootballInjuries:
                     })
                 except (SourceError, TypeError, ValueError, OverflowError, KeyError) as exc:
                     # Persist only a safe classification, never provider body text.
-                    match = re.match(r"^HTTP ([0-9]{3})(?:\\b|:)", str(exc)) if isinstance(exc, SourceError) else None
+                    match = re.match(r"^HTTP ([0-9]{3})(?:\b|:)", str(exc)) if isinstance(exc, SourceError) else None
                     error_code = f"HTTP_{match.group(1)}" if match else "SOURCE_ERROR"
                     reports.append({
                         **scope,
