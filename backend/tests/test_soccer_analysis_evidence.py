@@ -60,11 +60,13 @@ def test_identity_does_not_verify_missing_or_inconsistent_team_provider_ids():
 
 
 def shadow():
-    return {"feature_snapshot": {
-        "home_team_fixture_ids": [1, 2],
-        "away_team_fixture_ids": [3, 4],
-        "league_fixture_ids": [5, 6],
-    }}
+    return {
+        "feature_snapshot": {"league_fixture_ids": [5, 6]},
+        "source_snapshot": {
+            "home_team_fixture_ids": [1, 2],
+            "away_team_fixture_ids": [3, 4],
+        },
+    }
 
 
 def sync(fixture_id, status="complete", omitted=False):
