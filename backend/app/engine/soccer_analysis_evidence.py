@@ -89,6 +89,7 @@ def build_soccer_coverage_evidence(
     *,
     sync_states: Sequence[Any] | None,
     canonical_match_ids: Mapping[int, int] | None = None,
+    source_snapshot: Mapping[str, Any] | None = None,
     min_team_matches: int = 5,
     min_league_fixtures: int = 30,
 ) -> dict[str, Any]:
@@ -106,11 +107,17 @@ def build_soccer_coverage_evidence(
     feature = shadow.get("feature_snapshot")
     if not isinstance(feature, Mapping):
         raise ValueError("shadow.feature_snapshot must be an object")
+    source = source_snapshot if source_snapshot is not None else shadow.get("source_snapshot", {})
+    if not isinstance(source, Mapping):
+        raise ValueError("shadow.source_snapshot must be an object")
 
+    # The current SOC writer stores league fixture IDs in feature_snapshot,
+    # but team-specific history IDs in source_snapshot. Keep those origins
+    # explicit; never silently substitute one snapshot for the other.
     domains_spec = (
-        ("home_team_xg_history", "home_team_fixture_ids", min_team_matches),
-        ("away_team_xg_history", "away_team_fixture_ids", min_team_matches),
-        ("league_baseline", "league_fixture_ids", min_league_fixtures),
+        ("home_team_xg_history", source, "home_team_fixture_ids", min_team_matches),
+        ("away_team_xg_history", source, "away_team_fixture_ids", min_team_matches),
+        ("league_baseline", feature, "league_fixture_ids", min_league_fixtures),
     )
     states_by_fixture: dict[int, list[Any]] = {}
     for state in sync_states or ():
@@ -119,8 +126,8 @@ def build_soccer_coverage_evidence(
             states_by_fixture.setdefault(fixture_id, []).append(state)
 
     domains = []
-    for name, field, minimum in domains_spec:
-        ids = feature.get(field)
+    for name, snapshot, field, minimum in domains_spec:
+        ids = snapshot.get(field)
         if not isinstance(ids, list) or any(not _positive_int(value) for value in ids):
             status = "unknown"
             fixture_ids = []
