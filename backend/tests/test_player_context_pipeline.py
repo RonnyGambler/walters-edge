@@ -2,7 +2,11 @@
 import datetime as dt
 
 from app.engine.canonical_player_fixture_context import project_canonical_player_observations
-from app.engine.player_context_fusion import aggregate_player_fixture_evidence
+from app.engine.player_context_fusion import (
+    aggregate_player_fixture_evidence,
+    attach_player_minutes_history,
+)
+from app.engine.player_minutes_history import project_player_minutes_history
 from app.engine.player_observation_adapter import (
     build_injury_observations_from_envelope,
     build_player_observations_from_normalized_fixture,
@@ -103,14 +107,37 @@ def test_normalized_player_and_injury_evidence_flows_to_one_canonical_player():
         feature_cutoff=CUTOFF,
     )
     fused = aggregate_player_fixture_evidence(projection)
+    minutes_history = project_player_minutes_history(
+        {
+            "match_id": 77,
+            "kickoff_at": KICKOFF,
+            "home_team_id": 10,
+            "away_team_id": 20,
+        },
+        [{
+            "canonical_player_id": 1501,
+            "canonical_fixture_id": 78,
+            "played_at": KICKOFF - dt.timedelta(days=7),
+            "observed_at": CUTOFF - dt.timedelta(days=1),
+            "match_status": "final",
+            "minutes_played": 85,
+            "identity_status": "verified",
+            "provider": "api_football",
+            "source_record_id": "historical-player-501",
+        }],
+        feature_cutoff=CUTOFF,
+    )
+    fused = attach_player_minutes_history(fused, minutes_history)
 
     assert projection["status"] == "available"
     assert fused["status"] == "available"
+    assert fused["minutes_history_attached_count"] == 1
     assert len(fused["players"]) == 2
     home = next(row for row in fused["players"] if row["canonical_player_id"] == 1501)
     away = next(row for row in fused["players"] if row["canonical_player_id"] == 1502)
     assert home["team_side"] == "home"
     assert home["evidence"]["injury"][0]["facts"]["status_normalized"] == "out"
     assert home["evidence"]["player_stats"][0]["facts"]["minutes_played"] == 90
+    assert home["historical_minutes"]["minutes_total"] == 85
     assert away["team_side"] == "away"
     assert away["evidence"]["player_stats"][0]["facts"]["minutes_played"] == 75
