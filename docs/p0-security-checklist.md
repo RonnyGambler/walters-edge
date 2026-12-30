@@ -153,3 +153,6 @@ Detalle: `docs/shadow-settlement-evidence-contract.md`. Solo diseño documental;
 - [ ] Revisar SQL/planes e índices en PostgreSQL sintético antes de cualquier preflight real.
 
 No se conectó ninguna DB real ni se ejecutó SQL contra datos compartidos. El test no llama proveedores ni altera runtime/schema.
+
+- [x] Ampliadas las pruebas NBA para detectar snapshots con una o tres observaciones y duplicados del mismo equipo incluso cuando el total de filas es dos.
+- [ ] Ejecutar y confirmar las seis pruebas en CI; no inferir éxito de la mera presencia del test.
