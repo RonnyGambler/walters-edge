@@ -272,3 +272,13 @@ def test_injuries_on_rejects_missing_provider_identity(monkeypatch):
     }])
     with pytest.raises(SourceError, match="invalid provider team/player ID"):
         api.injuries_on("epl", dt.date(2026, 12, 30))
+
+def test_injuries_on_rejects_invalid_provider_fixture_id(monkeypatch):
+    api = ApiFootball()
+    monkeypatch.setattr(api, "_get", lambda path, params: [{
+        "fixture": {"id": True},
+        "team": {"id": 39, "name": "Example FC"},
+        "player": {"id": 8123, "name": "Example Player"},
+    }])
+    with pytest.raises(SourceError, match="invalid provider fixture ID"):
+        api.injuries_on("epl", dt.date(2026, 12, 30))
