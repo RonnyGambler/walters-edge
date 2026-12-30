@@ -1,6 +1,6 @@
 # WolfEdge — fuentes de datos y estrategia sin presupuesto
 
-**Revisión:** 28 de diciembre de 2026. Los límites de los planes gratuitos cambian; comprobar siempre los términos antes de desplegar o monetizar.
+**Revisión:** 30 de diciembre de 2026. Los límites de los planes gratuitos cambian; comprobar siempre los términos antes de desplegar o monetizar.
 
 ## Principio de diseño
 
