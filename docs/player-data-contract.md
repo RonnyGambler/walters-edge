@@ -483,3 +483,6 @@ Se añadió `backend/app/engine/player_minutes_history.py` para proyectar minuto
 La ventana por defecto son las últimas cinco apariciones, configurable entre 1 y 20. El módulo calcula total y media únicamente cuando todas las apariciones seleccionadas tienen minutos inequívocos; un valor ausente no se convierte en cero. Repeticiones del mismo proveedor conservan la captura más reciente si los valores coinciden. Duplicados entre proveedores se conservan para revisión y no se suman; desacuerdos de minutos o fechas producen conflicto.
 
 Este resumen es descriptivo y no es una feature predictiva validada. Antes de utilizarlo en SOC/NBA hay que confirmar semántica de minutos, cobertura de partidos, transferencias, ventanas apropiadas por deporte y valor incremental OOS. El módulo no adquiere datos, no consulta DB y no está conectado a motores ni live.
+
+
+El agregador también expone `attach_player_minutes_history`, que une el historial al contexto actual solo por `canonical_player_id` exacto y el mismo `match_id`. No incorpora al roster jugadores que solo aparezcan en el historial; si no hay historia, conserva `null`. Conflictos/provisionalidad del historial se mantienen como estado separado y no se corrigen mediante promedios ni valores por defecto. Esto deja separadas la evidencia actual de lesión/alineación y la carga histórica de minutos.
