@@ -1,0 +1,84 @@
+# WolfEdge — auditoría de alineación del producto
+
+**Fecha:** 30 de diciembre de 2026  
+**Rama revisada:** `staging/p0-security`  
+**Alcance:** lectura estática de `docs/index.html`, `docs/top5.js`, `README.md` y contratos de motores/datos. No se modificó la interfaz ni se ejecutó el sitio contra datos live.
+
+## 1. Dictamen
+
+La interfaz tiene una identidad visual reconocible —tema oscuro, acento verde, tipografía display y tarjetas—, pero hoy comunica un nivel de madurez predictiva superior al que la evidencia permite afirmar. La prioridad no es añadir más adornos: es alinear promesa, datos, cálculos y estado de validación, y después pulir la experiencia visual.
+
+El backend de staging ya contiene motores experimentales separados y una ruta SOC shadow, pero eso no equivale a un motor validado para el usuario. La página principal sigue incluyendo una capa matemática propia en JavaScript, con supuestos y textos que deben reconciliarse con el estado real de los motores.
+
+## 2. Hallazgos comprobados
+
+### P0 — Confianza y representación del estado
+
+1. El hero usa «CAZA LAS GRANDES GANANCIAS» y una tarjeta de características dice «Modelo IA». No se ha demostrado edge OOS ni rentabilidad, y los motores SOC/NBA especializados siguen en shadow/offline. El lenguaje actual puede inducir a interpretar como validado algo que no lo está.
+2. `docs/top5.js` sí incluye un aviso de «Modo prueba (modelo sin calibrar)» y explica que la calidad de datos no es probabilidad de acierto. Esa cautela queda visualmente subordinada frente al mensaje comercial del hero y a las unidades monetarias.
+3. El cálculo de spread usa `FLAT_ODDS = 1.91` cuando no hay cuota real del hándicap; moneyline aplica una conversión estimada a partir de probabilidades del feed y un margen supuesto. Las tarjetas muestran explícitamente «Cuota (est.)», pero siguen calculando EV y unidades sobre esas estimaciones. No debe presentarse como valor de mercado verificado ni como señal accionable.
+4. El stake visible se deriva de un bankroll editable en navegador y de parámetros heurísticos del frontend. El estado de calibración del backend no convierte por sí solo esa ruta de interfaz en una recomendación validada.
+
+### P1 — Integridad de datos y claridad operativa
+
+1. `docs/index.html` contiene un calendario fallback `SCHED` con fixtures fechados entre el 2 y el 10 de diciembre de 2026. Si se utiliza el fallback fuera de ese periodo, la página debe etiquetarlo inequívocamente como snapshot histórico y no mezclarlo con «hoy».
+2. La página explica que parte de las tendencias procede de ESPN y que xG, córners y tarjetas aparecen como no disponibles en ese feed. La estrategia actual de WolfEdge prioriza datos SOC xG verificados en backend; hay que definir una única jerarquía de fuentes y etiquetar cada dato con fuente, hora y cobertura.
+3. La «calidad de datos» es un score de completitud/liquidez/consistencia/frescura/sanity, no una probabilidad calibrada. Debe mantenerse esa distinción en cada superficie, especialmente en móvil.
+4. El historial de versiones del Top 5 se almacena en `localStorage` por navegador. Es útil como historial personal local, pero no es un ledger central ni una prueba de rendimiento OOS.
+
+### P2 — Arquitectura de interfaz y mantenimiento
+
+1. `docs/index.html` concentra estructura, una hoja CSS extensa con varias capas de redefiniciones y lógica de aplicación inline. Hay reglas repetidas para tokens, header, hero y responsive; eso eleva el riesgo de regresiones visuales y dificulta una evolución coherente.
+2. `docs/top5.js` mezcla matemática, selección, textos metodológicos, renderizado, historial local y parche de `analyze()`. Debe separarse por responsabilidades antes de crecer el producto.
+3. La navegación principal muestra NFL, NBA, MLB, fútbol y NHL, aunque la prioridad de producto definida es SOC + NBA. Los deportes secundarios no deben desaparecer sin decisión, pero tampoco competir por el foco del primer release premium.
+4. La interfaz usa varios conceptos (Top 5, Combinada, explorador, ratings manuales, herramientas y registro) en una sola página. La jerarquía actual prioriza densidad de funciones frente a un recorrido guiado.
+
+## 3. Dirección recomendada
+
+### Fase A — Transparencia antes de rediseñar
+
+- Cambiar el copy de promesa de ganancias por una propuesta de análisis, evidencia y disciplina de riesgo.
+- Mostrar un estado visible y consistente: experimental/shadow, validación insuficiente, datos incompletos o validado. No usar «IA» como etiqueta genérica.
+- No mostrar EV/unidades como recomendación cuando la cuota sea estimada o el modelo no esté calibrado; separar «simulación» de «mercado verificado».
+- Identificar fuente y timestamp de calendario, cuotas, resultados, xG y lesiones. Si falta frescura/cobertura, abstenerse.
+
+### Fase B — Producto principal SOC
+
+- Priorizar una ficha de partido de fútbol con probabilidades 1X2, goles esperados, distribución de marcadores, forma/xG as-of, disponibilidad de alineaciones/lesiones y comparación con mercado cuando haya cuotas reales.
+- Mostrar el razonamiento y los límites de cobertura sin abrumar.
+- Mantener el motor en shadow hasta completar walk-forward y holdout OOS suficiente; reportar Brier, Log Loss, calibración y tamaño de muestra, sin claims de rentabilidad no demostrados.
+
+### Fase C — NBA como experiencia y motor independiente
+
+- Construir una ficha NBA propia alrededor de eficiencia, pace, ratings de ataque/defensa y disponibilidad/rotación solo cuando los datos tengan proveedor y crosswalk verificables.
+- No reutilizar parámetros de fútbol ni inventar winner probabilities desde el evaluador actual de MAE/RMSE.
+- Mantener NBA sin activación hasta resolver fuente, mapeo de partidos y validación temporal.
+
+### Fase D — Sistema visual premium
+
+- Consolidar tokens, tipografía, espaciado, estados, tarjetas y responsive en un sistema único.
+- Separar shell/navegación, vistas de deporte, partido, explorador e historial.
+- Diseñar primero móvil, con jerarquía clara: contexto del partido → calidad/cobertura → análisis → mercado → evaluación histórica.
+- Mantener accesibilidad, reduced-motion, contraste y estados vacíos/errores.
+
+## 4. Gates de aceptación
+
+No se considerará terminado un rediseño o motor por su apariencia. Cada release debe pasar:
+
+- **Veracidad:** cada número tiene fuente, timestamp, definición y cobertura.
+- **Temporalidad:** ningún dato posterior al cutoff entra en el análisis prepartido.
+- **Modelo:** métricas walk-forward/OOS reproducibles, separadas por deporte y versión; no inventar muestras.
+- **Mercado:** cuotas reales y frescas diferenciadas de estimaciones o líneas de referencia.
+- **Abstención:** datos insuficientes, stale o no verificados producen «sin análisis»/«sin señal», no relleno.
+- **UX:** móvil, accesibilidad, rendimiento, estados de carga/error/vacío y consistencia visual probados.
+- **Seguridad:** la UI no puede elevar stakes ni activar motores shadow.
+
+## 5. Próxima secuencia
+
+1. Terminar y validar el writer append-only aislado de lesiones (sin migración ni live wiring).
+2. Congelar el frente de hardening y no ampliarlo salvo defectos o gates reales.
+3. Definir el contrato de datos que alimentará las vistas SOC/NBA y reconciliar el cálculo frontend con el backend; no mantener dos motores contradictorios.
+4. Rediseñar la experiencia SOC como primer vertical premium, después NBA.
+5. Solo con datos y evaluación demostrados, decidir qué módulos pasan de shadow a una presentación de producción. Activación de modelos y stakes requiere autorización separada.
+
+**Restricciones:** todo cambio de código se mantiene en `staging/p0-security`. No se modifica `main`, no se fusiona ni despliega, no se activan modelos, no se ejecutan backfills ni llamadas pagadas a proveedores sin aprobación explícita.
