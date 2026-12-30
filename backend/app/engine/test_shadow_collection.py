@@ -87,6 +87,12 @@ def test_soc_shadow_collection_records_traceable_pregame_forecast_once():
         assert row.source_snapshot["provider"] == "api_football"
         assert len(row.source_snapshot["home_team_fixture_ids"]) == 20
         assert len(row.source_snapshot["away_team_fixture_ids"]) == 20
+        assert len(row.source_snapshot["home_team_observations"]) == 20
+        assert len(row.source_snapshot["away_team_observations"]) == 20
+        assert set(row.feature_snapshot) >= {
+            "league_fixture_ids", "league_fixtures", "league_xg",
+            "league_home_xg", "league_away_xg", "league_home_multiplier",
+        }
         assert abs(
             row.prediction["home_win"] + row.prediction["draw"]
             + row.prediction["away_win"] - 1.0

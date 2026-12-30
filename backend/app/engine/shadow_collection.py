@@ -134,6 +134,9 @@ def collect_soccer_shadow_predictions(
                 "league_fixture_ids": list(baseline.fixture_ids),
                 "league_fixtures": baseline.fixtures,
                 "league_xg": baseline.league_xg,
+                "league_home_xg": baseline.home_xg,
+                "league_away_xg": baseline.away_xg,
+                "league_home_multiplier": baseline.home_multiplier,
                 "home_multiplier": baseline.home_multiplier,
                 "home_history_fixture_ids": [row.fixture_id for row in home_history],
                 "away_history_fixture_ids": [row.fixture_id for row in away_history],
@@ -144,6 +147,16 @@ def collect_soccer_shadow_predictions(
                 "league_fixture_ids": list(baseline.fixture_ids),
                 "home_team_fixture_ids": [row.fixture_id for row in home_history],
                 "away_team_fixture_ids": [row.fixture_id for row in away_history],
+                "home_team_observations": [
+                    {"fixture_id": row.fixture_id, "played_at": row.played_at.isoformat(),
+                     "xg_for": row.xg_for, "xg_against": row.xg_against}
+                    for row in home_history
+                ],
+                "away_team_observations": [
+                    {"fixture_id": row.fixture_id, "played_at": row.played_at.isoformat(),
+                     "xg_for": row.xg_for, "xg_against": row.xg_against}
+                    for row in away_history
+                ],
             }
             record_shadow_prediction(
                 db,

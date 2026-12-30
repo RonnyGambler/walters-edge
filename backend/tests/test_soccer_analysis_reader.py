@@ -1,11 +1,16 @@
 import datetime as dt
+import math
+from types import SimpleNamespace
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.db import Base
-from app.engine.soccer_analysis_reader import read_soccer_analysis_evidence
+from app.engine.soccer_analysis_reader import (
+    _league_baseline_snapshot_matches,
+    read_soccer_analysis_evidence,
+)
 from app.models import Match, ShadowPrediction, Team
 
 
@@ -66,8 +71,14 @@ def _seeded_reader():
     return engine, factory, shadow_id
 
 
-def test_reader_uses_sqlite_read_transaction_and_missing_stats_stay_unknown():
+def test_reader_begins_sqlite_transaction_before_first_select_and_missing_stats_stay_unknown():
     engine, factory, shadow_id = _seeded_reader()
+    statements = []
+
+    def record_statement(_connection, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement.strip())
+
+    event.listen(engine, "before_cursor_execute", record_statement)
     try:
         result = read_soccer_analysis_evidence(
             factory,
@@ -80,7 +91,12 @@ def test_reader_uses_sqlite_read_transaction_and_missing_stats_stay_unknown():
         assert result["match"]["identity_status"] == "verified"
         assert result["coverage"]["overall_status"] == "unknown"
         assert all(domain["status"] == "unknown" for domain in result["coverage"]["domains"])
+        assert statements
+        assert statements[0].upper() == "BEGIN"
+        assert all(statement.upper().startswith("SELECT") or statement.upper() == "BEGIN"
+                   for statement in statements)
     finally:
+        event.remove(engine, "before_cursor_execute", record_statement)
         engine.dispose()
 
 
@@ -129,3 +145,40 @@ def test_reader_detects_fixture_id_collision_across_local_sports():
     finally:
         session.close()
         engine.dispose()
+
+
+def test_league_baseline_snapshot_is_reproduced_from_exact_paired_rows():
+    matches = {
+        1: [SimpleNamespace(home_id=11, away_id=22)],
+        2: [SimpleNamespace(home_id=11, away_id=22)],
+    }
+    rows = {
+        1: [SimpleNamespace(team_id=11, xg_for=1.5), SimpleNamespace(team_id=22, xg_for=0.5)],
+        2: [SimpleNamespace(team_id=11, xg_for=2.5), SimpleNamespace(team_id=22, xg_for=1.5)],
+    }
+    expected_multiplier = math.exp((2 / 32) * math.log(2.0))
+    feature = {
+        "league_fixtures": 2,
+        "league_xg": 1.5,
+        "league_home_xg": 2.0,
+        "league_away_xg": 1.0,
+        "league_home_multiplier": expected_multiplier,
+    }
+    assert _league_baseline_snapshot_matches(feature, [1, 2], matches, rows)
+
+
+def test_league_baseline_snapshot_mismatch_stays_unverified():
+    matches = {
+        1: [SimpleNamespace(home_id=11, away_id=22)],
+        2: [SimpleNamespace(home_id=11, away_id=22)],
+    }
+    rows = {
+        1: [SimpleNamespace(team_id=11, xg_for=1.5), SimpleNamespace(team_id=22, xg_for=0.5)],
+        2: [SimpleNamespace(team_id=11, xg_for=2.5), SimpleNamespace(team_id=22, xg_for=1.5)],
+    }
+    feature = {
+        "league_fixtures": 2,
+        "league_xg": 1.75,
+        "home_multiplier": math.exp((2 / 32) * math.log(2.0)),
+    }
+    assert not _league_baseline_snapshot_matches(feature, [1, 2], matches, rows)

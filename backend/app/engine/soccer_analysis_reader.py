@@ -191,6 +191,77 @@ def _domain_pair_status(
     return result
 
 
+
+def _numeric_matches(actual: Any, expected: float) -> bool:
+    return (
+        not isinstance(actual, bool)
+        and isinstance(actual, (int, float))
+        and math.isfinite(float(actual))
+        and math.isclose(float(actual), expected, rel_tol=1e-9, abs_tol=1e-9)
+    )
+
+
+def _league_baseline_snapshot_matches(
+    feature_snapshot: dict,
+    fixture_ids: list[int],
+    matches_by_fixture: dict[int, list[Match]],
+    rows_by_fixture: dict[int, list[TeamStat]],
+) -> bool:
+    """Reproduce the league aggregates from the exact frozen fixture ID set."""
+    count = feature_snapshot.get("league_fixtures")
+    if (
+        isinstance(count, bool)
+        or not isinstance(count, int)
+        or count != len(fixture_ids)
+        or not fixture_ids
+    ):
+        return False
+
+    home_values: list[float] = []
+    away_values: list[float] = []
+    for fixture_id in fixture_ids:
+        candidates = matches_by_fixture.get(fixture_id, [])
+        if len(candidates) != 1:
+            return False
+        match = candidates[0]
+        by_team = {row.team_id: row for row in rows_by_fixture.get(fixture_id, [])}
+        home_row = by_team.get(match.home_id)
+        away_row = by_team.get(match.away_id)
+        if home_row is None or away_row is None:
+            return False
+        if not _valid_xg(home_row.xg_for) or not _valid_xg(away_row.xg_for):
+            return False
+        home_values.append(float(home_row.xg_for))
+        away_values.append(float(away_row.xg_for))
+
+    home_mean = sum(home_values) / len(home_values)
+    away_mean = sum(away_values) / len(away_values)
+    league_mean = (home_mean + away_mean) / 2.0
+    if not all(math.isfinite(value) and value > 0 for value in (home_mean, away_mean, league_mean)):
+        return False
+    weight = len(fixture_ids) / (len(fixture_ids) + 30.0)
+    home_multiplier = math.exp(weight * math.log(home_mean / away_mean))
+
+    if not _numeric_matches(feature_snapshot.get("league_xg"), league_mean):
+        return False
+    if "league_home_xg" in feature_snapshot and not _numeric_matches(
+        feature_snapshot.get("league_home_xg"), home_mean
+    ):
+        return False
+    if "league_away_xg" in feature_snapshot and not _numeric_matches(
+        feature_snapshot.get("league_away_xg"), away_mean
+    ):
+        return False
+
+    multipliers = [
+        feature_snapshot[key]
+        for key in ("league_home_multiplier", "home_multiplier")
+        if key in feature_snapshot
+    ]
+    return bool(multipliers) and all(
+        _numeric_matches(value, home_multiplier) for value in multipliers
+    )
+
 def read_soccer_analysis_evidence(
     session_factory: Callable,
     shadow_prediction_id: int,
@@ -335,6 +406,11 @@ def read_soccer_analysis_evidence(
             ):
                 domains[1]["status"] = "unknown"
                 domains[1]["reason"] = "away_team_snapshot_mismatch"
+            if domains[2]["status"] == "complete" and not _league_baseline_snapshot_matches(
+                feature, domains[2]["fixture_ids"], matches_by_fixture, rows_by_fixture
+            ):
+                domains[2]["status"] = "unknown"
+                domains[2]["reason"] = "league_baseline_snapshot_mismatch"
             statuses = [domain["status"] for domain in domains]
             evidence["coverage"]["overall_status"] = (
                 "failed" if "failed" in statuses
@@ -348,6 +424,7 @@ def read_soccer_analysis_evidence(
                 "engine_version": shadow.engine_version,
                 "feature_cutoff": shadow.feature_cutoff,
                 "predicted_at": shadow.predicted_at,
+                "generated_at": generated,
             }
             return evidence
     finally:
