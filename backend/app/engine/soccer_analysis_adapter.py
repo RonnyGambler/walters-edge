@@ -176,3 +176,22 @@ def build_soccer_analysis_envelope(
     }
     validate_analysis_envelope(envelope)
     return envelope
+
+
+
+def shadow_prediction_record_to_mapping(record: Any) -> dict[str, Any]:
+    """Project the persisted ShadowPrediction columns without querying the DB.
+
+    This explicit projection mirrors the current ORM model. Match identity and
+    coverage remain separate caller-supplied evidence and are never guessed from
+    Match.ext_id, fixture_id, league names or snapshot counts.
+    """
+    fields = (
+        "id", "sport", "market", "engine_version", "feature_cutoff",
+        "predicted_at", "prediction", "feature_snapshot", "source_snapshot",
+        "market_snapshot",
+    )
+    missing = [field for field in fields if not hasattr(record, field)]
+    if missing:
+        raise ValueError("ShadowPrediction record missing fields: " + ", ".join(missing))
+    return {field: getattr(record, field) for field in fields}
