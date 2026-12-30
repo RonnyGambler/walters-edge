@@ -47,6 +47,13 @@ def upgrade():
             name="ck_injury_report_fetch_result_count",
         ),
         sa.CheckConstraint(
+            "((coverage_status IN ('provider_error', 'not_covered') AND result_count IS NULL) "
+            "OR (coverage_status = 'complete' AND result_count IS NOT NULL AND result_count >= 0) "
+            "OR (coverage_status = 'partial' AND result_count > 0) "
+            "OR (coverage_status = 'empty_unknown' AND result_count = 0))",
+            name="ck_injury_report_fetch_coverage_count",
+        ),
+        sa.CheckConstraint(
             "(coverage_status = 'provider_error' AND error_code IS NOT NULL) "
             "OR (coverage_status <> 'provider_error' AND error_code IS NULL)",
             name="ck_injury_report_fetch_error_code",
