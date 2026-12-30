@@ -252,9 +252,17 @@ class ApiFootball:
             if (not isinstance(team_id, int) or isinstance(team_id, bool) or team_id <= 0
                     or not isinstance(player_id, int) or isinstance(player_id, bool) or player_id <= 0):
                 raise SourceError("API-Football: injury row has invalid provider team/player ID")
+            fixture = item.get("fixture")
+            fixture_id = fixture.get("id") if isinstance(fixture, dict) else None
+            if fixture_id is not None and (type(fixture_id) is not int or fixture_id <= 0):
+                raise SourceError("API-Football: injury row has invalid provider fixture ID")
             rows.append({
                 "team_api_id": team_id,
                 "player_api_id": player_id,
+                "fixture_api_id": fixture_id,
+                "league_api_id": LEAGUE_IDS[league],
+                "season": season_for(date),
+                "query_date": date.isoformat(),
                 "team": team.get("name") or "",
                 "player": player.get("name") or "",
                 "type": player.get("type") or "",
