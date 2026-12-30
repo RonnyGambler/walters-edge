@@ -291,3 +291,25 @@ def test_affiliation_correction_requires_existing_earlier_target():
     )
     with pytest.raises(ValueError, match="earlier event in the same crosswalk scope"):
         resolve_affiliation([affiliation_row(event_id="affiliation-v1"), correction])
+
+
+def test_team_correction_cannot_supersede_event_from_another_provider_scope():
+    foreign = team_row(provider="other", event_id="foreign-team-event")
+    correction = team_row(
+        event_id="local-team-correction",
+        supersedes_event_id="foreign-team-event",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="same crosswalk scope"):
+        resolve_team([foreign, team_row(event_id="local-team-event"), correction])
+
+
+def test_affiliation_correction_cannot_supersede_another_player_event():
+    foreign = affiliation_row(canonical_player_id=9002, event_id="foreign-affiliation")
+    correction = affiliation_row(
+        event_id="local-affiliation-correction",
+        supersedes_event_id="foreign-affiliation",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="same crosswalk scope"):
+        resolve_affiliation([foreign, affiliation_row(event_id="local-affiliation"), correction])
