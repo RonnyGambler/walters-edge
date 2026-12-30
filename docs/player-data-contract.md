@@ -428,3 +428,6 @@ Cada observación debe aportar proveedor, deporte, fixture ID, player ID, team I
 La salida solo canonicaliza y referencia observaciones; no interpreta todavía el contenido médico, titularidad, minutos ni estadísticas, ni agrega una variable predictiva. `complete` describe la cobertura declarada por la consulta, no una garantía de completitud de la población de jugadores. La ausencia no significa jugador sano, disponible o no convocado.
 
 Los tests offline cubren identidad y fixture exactos, afiliación, traspasos/discordancias, conflictos, multi-proveedor, cobertura parcial y temporalidad. El módulo permanece desconectado de `Data.players()`, `WaltersCore`, los motores SOC/NBA, scheduler, shadow collection, Top 5 y live. No se añade persistencia ni migración en esta etapa.
+
+
+La proyección conserva un conjunto pequeño de hechos normalizados, no el payload bruto del proveedor: para lesiones, `status_normalized` con vocabulario cerrado (`out`, `questionable`, `doubtful`, `probable`, `unknown`); para alineaciones, `is_starter` booleano/null; y para alineaciones/estadísticas, `minutes_played` entero no negativo/null. Valores no tipados o fuera del vocabulario se rechazan. Estos campos son evidencia descriptiva, no coeficientes ni features productivas.
