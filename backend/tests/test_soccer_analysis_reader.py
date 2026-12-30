@@ -98,3 +98,34 @@ def test_reader_rejects_non_positive_shadow_id_without_opening_database():
         assert "positive integer" in str(exc)
     else:
         raise AssertionError("expected invalid shadow ID to be rejected")
+
+
+def test_reader_detects_fixture_id_collision_across_local_sports():
+    engine, factory, shadow_id = _seeded_reader()
+    session = factory()
+    try:
+        target = session.scalar(
+            __import__("sqlalchemy").select(Match).where(Match.fixture_id == 900)
+        )
+        session.add(Match(
+            sport="NBA",
+            league="NBA",
+            ext_id="nba-900",
+            fixture_id=900,
+            home_id=target.home_id,
+            away_id=target.away_id,
+            kickoff=target.kickoff,
+            status="scheduled",
+        ))
+        session.commit()
+        result = read_soccer_analysis_evidence(
+            factory,
+            shadow_id,
+            generated_at=dt.datetime(2026, 12, 1, 12, tzinfo=UTC),
+            min_team_matches=1,
+            min_league_fixtures=1,
+        )
+        assert result["match"]["identity_status"] == "conflict"
+    finally:
+        session.close()
+        engine.dispose()
