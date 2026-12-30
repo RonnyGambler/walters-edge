@@ -158,3 +158,41 @@ def test_migration_0019_refuses_existing_nulls_without_mutating_schema():
         columns = {item["name"]: item for item in sa.inspect(connection).get_columns("model_predictions")}
         assert columns["side"]["nullable"] is True
     engine.dispose()
+
+
+
+def test_migration_0019_downgrade_preserves_preexisting_not_null_columns():
+    engine = sa.create_engine("sqlite:///:memory:")
+    with engine.begin() as connection:
+        connection.execute(sa.text(
+            "CREATE TABLE model_predictions ("
+            "id INTEGER PRIMARY KEY, match_id INTEGER NOT NULL, "
+            "match_date DATETIME, market VARCHAR(12), side VARCHAR(8), "
+            "calibrated BOOLEAN, stake FLOAT, outlier BOOLEAN, "
+            "flags JSON, updated_at DATETIME)"
+        ))
+        connection.execute(sa.text(
+            "INSERT INTO model_predictions "
+            "(id,match_id,match_date,market,side,calibrated,stake,outlier,flags,updated_at) "
+            "VALUES (1,10,'2026-12-30 12:00:00','spread','home',0,0,0,'[]','2026-12-30 12:00:00')"
+        ))
+        run_upgrade(connection, MIGRATION_0019)
+        columns = {
+            item["name"]: item
+            for item in sa.inspect(connection).get_columns("model_predictions")
+        }
+        assert all(not columns[name]["nullable"] for name in MIGRATION_0019.REQUIRED)
+
+        run_downgrade(connection, MIGRATION_0019)
+        columns = {
+            item["name"]: item
+            for item in sa.inspect(connection).get_columns("model_predictions")
+        }
+        assert columns["match_id"]["nullable"] is False
+        assert all(
+            columns[name]["nullable"]
+            for name in MIGRATION_0019.REQUIRED
+            if name != "match_id"
+        )
+        assert "_alembic_0019_model_prediction_nullable" not in sa.inspect(connection).get_table_names()
+    engine.dispose()
