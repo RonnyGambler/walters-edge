@@ -244,16 +244,16 @@ Una respuesta HTTP exitosa no demuestra cobertura completa. `complete` solo pued
 - Para un feature cutoff `T`, una observación solo es elegible si `observed_at < T` y, cuando exista, `provider_published_at < T`; además debe superar el crosswalk y el gate de cobertura. `unknown`, `empty_unknown`, `partial` y `provider_error` nunca se convierten en `available`.
 - La primera versión no alimenta `team_state()` ni `Data.players()`. Se mantiene aislada en almacenamiento y evaluación shadow hasta probar cobertura, identidad, frescura y utilidad incremental OOS.
 
-### 10.4 Gates de aprobación antes de migrar
+### 10.4 Gates antes de adquisición operativa
 
-1. Aprobar formalmente los dos niveles (`fetches` + `observations`) y el enum de cobertura.
-2. Confirmar licencia y retención de campos/hash para API-Football; no asumir que una respuesta vacía es exhaustiva.
-3. Definir una política explícita de idempotencia que conserve intentos y correcciones sin duplicar filas.
-4. Definir crosswalk de jugador verificado y reglas de vigencia; no crear jugadores por nombres de reporte.
-5. Añadir tests sintéticos para respuesta vacía, error, parcial, duplicados, corrección, mismo jugador en equipos distintos, IDs no mapeados y corte temporal.
-6. Solo después, proponer migración Alembic y probarla en PostgreSQL de CI. No activar captura live ni backfill sin presupuesto y aprobación separados.
+Los gates de diseño y persistencia ya implementados en staging no autorizan captura real. Antes de conectar un caller/worker se requiere:
 
-**Estado actualizado (30-12-2026):** los modelos ORM y la migración 0020 implementan las tablas de extracción y observación en staging. No hay worker, adquisición real ni escrituras operativas conectadas.
+1. Confirmación de licencia y retención de los campos normalizados y hashes que se conservarán.
+2. Política aprobada de retención, acceso, auditoría y eliminación excepcional compatible con el append-only.
+3. Política de presupuesto, límites, frecuencia y scopes por proveedor; autorización expresa antes de cualquier consulta con coste.
+4. Crosswalk de jugador verificado y reglas de vigencia; no crear jugadores por nombres de reportes.
+5. Pruebas de identidad, cobertura, temporalidad, fallos, rollback, retry y protección append-only sobre PostgreSQL.
+6. Aprobación separada para conectar adquisición; no modificar el pipeline legacy ni activar consumo del motor.
 
 
 ### 10.5 Matriz de cobertura y fallos
@@ -272,18 +272,16 @@ Reglas fail-closed:
 - En `provider_error` y `not_covered`, `result_count` es NULL salvo que la fuente haya devuelto un recuento verificable. En `empty_unknown`, `result_count=0`.
 - Una respuesta con cero jugadores nunca crea filas sintéticas de disponibilidad.
 
-### 10.6 Idempotencia y correcciones
+### 10.6 Idempotencia y correcciones (implementado en staging)
 
-La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_id`):
+La unidad de idempotencia de escritura es el intento de extracción (`fetch_id`):
 
-- El caller crea o recupera una sola fila de extracción para la misma operación de escritura/reintento de DB. Los reintentos de persistencia reutilizan ese `fetch_id`.
-- Dentro de un `fetch_id`, la clave candidata de observación es `(provider_player_id, provider_team_id, provider_fixture_id nullable, payload_hash, normalizer_version)`. La misma clave se inserta una sola vez.
-- Una nueva extracción real, aunque devuelva exactamente el mismo estado, tiene otro `fetch_id` y `observed_at`; conserva evidencia de que la fuente fue consultada de nuevo. No se confunde con una corrección.
-- Una corrección posterior tiene nuevo `fetch_id` y nuevo `payload_hash` (o nueva versión del normalizador si cambia la interpretación). Nunca se actualiza la fila anterior.
-- Dos filas del mismo jugador/fixture con equipos distintos en un mismo lote se rechazan salvo que el contrato de la fuente documente el caso; no se resuelve el conflicto por nombre.
-- Las constraints de DB deberán reflejar esta semántica con unique constraint por `fetch_id` + identidad provider + hash/version; los nullable del fixture requieren una estrategia explícita de NULLS NOT DISTINCT o clave normalizada para evitar duplicados en PostgreSQL. No fijar esa constraint hasta decidir la versión PostgreSQL soportada.
-
-**Límite actual detectado:** `ApiFootballInjuries.fetch()` aplana todas las respuestas de liga/día en una sola lista. Cuando una consulta devuelve cero filas, la frontera `registry.call()` no conserva una entidad que permita saber qué liga/día se consultó ni distinguir vacío de consulta omitida. Para implementar el contrato se deberá cambiar la interfaz de captura de lesiones o añadir una ruta nueva que devuelva resultados por consulta (incluidos vacíos y errores) sin romper el adaptador legacy. No inferir el historial de cobertura a partir de la lista aplanada.
+- El caller crea un ID único por consulta real. Un retry de escritura reutiliza ese ID y el mismo `observed_at`.
+- Un nuevo intento real recibe nuevo `fetch_id` y timestamp, aunque la respuesta sea idéntica.
+- Una corrección posterior se inserta como nueva extracción; no se modifica el historial anterior.
+- Dentro de un fetch, la identidad de observación es jugador/equipo/fixture del proveedor. Los índices únicos parciales separan fixture conocido y NULL; `payload_hash` no forma parte de la clave.
+- El writer compara encabezado y conjunto íntegro de observaciones. Un retry exacto devuelve `already_persisted`; diferencias se rechazan.
+- El coordinador abre una transacción nueva para resolver conflictos concurrentes y no oculta errores de integridad ajenos.
 
 
 ### 10.7 Interfaz de captura por consulta añadida en staging
@@ -291,43 +289,27 @@ La unidad de idempotencia de escritura es el **intento de extracción** (`fetch_
 Se añadió `ApiFootballInjuries.fetch_reports()` como interfaz paralela y no conectada al pipeline live. Devuelve una entrada por liga/día con `league_api_id`, `season`, `query_date`, `coverage_status`, `result_count`, `rows` y, solo en fallos, `error_code` sanitizado. No emite un campo `error` vacío en respuestas exitosas. Las respuestas vacías se marcan `empty_unknown`; respuestas con datos sin prueba de exhaustividad se marcan `partial`; `SourceError` se representa como `provider_error`. No establece `observed_at`: ese timestamp debe asignarlo el futuro caller de persistencia al recibir la respuesta. El método legacy `fetch()` no se ha cambiado y continúa devolviendo la lista plana consumida por el registry.
 
 
-### 10.8 Envelope puro de extracción e idempotencia (staging)
+### 10.8 Envelope puro de extracción e idempotencia (implementado en staging)
 
-Se añadió `backend/app/ingest/injury_envelopes.py`, una capa pura sin red, reloj del sistema ni escrituras DB. `build_injury_fetch_envelope(report, fetch_id, observed_at, provider, normalizer_version)` valida el scope y devuelve un envelope serializable:
+`backend/app/ingest/injury_envelopes.py` no hace red, no lee reloj y no escribe DB. `build_injury_fetch_envelope()` valida scope, timestamp UTC, IDs positivos, estado de cobertura, recuento, errores sanitizados y observaciones; devuelve hash determinista.
 
-- El caller debe crear `fetch_id` y `observed_at` una sola vez por intento de extracción. Un retry de persistencia reutiliza ambos valores y obtiene el mismo envelope.
-- Una nueva consulta real recibe otro `fetch_id` y otro `observed_at`, aunque la respuesta sea idéntica. El `payload_hash` permanece igual cuando el contenido normalizado es igual.
-- Una corrección posterior recibe un nuevo fetch ID y produce nuevo hash; no muta la extracción previa.
-- `observed_at` debe ser timezone-aware y se normaliza a UTC. No se lee el reloj desde el helper.
-- Los IDs provider player/team deben ser positivos; fixture ID puede ser NULL y se conserva como NULL.
-- Una identidad repetida jugador/equipo/fixture con payload idéntico se colapsa en una sola observación. Si la misma identidad trae payload contradictorio, el lote se rechaza. Un jugador asociado a dos equipos en un mismo fetch también se rechaza.
-- El envelope conserva el `result_count` del proveedor aunque observaciones idénticas duplicadas se colapsen. La diferencia permite auditar filas de origen frente a observaciones normalizadas únicas.
-- Respuestas `empty_unknown`, `provider_error` y `not_covered` conservan el scope y no fabrican observaciones. Los errores/no cobertura requieren recuento NULL y lista vacía.
-- El helper no decide ni eleva `coverage_status`: conserva el estado explícito entregado por el adaptador. En particular, no promueve `partial` a `complete`. Si el caller declara `complete`, debe aportar `coverage_evidence_ref` no vacío que identifique la evidencia contractual/metadata de exhaustividad; esa referencia forma parte del hash y del envelope. Un `complete` sin evidencia se rechaza. Los estados no reconocidos también se rechazan limpiamente.
+El caller aporta `fetch_id`, `observed_at`, proveedor y versión del normalizador. Los retries reutilizan ambos identificadores; una nueva consulta obtiene un ID nuevo. Duplicados idénticos se colapsan, contradicciones por identidad y jugadores asignados a dos equipos en el mismo fetch se rechazan. El envelope nunca promueve cobertura parcial a completa; `complete` exige referencia de evidencia explícita.
 
-Tests offline en `backend/tests/test_injury_envelopes.py` cubren retry con el mismo fetch ID, nueva extracción con respuesta igual, corrección append-only, duplicados idénticos/contradictorios, jugador en dos equipos, fixture ID NULL, scopes vacíos/error/no cubiertos y validación de timestamps/IDs.
-
-**Límite deliberado:** todavía no hay repositorio de persistencia, constraint SQL ni migración. La unidad de idempotencia del storage futuro seguirá siendo `fetch_id`; el helper solo produce un envelope determinista para que esa capa pueda implementarse y probarse antes de conectar una DB.
+Tests offline cubren retries, nueva extracción igual, correcciones append-only, duplicados, fixture NULL, errores, scopes vacíos y temporalidad.
 
 
-### 10.9 Escritor transaccional aislado (staging, sin tablas ni migración)
+### 10.9 Escritor transaccional y modelos ORM (implementados en staging)
 
-Se añadió `backend/app/ingest/injury_persistence.py` como adaptador de escritura genérico que recibe las clases ORM de fetch y observation desde el caller. No define modelos, no altera `InjuryRec`, no registra workers ni se conecta al pipeline live.
+`backend/app/ingest/injury_persistence.py` inserta encabezado y observaciones dentro de savepoint, no hace commit y deja la transacción exterior al caller. Si una fila hija falla, el savepoint revierte el encabezado y todas las filas hijas.
 
-- Inserta el encabezado de extracción y todas sus observaciones dentro de un savepoint SQLAlchemy. Si falla cualquier observación, el savepoint revierte también el encabezado y las filas hijas; no deja una extracción parcial.
-- No ejecuta `commit()`: el caller conserva el control de la transacción exterior y puede confirmar o revertir el lote completo.
-- La repetición del mismo `fetch_id` es idempotente solo si coinciden el encabezado inmutable, `observed_at` normalizado a UTC y el conjunto completo de observaciones. Si el mismo ID llega con contenido distinto o faltan/sobran observaciones persistidas, falla con `ValueError`; no actualiza ni borra filas.
-- Un nuevo fetch ID añade una nueva extracción, aunque el hash del payload sea igual.
-- Compara valores NULL de fixture y timestamps UTC de forma determinista, incluyendo el round-trip timezone-naive de SQLite usado por tests.
-- Tests offline en `backend/tests/test_injury_persistence.py` cubren inserción, retry, conflicto de retry, nueva extracción, rollback exterior, rollback atómico ante constraint failure y scopes vacíos/error/no cubiertos.
+La migración Alembic `0020` crea `injury_report_fetches` y `injury_report_observations`; los modelos ORM reales reflejan campos, FK restrictiva, checks e índices únicos parciales. El coordinador `persist_injury_fetch_envelope_with_retry()` reintenta desde una sesión/transacción nueva y solo acepta un conflicto si el encabezado y todas las observaciones coinciden exactamente.
 
-**Límite deliberado:** el writer requiere que los futuros modelos aporten unicidad DB para `fetch_id` y las claves de observación, además de la FK/índice correspondiente. El chequeo de aplicación detecta retries conflictivos, pero no sustituye constraints únicas frente a dos transacciones concurrentes. Esas constraints y la estrategia PostgreSQL para fixture NULL deben diseñarse junto con la migración, que permanece bloqueada. El writer no está llamado desde ningún proceso ni usa datos de proveedor.
+Pruebas existentes cubren persistencia con modelos reales SQLite, retry idempotente, estado normalizado inválido, identidad fixture NULL duplicada, rollback ante error y recuentos nulos inválidos. Las pruebas PostgreSQL cubren concurrencia e índices únicos; la prueba adicional de triggers se ejecuta después de migración 0020.
 
 
-### 10.10 Sanitización de errores de extracción
+### 10.10 Sanitización de errores de extracción (implementada en staging)
 
-La ruta fetch_reports() no debe propagar mensajes de excepción ni fragmentos de cuerpos HTTP al historial. Para provider_error conserva únicamente error_code con formato ASCII controlado (por ejemplo, HTTP_429, HTTP_500 o SOURCE_ERROR). El envelope valida el formato y el writer persiste el código nullable en el encabezado de extracción. El mensaje bruto del proveedor no se almacena en el contrato de lesiones. Los tests offline comprueban que el texto de error sintético no se filtra y que códigos con texto arbitrario se rechazan.
-
+La ruta `fetch_reports()` no propaga mensajes de excepción ni cuerpos HTTP al historial. Para `provider_error` conserva únicamente `error_code` ASCII controlado (por ejemplo `HTTP_429`, `HTTP_500` o `SOURCE_ERROR`). El envelope valida el formato y el modelo SQL exige código solo para ese estado. No se almacena el mensaje bruto del proveedor.
 
 
 ### 10.11 Unicidad SQL y reintentos concurrentes (implementado en staging)
