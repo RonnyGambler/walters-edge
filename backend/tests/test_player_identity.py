@@ -179,3 +179,25 @@ def test_revoke_event_requires_explicit_mapping_event_target():
             "event_id": "revoke-without-target",
             "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
         }])
+
+
+def test_correction_requires_existing_earlier_target_in_same_scope():
+    correction = row(
+        event_id="player-map-v2",
+        supersedes_event_id="missing-event",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="earlier event in the same crosswalk scope"):
+        resolve([row(event_id="player-map-v1"), correction])
+
+    future_target = row(
+        event_id="player-map-v3",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 45, tzinfo=UTC),
+    )
+    correction_before_target = row(
+        event_id="player-map-v4",
+        supersedes_event_id="player-map-v3",
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    with pytest.raises(ValueError, match="recorded after its target"):
+        resolve([future_target, correction_before_target])
