@@ -236,7 +236,9 @@ class OddsSnapshotOrderingTests(unittest.TestCase):
             def scalar(self, statement): return existing
             def add(self, row): raise AssertionError("existing snapshot should not be re-added")
 
-        PL.upsert_odds(
+        from app import pipeline as P
+
+        P.upsert_odds(
             DB(), 7, "spread",
             {"line": -2.5, "price_home": 1.80, "price_away": 2.00, "n_books": 3},
             fetched_at=K - dt.timedelta(minutes=5),
@@ -285,7 +287,7 @@ class ActiveOddsSnapshotOrderingTests(unittest.TestCase):
         }
         with patch.object(PL, "validate_prediction_for_storage"):
             with patch.object(cal, "production_engine_version", return_value="walters-core-v2"):
-                with patch("app.engine.pipeline._save_pred"):
+                with patch("app.pipeline._save_pred"):
                     data.store(fx, output, older_odds)
 
         self.assertEqual(existing.fetched_at, K)
