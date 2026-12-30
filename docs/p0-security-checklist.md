@@ -28,3 +28,10 @@
 - [ ] Merge PR #6 and deploy only after explicit owner approval.
 
 No live provider backfill, paid API call, crosswalk migration, calibration activation, merge, or deployment is part of this staging completion. Crosswalk persistence remains a reviewed design, not an implemented schema.
+
+
+## Additional crosswalk schema blocker found during P0 review
+
+- The current ORM inventory has no canonical `Player` entity/table. Consequently, `canonical_player_id` has no persisted FK target yet; offline resolver IDs are contract-level identifiers only.
+- The current affiliation scope (`canonical_player_id + sport`) cannot distinguish concurrent club, national-team, reserve-team or competition-specific affiliations. A domain scope must be specified before constraints or migration are designed.
+- These findings are recorded in section 10 of `docs/player-identity-persistence-design.md`. They are deliberate blockers, not permission to create a player table or crosswalk migration. The next schema-design step requires an explicit canonical-player lifecycle and affiliation-scope decision.
