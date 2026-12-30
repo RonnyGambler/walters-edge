@@ -1,0 +1,108 @@
+"""Offline tests for strict bitemporal player identity resolution."""
+import datetime as dt
+
+import pytest
+
+from app.engine.player_identity import resolve_player_identity
+
+UTC = dt.timezone.utc
+VALID_AT = dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+KNOWN_AT = dt.datetime(2026, 12, 30, 13, tzinfo=UTC)
+
+
+def row(**overrides):
+    value = {
+        "provider": "api_football",
+        "sport": "SOC",
+        "provider_player_id": "501",
+        "canonical_player_id": 9001,
+        "valid_from": dt.datetime(2020, 1, 1, tzinfo=UTC),
+        "valid_to": None,
+        "recorded_at": dt.datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    value.update(overrides)
+    return value
+
+
+def resolve(rows):
+    return resolve_player_identity(
+        rows,
+        provider="api_football",
+        sport="soc",
+        provider_player_id=501,
+        identity_valid_at=VALID_AT,
+        known_at=KNOWN_AT,
+    )
+
+
+def test_exact_single_bitemporal_mapping_is_verified():
+    result = resolve([row()])
+    assert result["status"] == "verified"
+    assert result["canonical_player_id"] == 9001
+    assert result["candidate_count"] == 1
+
+
+def test_missing_mapping_is_unresolved_not_name_matched():
+    result = resolve([])
+    assert result["status"] == "unresolved"
+    assert result["canonical_player_id"] is None
+
+
+def test_mapping_recorded_at_or_after_cutoff_is_not_used():
+    result = resolve([row(recorded_at=KNOWN_AT)])
+    assert result["status"] == "unresolved"
+
+
+def test_mapping_for_another_provider_or_sport_is_not_used():
+    result = resolve([row(provider="other"), row(sport="NBA")])
+    assert result["status"] == "unresolved"
+
+
+def test_mapping_must_be_valid_at_the_observation_time():
+    result = resolve([row(
+        valid_from=dt.datetime(2027, 1, 1, tzinfo=UTC),
+        valid_to=dt.datetime(2027, 2, 1, tzinfo=UTC),
+    )])
+    assert result["status"] == "unresolved"
+
+
+def test_overlapping_mappings_are_conflicts_even_if_same_canonical_id():
+    result = resolve([row(), row(recorded_at=dt.datetime(2026, 2, 1, tzinfo=UTC))])
+    assert result["status"] == "conflict"
+    assert result["candidate_count"] == 2
+
+
+def test_overlapping_mappings_to_different_players_are_conflicts():
+    result = resolve([row(), row(canonical_player_id=9002)])
+    assert result["status"] == "conflict"
+    assert result["canonical_player_id"] is None
+
+
+def test_non_overlapping_historical_mapping_selects_only_active_row():
+    result = resolve([
+        row(
+            canonical_player_id=9000,
+            valid_from=dt.datetime(2020, 1, 1, tzinfo=UTC),
+            valid_to=dt.datetime(2025, 1, 1, tzinfo=UTC),
+        ),
+        row(
+            canonical_player_id=9001,
+            valid_from=dt.datetime(2025, 1, 1, tzinfo=UTC),
+        ),
+    ])
+    assert result["status"] == "verified"
+    assert result["canonical_player_id"] == 9001
+
+
+def test_invalid_interval_and_naive_timestamps_fail_closed():
+    with pytest.raises(ValueError, match="later than"):
+        resolve([row(valid_to=dt.datetime(2020, 1, 1, tzinfo=UTC))])
+    with pytest.raises(ValueError, match="timezone-aware"):
+        resolve_player_identity(
+            [row()],
+            provider="api_football",
+            sport="SOC",
+            provider_player_id="501",
+            identity_valid_at=dt.datetime(2026, 12, 30, 12),
+            known_at=KNOWN_AT,
+        )
