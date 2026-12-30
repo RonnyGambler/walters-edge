@@ -86,3 +86,21 @@ Los tres resolvers admiten ahora eventos de crosswalk versionados sin reescribir
 Esto resuelve una limitación importante del primer contrato: un simple `recorded_at` filtraba mappings futuros, pero no podía representar que un mapping antiguo dejó de ser el conocimiento vigente tras una corrección posterior. La semántica de eventos permite preservar ambas versiones y reconstruir lo que WolfEdge sabía en cada cutoff.
 
 Los IDs de evento deben ser únicos dentro del namespace consultado. Toda corrección o revocación debe apuntar a un `event_id` existente dentro del mismo namespace y registrado antes que el evento nuevo; referencias ausentes, cruzadas o cronológicamente imposibles fallan cerradas. Las filas de revocación deben conservar proveedor/deporte/ID de origen (o jugador canónico/deporte en afiliaciones) para que no puedan retirar mappings ajenos. Los tres resolvers exigen explícitamente el objetivo de una revocación. Aún no hay persistencia, migración ni proceso de aprobación; la forma de almacenar y revisar estos eventos sigue siendo una decisión pendiente antes de cualquier mapping real.
+
+
+## 9. Scope de afiliación: limitación explícita y evolución requerida
+
+El resolver offline actual filtra afiliaciones por `canonical_player_id + sport` y devuelve conflicto si encuentra más de una relación temporal aplicable. Esto es seguro frente a una selección arbitraria, pero es insuficiente para representar simultaneidad legítima entre club, selección nacional, equipo reserva, cesión o inscripciones de competiciones distintas.
+
+Por tanto:
+
+- El comportamiento actual se conserva como **fail-closed provisional**; no debe interpretarse como un modelo completo de afiliación deportiva.
+- Antes de persistir crosswalks o utilizar la afiliación para un fixture, la consulta deberá incluir el contexto del partido: deporte, competición, kickoff y equipo canónico esperado.
+- La futura relación deberá distinguir tipo de relación (por ejemplo, roster de club, selección, academia/reserva, club cedente o receptor) y, cuando corresponda, scope de competición.
+- Relación contractual, inscripción/roster y elegibilidad para un fixture son hechos distintos. Una relación contractual no demuestra convocatoria, titularidad, minutos ni disponibilidad.
+- Los eventos de afiliación conservarán vigencia deportiva y tiempo de conocimiento; las correcciones posteriores no pueden reescribir un feature cutoff anterior.
+- Los conflictos solo se evalúan dentro del mismo contexto de resolución. Relaciones simultáneas compatibles en scopes distintos no deben producir un conflicto global; dos equipos incompatibles para el mismo fixture sí deben bloquear la proyección.
+
+Casos mínimos antes de una futura migración: club + selección simultáneos; préstamo entre club de origen y receptor; equipo principal + reserva; registro por competición/temporada; movimiento conocido después del cutoff; y asignación NBA a equipo afiliado/desarrollo.
+
+La propuesta detallada y sus gates están en `docs/player-identity-persistence-design.md`, secciones 10 y 11. No se modifica todavía la firma del resolver ni se crea esquema: primero deben validarse taxonomía, catálogo de competiciones y ejemplos de datos reales permitidos.
