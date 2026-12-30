@@ -87,6 +87,10 @@ def upgrade():
         sa.Column("reason_raw", sa.String(length=120), nullable=True),
         sa.Column("status_normalized", sa.String(length=24), nullable=False),
         sa.Column("payload_hash", sa.String(length=64), nullable=False),
+        sa.CheckConstraint(
+            "status_normalized IN ('out', 'questionable', 'doubtful', 'probable', 'unknown')",
+            name="ck_injury_report_observation_status",
+        ),
     )
     op.create_index(
         "uq_injury_report_observation_fixture_known",

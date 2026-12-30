@@ -401,6 +401,10 @@ class InjuryReportObservation(Base):
             sqlite_where=(text("provider_fixture_id IS NULL")),
         ),
         Index("ix_injury_report_observation_player", "provider_player_id"),
+        CheckConstraint(
+            "status_normalized IN ('out', 'questionable', 'doubtful', 'probable', 'unknown')",
+            name="ck_injury_report_observation_status",
+        ),
         Index("ix_injury_report_observation_team", "provider_team_id"),
     )
 
