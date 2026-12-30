@@ -129,3 +129,12 @@ El diseño distingue competición estable, edición/temporada y fase opcional. L
 Se documentaron escenarios SOC/NBA, IDs externos cambiantes/reciclados, reglas de integridad y una migración futura aditiva sin backfill textual automático.
 
 **Estado:** propuesta documental pendiente de aprobación de jerarquía, claves de edición, fases, cardinalidad y fuentes/licencias. No hay runtime, esquema, migraciones, IDs ni mappings nuevos.
+
+
+### Follow-up P0 — revisión del ORM y namespace de fixtures (30 de diciembre de 2026)
+
+La revisión estática de los modelos existentes confirma que Competition/CompetitionEdition no tienen catálogo ORM canónico. `Match.league`, `FixtureStatsSync.league/season`, `HistoricalSyncState.competition/season` y `ModelPrediction.league/competition` son campos de texto con propósitos operacionales o de snapshot. `Match` conserva unicidad por `(league, ext_id)`, sin sport/provider; `Team.api_id` está comentado como ID de API-Football y no es crosswalk multi-provider histórico.
+
+Se registró como gate definir el namespace canónico de fixture y perfilar posibles colisiones antes de tocar constraints. La futura migración deberá ser aditiva, preservar etiquetas históricas y no hacer backfill automático.
+
+**Estado:** revisión estática de código únicamente. Sin SQL, inspección de producción, migración, cambio ORM, backfill o consumo de proveedores.
