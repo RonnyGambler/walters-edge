@@ -12,8 +12,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import re
 import os
+import re
 
 from .api_football import ApiFootball, LEAGUE_IDS, season_for
 from .base import SourceError

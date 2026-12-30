@@ -89,7 +89,7 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
                     "type": "Questionable",
                     "reason": "Ankle",
                 }]
-            raise SourceError("synthetic provider failure")
+            raise SourceError("HTTP 429: secret provider body")
 
     monkeypatch.setattr(injury_module, "ApiFootball", FakeApiFootball)
     reports = injury_module.ApiFootballInjuries().fetch_reports(leagues=["epl"], days=3)
@@ -105,7 +105,7 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
     assert reports[2]["coverage_status"] == "provider_error"
     assert reports[2]["result_count"] is None
     assert reports[2]["rows"] == []
-    assert reports[2]["error_code"] == "SOURCE_ERROR"
+    assert reports[2]["error_code"] == "HTTP_429"
     assert "error" not in reports[2]
     assert all(report["league"] == "epl" for report in reports)
     assert all(report["league_api_id"] == 39 for report in reports)
