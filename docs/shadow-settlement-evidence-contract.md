@@ -159,3 +159,14 @@ Una revisión no borra ni edita el settlement original. La vista vigente puede s
 - [ ] Solo después de aprobación explícita, implementar reader read-only y migración aditiva.
 
 **Estado:** diseño documental. No se modificó runtime, schema, migration, settlement worker ni datos. No se consultaron proveedores, no se ejecutó SQL y no se hicieron backfills.
+
+## 11. Pruebas de regresión del comportamiento actual
+
+Se añadió `backend/tests/test_shadow_settlement_worker.py` para cubrir únicamente el comportamiento ya implementado, sin simular como existente el ledger de evidencia propuesto:
+
+1. El primer settlement SOC 1X2 congela outcome, marcador y `settled_at`; una segunda ejecución es idempotente.
+2. Una corrección posterior de `Match.home_score/away_score` no sobrescribe el primer resultado shadow.
+3. Estados `scheduled` y `live`, y fixtures cuyo kickoff aún es futuro, no se liquidan.
+4. Un cutoff sin zona horaria se rechaza.
+
+La suite usa SQLite en memoria. Estas pruebas verifican el guardrail actual de no-overwrite, no la procedencia completa del resultado. Sigue faltando `ResultObservation`/`SettlementEvent`/`SettlementRevision`, política de fuentes y aprobación de correcciones. No se ha cambiado el worker ni el esquema.
