@@ -2,7 +2,7 @@
 
 **Fecha:** 30 de diciembre de 2026  
 **Rama objetivo:** `staging/p0-security`  
-**Estado:** propuesta técnica para revisión; no implementada en modelos ni base de datos.
+**Estado:** contrato parcialmente implementado en staging. Los modelos ORM y la migración 0020 crean el almacenamiento de extracciones/observaciones; captura y persistencia siguen desconectadas del pipeline operativo. Licencia y retención continúan pendientes de aprobación.
 
 ## 1. Objetivo y límites
 
@@ -253,7 +253,7 @@ Una respuesta HTTP exitosa no demuestra cobertura completa. `complete` solo pued
 5. Añadir tests sintéticos para respuesta vacía, error, parcial, duplicados, corrección, mismo jugador en equipos distintos, IDs no mapeados y corte temporal.
 6. Solo después, proponer migración Alembic y probarla en PostgreSQL de CI. No activar captura live ni backfill sin presupuesto y aprobación separados.
 
-**Estado:** diseño técnico para revisión. No se añadieron modelos, tablas, migraciones, workers ni escrituras en DB.
+**Estado actualizado (30-12-2026):** los modelos ORM y la migración 0020 implementan las tablas de extracción y observación en staging. No hay worker, adquisición real ni escrituras operativas conectadas.
 
 
 ### 10.5 Matriz de cobertura y fallos
@@ -330,30 +330,33 @@ La ruta fetch_reports() no debe propagar mensajes de excepción ni fragmentos de
 
 
 
-### 10.11 Semántica SQL de unicidad y reintentos concurrentes (decisión de diseño)
+### 10.11 Unicidad SQL y reintentos concurrentes (implementado en staging)
 
-La unicidad de observaciones con `provider_fixture_id` nullable no debe depender de una constraint compuesta ordinaria: en PostgreSQL, dos valores NULL se consideran distintos para una restricción UNIQUE tradicional y podrían admitir duplicados lógicos. Para mantener compatibilidad sin depender de `NULLS NOT DISTINCT`, la migración futura debe crear dos índices únicos parciales:
+La unicidad de observaciones con `provider_fixture_id` nullable se implementa mediante dos índices únicos parciales, compatibles con PostgreSQL sin depender de `NULLS NOT DISTINCT`:
 
-- Para fixture conocido: `(fetch_id, provider_player_id, provider_team_id, provider_fixture_id)` con predicado `provider_fixture_id IS NOT NULL`.
-- Para fixture desconocido: `(fetch_id, provider_player_id, provider_team_id)` con predicado `provider_fixture_id IS NULL`.
+- Fixture conocido: `(fetch_id, provider_player_id, provider_team_id, provider_fixture_id)` cuando `provider_fixture_id IS NOT NULL`.
+- Fixture desconocido: `(fetch_id, provider_player_id, provider_team_id)` cuando `provider_fixture_id IS NULL`.
 
-`payload_hash` es un atributo de integridad/contenido, **no** parte de la identidad única: incluirlo en el índice permitiría dos filas para el mismo jugador/equipo/fixture dentro de un fetch si el contenido difiriera. La DB debe rechazar esa segunda fila aunque la validación del envelope ya detecte duplicados contradictorios. El `fetch_id` vincula cada observación a un único encabezado, cuyo `provider` y `normalizer_version` forman parte del scope inmutable. No se debe sustituir NULL por una cadena centinela: podría colisionar con un valor real o esconder la ausencia de identidad de fixture.
+`payload_hash` es integridad/contenido, no parte de la identidad única. El encabezado `fetch_id` es PK. El writer compara el encabezado inmutable, `observed_at` y el conjunto completo de observaciones; un retry idéntico devuelve `already_persisted`, una discrepancia falla. El coordinador resuelve la carrera de inserción releyendo en una transacción nueva y solo reconoce el conflicto como retry si el encabezado existe y todo el contenido coincide. Los tests PostgreSQL ejercitan carreras de índices y `fetch_id`; los tests ORM SQLite ejercitan los modelos reales, retry y constraints.
 
-La unicidad de `injury_report_fetches.fetch_id` también debe imponerse en DB. Si dos transacciones intentan insertar simultáneamente el mismo `fetch_id`, la constraint única es la autoridad final: una inserción puede ganar y la otra debe recibir conflicto de unicidad. El writer actual usa un savepoint y no hace commit; no debe interpretar ese conflicto como éxito ni ocultarlo. Se añadió `persist_injury_fetch_envelope_with_retry(session_factory, ...)` como coordinador aislado: abre una sesión/transacción nueva para cada intento; si el writer recibe `IntegrityError`, deja cerrar y revertir esa sesión, abre otra transacción y busca el `fetch_id`. Si el encabezado no existe, vuelve a lanzar el error original (no oculta fallos de constraints ajenos). Si existe, delega la comparación exacta del encabezado y del conjunto completo de observaciones al writer: solo una coincidencia devuelve `already_persisted`; una discrepancia falla como conflicto. La segunda lectura ocurre en una transacción nueva y no depende de un snapshot `REPEATABLE READ` anterior.
+La migración `0020` y los modelos ORM crean `injury_report_fetches` e `injury_report_observations`. La CI del commit `28d14cc` aplicó la migración y pasó el conjunto backend/PostgreSQL. El commit `02a407a` añadió `IS NOT NULL` explícito a las ramas `partial` y `empty_unknown` de la constraint de recuento, junto con pruebas negativas para ambos estados.
 
-La prueba PostgreSQL de índices parciales usa tablas aisladas para estresar las carreras de unicidad, y la migración `0020` ahora crea los objetos reales `injury_report_fetches` e `injury_report_observations`. Los modelos ORM reflejan esos campos e índices. La CI del commit `28d14cc` aplicó la migración y completó el conjunto backend/PostgreSQL con éxito. El siguiente gate es la integración de writer/coordinator directamente con los modelos de producción, además de pruebas de rollback, retry idempotente y constraints de estado sobre esas tablas reales.
+### 10.12 Frontera legacy, almacenamiento y retención
 
+El pipeline actual sigue consumiendo `registry.call("injuries")` y reemplazando el snapshot `InjuryRec`. Ese modelo no es historial append-only. La ruta `fetch_reports()`, el builder de envelopes y el writer permanecen desconectados. No se debe convertir `InjuryRec` en historial ni hacer que el motor legacy lea directamente las tablas nuevas.
 
-### 10.12 Frontera con el snapshot legacy y almacenamiento operativo
+Distribución prevista:
+- GitHub: código, contratos, migraciones, pruebas y documentación versionada.
+- PostgreSQL: registros relacionales operativos, extracciones, observaciones, identidad, predicciones, resultados y auditoría temporal.
+- Almacenamiento de objetos externo: datasets y artefactos voluminosos cuando el tamaño lo justifique, referenciados por hash/versionado.
 
-La auditoría de `staging/p0-security` confirma que el pipeline actual sigue consumiendo `registry.call("injuries")` y reemplaza el conjunto de filas `InjuryRec` por deporte después de validar las filas recibidas. `InjuryRec` no conserva historial append-only: es un snapshot reemplazable usado por el motor legacy, que además aplica su propia ventana temporal antes del kickoff.
+**No existe todavía una política aprobada de retención ni una confirmación de licencia para conservar estos campos a largo plazo.** No se fija un TTL arbitrario ni se habilita purga automática. Antes de adquisición operativa se debe decidir qué campos pueden persistirse, durante cuánto tiempo, cómo se atienden solicitudes de borrado/retención contractual y cómo se audita cualquier eliminación autorizada. Los triggers append-only impiden UPDATE/DELETE ordinarios; cualquier futura política de retención deberá diseñar un procedimiento explícito, controlado y auditable, no desactivar silenciosamente la inmutabilidad.
 
-La nueva ruta `ApiFootballInjuries.fetch_reports()` es aditiva y no está registrada como consumidor del pipeline legacy. Conserva una entrada por liga/día, incluidos vacíos y errores, pero todavía no asigna `fetch_id` ni `observed_at`, no crea envelopes automáticamente y no escribe en base de datos. El helper de envelopes y el writer transaccional también permanecen desconectados.
+No se realizan backfills ni consultas de proveedor sin presupuesto y autorización expresos.
 
-Esta separación debe mantenerse: aunque la migración `0020` y los modelos append-only ya están versionados y la CI valida su aplicación, todavía no existe un caller operativo que asigne `fetch_id`/`observed_at`, construya el envelope y persista mediante el coordinador. No se debe convertir `InjuryRec` en historial ni hacer que el motor legacy lea directamente las tablas append-only. La conexión al pipeline requerirá un cambio separado, con política de captura temporal, transacción/retry, permisos/retención y aprobación expresa de adquisición.
+### 10.13 Inmutabilidad a nivel de base de datos (implementada en migración 0020)
 
-Regla de almacenamiento del proyecto:
-- GitHub conserva código, contratos, migraciones, tests y documentación versionada.
-- PostgreSQL conserva registros operativos consultables y relacionales: extracciones, observaciones, identidad, predicciones, resultados y auditoría temporal.
-- Datasets voluminosos y artefactos derivados se guardan fuera del repositorio Git, en almacenamiento de objetos versionado por hashes/referencias cuando el volumen lo justifique.
-- Los datos se adquieren progresivamente por demanda; no se realizan backfills ni consultas de proveedor sin autorización y presupuesto explícitos.
+La migración 0020 crea triggers para rechazar `UPDATE` y `DELETE` en ambas tablas. En PostgreSQL, ambos triggers comparten una función PL/pgSQL que aborta la mutación; SQLite recibe triggers equivalentes con `RAISE(ABORT)`. La migración falla de forma cerrada en dialectos no contemplados. Esto protege también frente a escrituras SQL ajenas al writer Python.
+
+La inmutabilidad aplica tanto al encabezado de extracción como a las observaciones. Las correcciones y nuevas respuestas se representan mediante un nuevo `fetch_id` y nuevas filas. La FK `ON DELETE RESTRICT` por sí sola no protegía el encabezado contra cambios ni las observaciones contra UPDATE; los triggers cierran ese hueco. La función/triggers se eliminan en downgrade antes de retirar las tablas. La prueba de integración PostgreSQL debe verificar UPDATE/DELETE de ambos tipos de fila después de aplicar migración 0020.
+
