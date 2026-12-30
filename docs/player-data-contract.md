@@ -431,3 +431,6 @@ Los tests offline cubren identidad y fixture exactos, afiliación, traspasos/dis
 
 
 La proyección conserva un conjunto pequeño de hechos normalizados, no el payload bruto del proveedor: para lesiones, `status_normalized` con vocabulario cerrado (`out`, `questionable`, `doubtful`, `probable`, `unknown`); para alineaciones, `is_starter` booleano/null; y para alineaciones/estadísticas, `minutes_played` entero no negativo/null. Valores no tipados o fuera del vocabulario se rechazan. Estos campos son evidencia descriptiva, no coeficientes ni features productivas.
+
+
+Si dos proveedores aportan la misma clase de observación para el mismo jugador, la proyección conserva ambas referencias como `duplicate_cross_provider` provisional para revisión; no suma minutos ni duplica al jugador. Si discrepan en el estado normalizado de lesión o en el indicador de titularidad, el resultado pasa a `conflict` y conserva ambas evidencias. Las diferencias de minutos entre capturas se mantienen como duplicidad provisional, no se promedian ni se fusionan automáticamente.
