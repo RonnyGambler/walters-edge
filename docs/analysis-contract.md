@@ -251,3 +251,10 @@ Added `backend/app/engine/soccer_analysis_evidence.py` with pure/offline builder
 These functions are intentionally not wired to the database, adapter, endpoint, scheduler, UI or operational selection. A future read-only evidence reader must query the canonical Match/team/sync rows in one consistent DB snapshot and supply the complete fixture-to-Match crosswalk; it must not infer identity from names or kickoff dates. Legacy TeamStat rows without a matching sync-state record therefore remain unknown under this conservative coverage policy, even when the existing xG loader admitted them after its reciprocal-row, score, venue, opponent, source and temporal checks.
 
 Added offline regression tests for exact fixture identity, duplicate crosswalks, team provider-ID collisions, missing state, provider omission, failed state, insufficient history and sync-state-to-Match mismatch. GitHub Actions has not yet reported a run for the new HEAD; tests are not claimed as executed or passing. No migrations, provider calls, backfills, DB writes, model activation, live wiring, stakes, merge or deployment.
+
+
+#### Follow-up correction: persisted snapshot origins and temporal sync provenance
+
+The SOC writer stores `home_team_fixture_ids` and `away_team_fixture_ids` in `ShadowPrediction.source_snapshot`, while `league_fixture_ids` is in `feature_snapshot`. The coverage builder now reads each from its actual persisted location; it does not assume all fixture IDs share one JSON object.
+
+`FixtureStatsSync` is mutable. A current row updated after a shadow prediction cannot prove the sync state that existed when the prediction was generated. Coverage therefore treats a row as unknown when `updated_at` is missing or later than `ShadowPrediction.predicted_at`. A `complete` state additionally requires a non-null `last_success_at` no later than that prediction timestamp. This is a conservative as-of check, not a substitute for append-only sync history. Existing mutable rows cannot reconstruct overwritten historical states.
