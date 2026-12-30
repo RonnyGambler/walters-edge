@@ -255,7 +255,7 @@ def read_soccer_analysis_evidence(
                 raise ValueError("shadow snapshot contains missing or invalid fixture IDs")
 
             matches = list(session.scalars(
-                select(Match).where(Match.sport == "SOC", Match.fixture_id.in_(all_ids))
+                select(Match).where(Match.fixture_id.in_(all_ids))
             ))
             matches_by_fixture: dict[int, list[Match]] = defaultdict(list)
             for item in matches:
