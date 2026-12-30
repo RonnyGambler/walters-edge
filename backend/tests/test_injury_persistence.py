@@ -2,7 +2,7 @@
 import datetime as dt
 
 import pytest
-from sqlalchemy import CheckConstraint, DateTime, Integer, String, UniqueConstraint, create_engine
+from sqlalchemy import CheckConstraint, DateTime, Integer, String, UniqueConstraint, create_engine, event
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -98,6 +98,17 @@ def session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    # SQLite legacy transaction mode can release a SAVEPOINT as if it were
+    # the outer transaction. Use explicit BEGIN so savepoint/rollback semantics
+    # match PostgreSQL for this transaction-boundary test.
+    @event.listens_for(engine, "connect")
+    def _disable_sqlite_legacy_transaction(dbapi_connection, _connection_record):
+        dbapi_connection.isolation_level = None
+
+    @event.listens_for(engine, "begin")
+    def _begin_sqlite_transaction(connection):
+        connection.exec_driver_sql("BEGIN")
+
     Base.metadata.create_all(engine)
     factory = sessionmaker(engine, expire_on_commit=False)
     db = factory()
