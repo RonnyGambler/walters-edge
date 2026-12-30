@@ -134,3 +134,26 @@ def test_coverage_rejects_duplicate_fixture_ids_and_marks_insufficient_history()
         min_team_matches=2, min_league_fixtures=2,
     )
     assert value["domains"][0]["status"] == "partial"
+
+
+
+def test_coverage_rejects_sync_state_bound_to_another_canonical_match():
+    states = [sync(i) for i in range(1, 7)]
+    states[0] = sync(1)
+    states[0].match_id = 999999
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["overall_status"] == "failed"
+    assert value["domains"][0]["status"] == "failed"
+
+
+def test_coverage_without_canonical_fixture_crosswalk_never_claims_complete():
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=[sync(i) for i in range(1, 7)],
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["overall_status"] == "unknown"
+    assert all(domain["status"] == "unknown" for domain in value["domains"])
