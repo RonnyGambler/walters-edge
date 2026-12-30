@@ -389,3 +389,23 @@ Reglas de interpretación:
 - Un resultado sin observaciones queda `unknown`; no se completa con una lista de jugadores sanos.
 
 Los tests offline cubren identidad, fixture y equipo, cutoff exacto/post-cutoff, publicación posterior, cobertura parcial/vacía/error, ausencia desconocida, conflictos y duplicados del mismo estado. Este contrato es solo una primera proyección de lesiones; no resuelve todavía el crosswalk persistente de jugador ni el diseño de proyección de alineaciones/minutos. No se han añadido migraciones, llamadas a proveedores, backfills ni cambios al motor actual.
+
+
+### 10.18 Resolución bitemporal de identidad canónica de jugador (offline)
+
+Se añadió `backend/app/engine/player_identity.py` con un resolvedor puro de crosswalks explícitos. No consulta base de datos, no llama a proveedores, no realiza fuzzy matching por nombre y no crea ni modifica mappings.
+
+Cada fila de crosswalk suministrada debe declarar:
+- proveedor y deporte;
+- ID de jugador del proveedor;
+- ID canónico interno;
+- intervalo de validez en el dominio de origen `[valid_from, valid_to)`, con `valid_to` opcional;
+- `recorded_at`, instante desde el que WolfEdge conocía ese mapping.
+
+La resolución recibe dos tiempos distintos:
+- `identity_valid_at`: instante del dominio para el que se necesita la identidad (por ejemplo, la observación);
+- `known_at`: cutoff de conocimiento de WolfEdge. Solo se consideran mappings registrados estrictamente antes de ese instante.
+
+El resultado es `verified` solo si existe exactamente una fila válida en ambos tiempos. Sin filas devuelve `unresolved`; más de una fila coincidente devuelve `conflict`, incluso si ambas apuntan al mismo ID canónico. No se selecciona por orden ni se intenta resolver por nombre. Los intervalos inválidos y timestamps sin zona horaria se rechazan.
+
+Los tests cubren proveedor/deporte, mapping futuro, intervalos históricos, duplicados solapados, conflicto entre IDs, falta de mapping y temporalidad. El contrato todavía no persiste crosswalks: antes de añadir tablas/migraciones habrá que aprobar el esquema, la procedencia, el proceso de revisión de mappings, la resolución de transferencias y las reglas para IDs reciclados por proveedor. Hasta entonces, la proyección de lesiones solo acepta mappings canónicos explícitos ya verificados.
