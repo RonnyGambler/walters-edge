@@ -69,15 +69,29 @@ def build_soccer_analysis_envelope(
         raise ValueError("match missing required fields: " + ", ".join(missing))
     if not isinstance(match["provider_ids"], list):
         raise ValueError("match.provider_ids must be a list")
+    if match["identity_status"] == "verified" and not match["provider_ids"]:
+        raise ValueError("verified match identity requires provider_ids")
     if "overall_status" not in coverage or "domains" not in coverage:
         raise ValueError("coverage requires explicit overall_status and domains")
-    if not isinstance(coverage["domains"], list):
-        raise ValueError("coverage.domains must be a list")
+    if not isinstance(coverage["domains"], list) or not coverage["domains"]:
+        raise ValueError("coverage.domains must be a non-empty list")
+    for index, domain in enumerate(coverage["domains"]):
+        domain = _mapping(domain, f"coverage.domains[{index}]")
+        if not isinstance(domain.get("name"), str) or not domain["name"].strip():
+            raise ValueError("coverage domain requires a name")
+        if domain.get("status") not in {"complete", "partial", "unknown", "failed"}:
+            raise ValueError("coverage domain has invalid status")
+    if coverage["overall_status"] == "complete" and any(
+        domain["status"] != "complete" for domain in coverage["domains"]
+    ):
+        raise ValueError("complete coverage cannot contain incomplete domains")
 
     cutoff = _utc(shadow["feature_cutoff"], "feature_cutoff")
     predicted = _utc(shadow["predicted_at"], "predicted_at")
     kickoff = _utc(match["kickoff_at"], "kickoff_at")
     generated = _utc(generated_at, "generated_at")
+    if generated < predicted:
+        raise ValueError("generated_at cannot precede predicted_at")
     temporal_ok = cutoff < kickoff and cutoff <= predicted < kickoff
 
     probability_keys = (("home", "home_win"), ("draw", "draw"), ("away", "away_win"))
