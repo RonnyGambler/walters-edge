@@ -95,6 +95,8 @@ def resolve_team_identity(
                 raise ValueError("supersedes_event_id must be a non-empty string")
             if event_id is None:
                 raise ValueError("a superseding crosswalk event requires event_id")
+        if event_type == "revoke" and supersedes is None:
+            raise ValueError("a revoke crosswalk event requires supersedes_event_id")
         recorded = _aware_utc(row.get("recorded_at"), "recorded_at")
         if recorded < known_cutoff:
             if supersedes is not None:
