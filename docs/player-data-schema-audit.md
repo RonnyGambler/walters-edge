@@ -209,3 +209,8 @@ El contrato detallado se encuentra en docs/player-data-contract.md, sección 10.
 - La capa registry/pipeline solo recibe la lista plana, por lo que no puede distinguir una consulta omitida, una respuesta vacía ni una consulta que falló entre otras exitosas.
 
 La primera implementación append-only debe introducir un resultado por consulta (`fetch scope + rows + outcome`) o una interfaz paralela, sin romper el contrato legacy de lista. Debe conservar incluso scopes vacíos y fallidos. La matriz `complete/partial/empty_unknown/not_covered/provider_error` y la clave de idempotencia por `fetch_id` se especifican en la sección 10.5–10.6 de `docs/player-data-contract.md`.
+
+
+### 13.2 Interfaz de captura por scope y pruebas sintéticas
+
+Se añadió `ApiFootballInjuries.fetch_reports()` en `backend/app/ingest/injuries.py`, sin sustituir ni cambiar el método legacy `fetch()`. La interfaz paralela devuelve un objeto por combinación liga/día y preserva los scopes vacíos (`empty_unknown`), los scopes con filas sin exhaustividad demostrada (`partial`) y los fallos `SourceError` (`provider_error`). Incluye liga/provider ID, temporada, query date, recuento y filas; no inventa `observed_at` ni marca ninguna respuesta como `complete`. Se añadió una prueba offline que simula las tres salidas y verifica que los tres scopes se conservan. La interfaz aún no está conectada al registry/pipeline ni escribe en DB.
