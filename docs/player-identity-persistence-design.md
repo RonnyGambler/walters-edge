@@ -151,3 +151,19 @@ El diseño solo estará listo para implementación cuando:
 - [ ] Se haya aprobado explícitamente la migración y cualquier adquisición de datos.
 
 **No se ha creado ninguna tabla ni migración de crosswalk. No se han cargado mappings reales.** Este documento cierra el diseño conceptual de la etapa offline; no declara completados los gates de persistencia ni autoriza avanzar a P1 operativo.
+
+
+## 10. Hallazgos de revisión contra el modelo ORM actual (30 dic 2026)
+
+Se contrastó el diseño con el árbol completo del repositorio y `backend/app/models.py` en el HEAD auditado. La revisión confirma un bloqueo de modelado que debe resolverse antes de diseñar una migración:
+
+1. **No existe una entidad ORM canónica `Player` en el inventario actual.** El modelo `Team` sí existe, pero no hay tabla/modelo `players` al que pueda apuntar `canonical_player_id`. Los IDs de jugador canónicos usados por los resolvers offline son actualmente identificadores abstractos de contrato, no claves foráneas respaldadas por una entidad persistida.
+2. **No existe todavía un catálogo canónico de jugador ni ciclo de vida.** Antes de añadir FK se debe decidir cómo se crea y consolida una persona/jugador canónico, cómo se representan IDs reciclados o perfiles duplicados y qué política evita que una propuesta de crosswalk cree implícitamente una entidad.
+3. **El scope de afiliación actual (`canonical_player_id + sport`) no basta para todos los contextos.** Un jugador puede tener afiliación de club y selección nacional en periodos coincidentes, además de equipo filial/reserva, cesión o competición. No debe tratarse toda coincidencia temporal como conflicto global. La dimensión mínima de scope (por ejemplo, tipo de afiliación y/o competición) debe decidirse con casos reales de dominio antes de fijar constraints de exclusión.
+4. **El modelo `Team.api_id` no puede servir como crosswalk histórico multi-proveedor.** Es un único entero por equipo/deporte, sin proveedor, intervalos, tiempo de conocimiento ni historial. Se mantiene como compatibilidad heredada, no como fuente para el reader bitemporal.
+
+### Decisión de diseño pendiente
+
+No se debe implementar aún `canonical_players`, tablas de crosswalk ni FKs de afiliación. Primero se requiere una especificación independiente de entidad canónica de jugador y de scopes de afiliación, con ejemplos explícitos para SOC y NBA. Después se podrán definir claves, constraints, migración y reader read-only.
+
+Esta revisión es estática y no consultó ninguna base de datos, no cargó mappings, no llamó proveedores ni ejecutó backfills. No modifica el estado de P0: la resolución offline y sus pruebas están implementadas, pero la persistencia real sigue bloqueada por decisiones de dominio y aprobación.
