@@ -247,3 +247,15 @@ def test_loaders_reject_paired_team_stats_that_conflict_with_final_score():
 
         assert load_verified_team_xg(db, home.id, TARGET) == []
         assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
+
+
+def test_loaders_reject_noncanonical_provider_fixture_crosswalk():
+    with Session(_database()) as db:
+        home, away = _teams(db)
+        _fixture(db, home, away, 2051)
+        match = db.scalar(select(Match).where(Match.fixture_id == 2051))
+        match.ext_id = "legacy-2051"
+        db.flush()
+
+        assert load_verified_team_xg(db, home.id, TARGET) == []
+        assert load_verified_league_xg(db, "epl", TARGET, min_fixtures=1) is None
