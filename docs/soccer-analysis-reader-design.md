@@ -100,3 +100,28 @@ The reader must remain disconnected from API routes, schedulers, UI, Top 5, live
 stake logic and provider clients. Do not add migrations or provider calls for this work. Wire
 it to the pure adapter only after PostgreSQL snapshot tests and all offline regression tests
 pass on the exact PR HEAD.
+
+
+## Implementation status — 30 Dec 2026
+
+The first isolated reader implementation is in
+`backend/app/engine/soccer_analysis_reader.py`, with SQLite-focused tests in
+`backend/tests/test_soccer_analysis_reader.py`.
+
+- The reader owns and closes a dedicated session, starts one read transaction, and
+  fails closed on database dialects other than PostgreSQL and SQLite.
+- PostgreSQL configures `REPEATABLE READ READ ONLY` before its first SELECT.
+  SQLite explicitly issues `BEGIN` before reading.
+- The reader loads every local `Match` carrying each referenced fixture ID,
+  including cross-sport collisions, and checks both persisted `TeamStat` rows
+  against the canonical fixture and the frozen team observations.
+- The pure coverage builder now binds mutable sync-state timestamps to
+  `feature_cutoff`, not merely `predicted_at`. Data updated after feature
+  extraction cannot be retroactively used as evidence for that snapshot.
+- The reader is not connected to the adapter, API, scheduler, UI or live path.
+
+This is initial implementation work, not a verified integration release. The
+SQLite tests and PostgreSQL snapshot/concurrency tests must pass in CI before
+claiming the reader is validated. The reader deliberately returns unknown when
+the mutable sync ledger cannot prove state as of the feature cutoff, even if a
+current row looks complete.
