@@ -100,11 +100,17 @@ class OddsApi:
         for bk in ev.get("bookmakers", []):
             for mk in bk.get("markets", []):
                 key = mk.get("key")
-                if key in market_updates and mk.get("last_update"):
+                if key in market_updates:
+                    # Never aggregate a bookmaker's prices unless its market timestamp
+                    # is present, parseable, and timezone-aware. Otherwise a later
+                    # download timestamp could falsely make unknown-age odds look fresh.
                     try:
-                        market_updates[key].append(_parse_dt(mk["last_update"]))
+                        updated = _parse_dt(mk.get("last_update"))
+                        if updated.tzinfo is None or updated.utcoffset() is None:
+                            continue
+                        market_updates[key].append(updated.astimezone(dt.timezone.utc))
                     except (TypeError, ValueError):
-                        pass
+                        continue
                 for oc in mk.get("outcomes", []):
                     nm, pt, pr = oc.get("name"), oc.get("point"), oc.get("price")
                     if key == "spreads" and pt is not None:
