@@ -132,3 +132,15 @@ Detalle en `docs/fixture-migration-preflight-plan.md`. Las consultas son propues
 - [ ] Diseñar evidencia/evento correctivo de settlement antes de cualquier re-settlement.
 
 Detalle: `docs/fixture-preflight-query-review.md`. No se ejecutó SQL ni se modificaron modelos, migraciones o datos.
+### Follow-up P0 — evidencia de resultados y correcciones de settlement (30 de diciembre de 2026)
+
+- [x] Revisar settlement shadow y sus tests: la primera settlement copia marcador/outcome desde Match y no sobrescribe resultados ya existentes.
+- [x] Identificar la falta de referencia explícita a la observación/fuente/versionado de resultado.
+- [x] Definir separación conceptual entre Match projection, ResultObservation, SettlementEvent y SettlementRevision.
+- [x] Definir políticas original-as-known y latest-approved sin mutación silenciosa.
+- [x] Añadir escenarios SOC/NBA, idempotencia, identidad conflictiva y corrección tardía.
+- [ ] Aprobar fuentes/precedencia, reglas de resultado por mercado/deporte y retención.
+- [ ] Diseñar constraints append-only, concurrency e identidad exacta.
+- [ ] Crear pruebas sintéticas y un reader read-only; no re-settlement operativo sin aprobación.
+
+Detalle: `docs/shadow-settlement-evidence-contract.md`. Solo diseño documental; no se modificó settlement worker, ORM, schema ni datos.
