@@ -12,7 +12,6 @@ VERSIONS = Path(__file__).resolve().parents[1] / "alembic" / "versions"
 
 
 def load_migration(revision: str):
-    path = VERSIONS / f"{revision}_" + Path("placeholder") if False else VERSIONS
     matches = list(VERSIONS.glob(f"{revision}_*.py"))
     assert len(matches) == 1
     spec = importlib.util.spec_from_file_location(f"migration_{revision}", matches[0])
