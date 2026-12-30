@@ -111,7 +111,8 @@ def test_partial_indexes_allow_distinct_fixture_or_payload_keys(injury_constrain
         )
 
 
-def test_concurrent_duplicate_null_fixture_insert_has_one_winner(injury_constraint_tables):
+@pytest.mark.parametrize("fixture_id", [None, "777"])
+def test_concurrent_duplicate_fixture_insert_has_one_winner(injury_constraint_tables, fixture_id):
     fetches, observations = injury_constraint_tables
     with engine.begin() as connection:
         connection.execute(insert(fetches).values(fetch_id="fetch-race"))
@@ -123,7 +124,7 @@ def test_concurrent_duplicate_null_fixture_insert_has_one_winner(injury_constrai
         try:
             with engine.begin() as connection:
                 connection.execute(
-                    insert(observations).values(_observation("fetch-race", None))
+                    insert(observations).values(_observation("fetch-race", fixture_id))
                 )
             return "inserted"
         except IntegrityError:
