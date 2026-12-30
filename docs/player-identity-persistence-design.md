@@ -430,3 +430,35 @@ Antes de convertir esta propuesta en enums o tablas, el propietario debe confirm
 - qué estados deben bloquear completamente una feature o permitir solo contexto descriptivo.
 
 **Estado:** propuesta documental. No hay permisos configurados, usuarios designados, workflow de aprobación ni cambios de runtime. No se han consultado proveedores ni se han creado mappings.
+
+
+## 16. Revisión estática del límite entre resolvers offline y persistencia
+
+Se revisaron `backend/app/engine/player_identity.py` y `backend/app/engine/team_identity.py` en el HEAD de staging. La implementación es deliberadamente pura/offline y conserva estas garantías:
+- namespace exacto de proveedor/deporte/ID externo para crosswalks;
+- intervalos semiabiertos y timestamps timezone-aware normalizados a UTC;
+- cutoff estricto `recorded_at < known_at`;
+- correcciones/revocaciones append-only con referencia a un evento anterior dentro del scope consultado;
+- ausencia de fallback por nombres y resultado conflict ante más de un mapping activo.
+
+La revisión confirma límites que el futuro reader debe respetar; no son defectos que deban corregirse introduciendo persistencia prematura:
+
+1. **Aprobación:** los resolvers reciben filas que el caller declara cargadas desde una fuente aprobada, pero no filtran por `review_status` ni verifican actor/revisor. El reader deberá seleccionar exclusivamente eventos aprobados y comprobar que el perfil canónico está activo. No debe confiar en un dataset mixto.
+2. **Ciclo de vida canónico:** el resolver de jugador valida que `canonical_player_id` sea entero positivo, pero no puede comprobar existencia, deporte ni estado del perfil porque no hay tabla Player. Esa validación corresponde al reader/FK futuro.
+3. **Scope de afiliación:** el resolver actual filtra por `canonical_player_id + sport`; todavía no admite `relation_type`, edición de competición, fixture ni equipo esperado como scope. Mantenerlo offline y fail-closed; no conectarlo a features de partido hasta evolucionar y probar ese contrato.
+4. **Unicidad de eventos:** la función detecta IDs repetidos dentro del conjunto de filas de scope consultado. La persistencia debe imponer la unicidad global de `event_id` y validar que las referencias de supersesión permanezcan dentro del namespace/familia correcta.
+5. **Cobertura:** cero filas produce `unresolved`; no significa que la fuente haya confirmado ausencia de relación. El reader debe aportar estado de cobertura independiente y no traducir ausencia de datos en ausencia deportiva.
+6. **Elegibilidad:** ni identidad verificada ni afiliación verificada prueban registro, selección, lineup, disponibilidad o elegibilidad para un fixture. Esas familias necesitan evidencia separada y sus propios cutoffs.
+
+### Contrato mínimo del futuro reader read-only
+
+Antes de entregar filas al resolver, el reader deberá:
+- leer solo eventos aprobados, no rechazados, propuestos, revocados ni en cuarentena;
+- validar perfil canónico activo y deporte coincidente;
+- validar integridad de referencias y unicidad de eventos;
+- preservar namespace, scope, vigencia deportiva y tiempo de conocimiento;
+- devolver cobertura/frescura por separado de identidad y afiliación;
+- rechazar o marcar conflict cualquier estado incoherente, sin reparar automáticamente;
+- exponer solo los campos mínimos permitidos por licencia/retención.
+
+**Conclusión:** no se identificó una razón para alterar ahora los resolvers puros. La siguiente modificación de runtime debe esperar a la aprobación del contrato de relación, al catálogo canónico, a la política de evidencia/licencia y a la decisión de permisos. Esta revisión fue estática; no ejecutó pruebas, no consultó DB ni proveedores y no cambió código.
