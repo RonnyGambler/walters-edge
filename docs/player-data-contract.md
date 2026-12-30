@@ -489,3 +489,6 @@ El agregador también expone `attach_player_minutes_history`, que une el histori
 
 
 También exige que una estadística de un partido marcado como final no tenga un `observed_at` anterior al timestamp de ese encuentro. Esta comprobación temporal evita aceptar como historial final una captura imposible anterior al propio partido.
+
+
+La prueba integrada de pipeline también verifica el recorrido de minutos históricos: una aparición final previa y observada antes del cutoff se une al jugador del roster por ID canónico exacto, mientras el jugador sin historial permanece sin imputación. La evidencia de minutos del encuentro actual y la carga histórica permanecen en campos separados.
