@@ -2,7 +2,12 @@ import datetime as dt
 
 import pytest
 
-from app.engine.soccer_analysis_adapter import build_soccer_analysis_envelope
+from types import SimpleNamespace
+
+from app.engine.soccer_analysis_adapter import (
+    build_soccer_analysis_envelope,
+    shadow_prediction_record_to_mapping,
+)
 
 
 UTC = dt.timezone.utc
@@ -148,3 +153,17 @@ def test_adapter_generation_cannot_precede_shadow_prediction():
             shadow(), match=match(), coverage=coverage(),
             generated_at=CUTOFF - dt.timedelta(seconds=1),
         )
+
+
+
+def test_shadow_orm_projection_uses_only_persisted_columns_without_inference():
+    record = SimpleNamespace(**shadow())
+    projected = shadow_prediction_record_to_mapping(record)
+    assert projected == shadow()
+    assert "match" not in projected
+    assert "coverage" not in projected
+
+
+def test_shadow_orm_projection_rejects_incomplete_record_shape():
+    with pytest.raises(ValueError, match="missing fields"):
+        shadow_prediction_record_to_mapping(SimpleNamespace(id=41))
