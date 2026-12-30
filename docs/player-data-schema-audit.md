@@ -177,3 +177,24 @@ La revisión de los dos consumidores legacy confirma que preservar el ID en el a
 - `backend/app/engine/pipeline.py::Data.players()` también consulta `InjuryRec` por `team_id` y corte temporal; proyecta lado, valor, valor de reemplazo, estado normalizado y flag QB. Ni siquiera incluye el nombre del jugador en la salida que consume el motor.
 - Por tanto, **no existe hoy un join de lesiones a rendimiento individual ni un crosswalk de jugador en el camino live**. El `player_api_id` preservado en la frontera del proveedor no modifica los inputs actuales del motor y no debe presentarse como impacto individual habilitado.
 - La siguiente etapa correcta es una nueva ruta de observaciones append-only con IDs de proveedor, cobertura y tiempo de observación, seguida de un crosswalk verificado y una evaluación shadow aislada. No ampliar el comportamiento legacy ni calcular valores hasta tener muestra y temporalidad suficientes.
+
+
+## 13. Diseño append-only de lesiones: hallazgo de cobertura y propuesta
+
+La revisión del contrato actual confirma que una sola tabla de observaciones por jugador sería insuficiente: no puede representar una consulta sin resultados, una respuesta parcial o un error del proveedor sin inventar filas de jugadores. Por eso el contrato ahora separa:
+
+1. **injury_report_fetches**: una fila por extracción/consulta, con liga/temporada, fecha solicitada, observed_at, coverage status, número de resultados, versión del normalizador y hash/error sanitizado.
+2. **injury_report_observations**: cero o más filas de jugadores ligadas a esa extracción, con IDs provider player/team, fixture provider ID, campos originales y normalizados, hash y crosswalks canónicos opcionales.
+
+Hallazgos que condicionan el esquema:
+
+- El adaptador actual obtiene query_date como fecha solicitada y season por configuración del endpoint. Ninguno de esos valores prueba cuándo API-Football publicó una lesión. provider_published_at debe seguir NULL mientras el proveedor no lo aporte explícitamente.
+- El adaptador actual no establece observed_at; el futuro caller de persistencia debe fijarlo una sola vez al recibir la respuesta, UTC y timezone-aware, y propagarlo a todas las observaciones de ese lote.
+- Una respuesta vacía no permite distinguir por sí sola «sin lesiones», «sin cobertura» o «sin datos publicados». Debe guardarse como extracción empty_unknown salvo evidencia documental de cobertura completa. Un HTTP 200 tampoco autoriza complete.
+- fixture_api_id es un ID de fixture del proveedor, no un Match.id interno. match_id debe quedar nullable hasta validar el crosswalk exacto por proveedor/liga/equipos.
+- player_api_id debe sobrevivir aunque no haya player_id canónico. El crosswalk se verifica por namespace (sport, provider, provider_player_id) y no por nombre/apodo/dorsal.
+- No usar valid_until si la fuente no publica una vigencia; no inventar TTL para lesiones.
+- La idempotencia debe distinguir reintento del mismo payload (no duplicar) de corrección posterior (insertar nueva versión/hash). Se deja como gate de diseño antes de migración para no congelar una clave incorrecta.
+- Las observaciones no deben alimentar team_state() ni Data.players() en la primera fase; primero almacenamiento aislado, cobertura, crosswalk y evaluación shadow.
+
+El contrato detallado se encuentra en docs/player-data-contract.md, sección 10. Es una propuesta, no una implementación. No se han añadido modelos, migraciones, workers, llamadas al proveedor ni cambios en DB. Próximo trabajo: concretar la matriz de estados de cobertura y los casos de idempotencia mediante pruebas puramente sintéticas antes de proponer Alembic.
