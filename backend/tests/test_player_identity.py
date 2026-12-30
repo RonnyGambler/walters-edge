@@ -106,3 +106,63 @@ def test_invalid_interval_and_naive_timestamps_fail_closed():
             identity_valid_at=dt.datetime(2026, 12, 30, 12),
             known_at=KNOWN_AT,
         )
+
+
+
+def test_append_only_correction_supersedes_old_mapping_only_after_known_at():
+    old = row(event_id="player-map-v1")
+    correction = row(
+        event_id="player-map-v2",
+        supersedes_event_id="player-map-v1",
+        canonical_player_id=9002,
+        recorded_at=dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    )
+    before = resolve_player_identity(
+        [old, correction],
+        provider="api_football",
+        sport="SOC",
+        provider_player_id=501,
+        identity_valid_at=VALID_AT,
+        known_at=dt.datetime(2026, 12, 30, 12, 15, tzinfo=UTC),
+    )
+    after = resolve([old, correction])
+    assert before["status"] == "verified"
+    assert before["canonical_player_id"] == 9001
+    assert after["status"] == "verified"
+    assert after["canonical_player_id"] == 9002
+
+
+def test_append_only_revoke_removes_mapping_without_rewriting_history():
+    revoke = {
+        "provider": "api_football",
+        "sport": "SOC",
+        "provider_player_id": "501",
+        "event_type": "revoke",
+        "event_id": "player-revoke-v1",
+        "supersedes_event_id": "player-map-v1",
+        "recorded_at": dt.datetime(2026, 12, 30, 12, 30, tzinfo=UTC),
+    }
+    result = resolve([row(event_id="player-map-v1"), revoke])
+    assert result["status"] == "unresolved"
+
+
+def test_future_revoke_does_not_change_earlier_knowledge_cutoff():
+    revoke = {
+        "provider": "api_football",
+        "sport": "SOC",
+        "provider_player_id": "501",
+        "event_type": "revoke",
+        "event_id": "player-revoke-v1",
+        "supersedes_event_id": "player-map-v1",
+        "recorded_at": dt.datetime(2026, 12, 30, 14, 0, tzinfo=UTC),
+    }
+    result = resolve([row(event_id="player-map-v1"), revoke])
+    assert result["status"] == "verified"
+    assert result["canonical_player_id"] == 9001
+
+
+def test_invalid_or_duplicate_crosswalk_event_ids_fail_closed():
+    with pytest.raises(ValueError, match="requires event_id"):
+        resolve([row(supersedes_event_id="old")])
+    with pytest.raises(ValueError, match="must be unique"):
+        resolve([row(event_id="same"), row(event_id="same")])
