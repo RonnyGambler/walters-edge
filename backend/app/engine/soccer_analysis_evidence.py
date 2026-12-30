@@ -6,6 +6,7 @@ unknown; fixture counts alone never establish complete coverage.
 """
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -16,6 +17,19 @@ def _positive_int(value: Any) -> bool:
 
 def _get(value: Any, key: str, default: Any = None) -> Any:
     return value.get(key, default) if isinstance(value, Mapping) else getattr(value, key, default)
+
+
+def _utc(value: Any) -> dt.datetime | None:
+    if isinstance(value, str):
+        try:
+            value = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if not isinstance(value, dt.datetime):
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=dt.timezone.utc)
+    return value.astimezone(dt.timezone.utc)
 
 
 def build_soccer_identity_evidence(
@@ -104,6 +118,9 @@ def build_soccer_coverage_evidence(
     if (not _positive_int(min_team_matches)
             or not _positive_int(min_league_fixtures)):
         raise ValueError("coverage minimums must be positive integers")
+    predicted_at = _utc(shadow.get("predicted_at"))
+    if predicted_at is None:
+        raise ValueError("shadow.predicted_at must be a valid timestamp")
     feature = shadow.get("feature_snapshot")
     if not isinstance(feature, Mapping):
         raise ValueError("shadow.feature_snapshot must be an object")
@@ -160,11 +177,18 @@ def build_soccer_coverage_evidence(
                 state_status = _get(state, "status")
                 omitted = _get(state, "provider_omitted")
                 state_match_id = _get(state, "match_id")
-                if provider != "api_football" or not _positive_int(state_match_id):
+                state_updated_at = _utc(_get(state, "updated_at"))
+                last_success_at = _utc(_get(state, "last_success_at"))
+                # FixtureStatsSync is mutable. A row updated after this shadow
+                # was generated cannot prove what the sync state was then.
+                if state_updated_at is None or state_updated_at > predicted_at:
+                    statuses.append("unknown")
+                elif provider != "api_football" or not _positive_int(state_match_id):
                     statuses.append("failed")
                 elif state_status == "failed":
                     statuses.append("failed")
-                elif state_status == "complete" and omitted is False:
+                elif (state_status == "complete" and omitted is False
+                      and last_success_at is not None and last_success_at <= predicted_at):
                     statuses.append("complete")
                 elif state_status in {"partial", "provider_omitted"} or omitted is True:
                     statuses.append("partial")
