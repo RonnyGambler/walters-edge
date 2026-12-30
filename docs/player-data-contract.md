@@ -342,3 +342,12 @@ La migración 0020 crea triggers para rechazar `UPDATE` y `DELETE` en ambas tabl
 
 La inmutabilidad aplica tanto al encabezado de extracción como a las observaciones. Las correcciones y nuevas respuestas se representan mediante un nuevo `fetch_id` y nuevas filas. La FK `ON DELETE RESTRICT` por sí sola no protegía el encabezado contra cambios ni las observaciones contra UPDATE; los triggers cierran ese hueco. La función/triggers se eliminan en downgrade antes de retirar las tablas. La prueba de integración PostgreSQL debe verificar UPDATE/DELETE de ambos tipos de fila después de aplicar migración 0020.
 
+
+
+### 10.14 Caller offline para informes ya capturados (implementado en staging)
+
+`backend/app/ingest/injury_capture.py` orquesta el paso entre un informe ya adquirido y el envelope append-only. Recibe el mapping del informe como argumento; no instancia proveedores, no hace HTTP, no programa tareas ni activa el pipeline legacy. Asigna `fetch_id` (UUID) y `observed_at` UTC una sola vez, construye el envelope determinista y llama al coordinador transaccional con retry.
+
+Para reintentar la misma respuesta capturada, el caller debe reutilizar el mismo `fetch_id` y `observed_at`. Una nueva adquisición debe invocar el caller con identidad nueva, incluso si el contenido es idéntico. Un reloj inyectable permite probar que el timestamp se obtiene una sola vez. El caller no muta el informe ni hace commit fuera del coordinador.
+
+Las pruebas usan los modelos ORM reales sobre SQLite y cubren persistencia/retry exacto, nueva extracción idéntica con nuevo ID, timestamp asignado una sola vez y rechazo de timestamps no conscientes de zona horaria. Esta pieza sigue desconectada de `ApiFootballInjuries.fetch_reports()`, registry, scheduler y motor; no realiza llamadas ni consume presupuesto de proveedor.
