@@ -495,3 +495,12 @@ La prueba integrada de pipeline también verifica el recorrido de minutos histó
 
 
 El estado de historial adjunto se calcula solo sobre los jugadores presentes en el roster actual; un conflicto histórico de un jugador ajeno al fixture no degrada el contexto de los participantes.
+
+
+### 10.24 Correcciones append-only de crosswalks y diseño de persistencia
+
+Los resolvers de identidad de jugador, identidad de equipo y afiliación jugador-equipo admiten eventos de corrección/revocación sin mutar filas anteriores. Las correcciones deben referenciar un evento existente del mismo scope y registrado antes que la corrección; las revocaciones requieren objetivo explícito. Una referencia inexistente, cruzada entre proveedores/deportes/jugadores o cronológicamente imposible falla cerrada. Los eventos posteriores al `known_at` no alteran la reconstrucción histórica anterior.
+
+Se añadieron pruebas para comprobar que un evento de otro proveedor o de otro jugador no puede ser retirado desde un scope distinto. La resolución sigue siendo pura/offline; no se ha añadido estado de revisión ni persistencia a los resolvers.
+
+El diseño propuesto para almacenamiento, aprobación, procedencia, constraints, retención y migración está en `docs/player-identity-persistence-design.md`. Es un diseño pendiente de revisión, no una autorización para crear tablas, ejecutar migraciones o cargar mappings reales. La integración futura debe exponer únicamente eventos aprobados a un reader read-only y conservar el comportamiento fail-closed ante conflictos.
