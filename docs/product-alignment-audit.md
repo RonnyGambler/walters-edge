@@ -95,3 +95,16 @@ No se considerará terminado un rediseño o motor por su apariencia. Cada releas
 Rediseñar la experiencia visual después de fijar el contrato de datos, priorizando móvil y accesibilidad. Solo con datos y evaluación demostrados se decidirá qué módulos pasan de shadow a una presentación de producción. Activación de modelos y stakes requiere autorización separada.
 
 **Restricciones:** todo cambio de código se mantiene en `staging/p0-security`. No se modifica `main`, no se fusiona ni despliega, no se activan modelos, no se ejecutan backfills ni llamadas pagadas a proveedores sin aprobación explícita.
+
+
+### Follow-up P0 — lifecycle canónico y scope de competición (30 de diciembre de 2026)
+
+Se amplió el diseño de identidad de jugadores sin introducir todavía comportamiento runtime:
+
+- Player queda definido como participante deportivo canónico, con ID interno estable y separado por deporte; su alta, activación, crosswalk y fusión requieren decisiones auditables independientes.
+- Competition y su edición/temporada se modelan conceptualmente por separado de la cadena heredada Match.league.
+- La afiliación futura se resolverá dentro del contexto del fixture, con clase de relación, competición, equipo esperado y cutoff de conocimiento.
+- Se separan identidad, afiliación, cobertura de fuente y elegibilidad. Una relación contractual no prueba roster, convocatoria, titularidad, minutos ni disponibilidad.
+- Se añadieron escenarios de aceptación SOC/NBA y reglas fail-closed para relaciones simultáneas legítimas, cesiones, equipos reserva/desarrollo, temporadas y hechos conocidos después del cutoff.
+
+**Estado:** diseño documentado en docs/player-identity-persistence-design.md y referenciado desde docs/team-player-identity-contract.md. Pendientes la revisión de dominio, taxonomía final, catálogo, permisos, licencias/retención y CI atribuible al código actual. No se crearon tablas, migraciones, mappings reales ni wiring operativo.
