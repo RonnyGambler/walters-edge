@@ -14,7 +14,7 @@ import datetime as dt
 import json
 import os
 
-from .api_football import ApiFootball, LEAGUE_IDS
+from .api_football import ApiFootball, LEAGUE_IDS, season_for
 
 _DATA = os.path.join(os.path.dirname(__file__), "..", "data")
 
@@ -62,7 +62,7 @@ class ApiFootballInjuries:
                     "sport": "SOC",
                     "league": lg,
                     "league_api_id": LEAGUE_IDS[lg],
-                    "season": api.season_for(day) if hasattr(api, "season_for") else None,
+                    "season": season_for(day),
                     "query_date": day.isoformat(),
                 }
                 try:
