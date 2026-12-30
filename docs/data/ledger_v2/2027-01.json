@@ -62,5 +62,8 @@
 "serie_a|2027-01-03|Como|Lecce|09:00":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0031,"odds":1.318,"p":0.7563,"mm":1.608,"ms":1.678,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "serie_a|2027-01-03|Internazionale|Sassuolo|06:30":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.109,"odds":1.264,"p":0.7049,"mm":1.566,"ms":1.639,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "serie_a|2027-01-03|Parma|Napoli|12:00":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.2413,"odds":7.305,"p":0.1039,"mm":-1.358,"ms":-1.281,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
-"serie_a|2027-01-03|Udinese|Atalanta|09:00":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0301,"odds":2.141,"p":0.4531,"mm":-0.269,"ms":-0.303,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08}
+"serie_a|2027-01-03|Udinese|Atalanta|09:00":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0301,"odds":2.141,"p":0.4531,"mm":-0.269,"ms":-0.303,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-05|AC Milan|Fiorentina|14:45":{"ver":"2.0.0","at":"2026-12-30T06:59:15Z","ok":true,"ev":-0.0123,"odds":1.816,"p":0.5439,"mm":0.532,"ms":0.734,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-05|Genoa|Monza|12:30":{"ver":"2.0.0","at":"2026-12-30T06:59:15Z","ok":true,"ev":0.0128,"odds":3.048,"p":0.3323,"mm":0.274,"ms":0.219,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"serie_a|2027-01-05|Venezia|AS Roma|12:30":{"ver":"2.0.0","at":"2026-12-30T06:59:15Z","ok":true,"ev":-0.0103,"odds":1.531,"p":0.6464,"mm":-1.064,"ms":-1.176,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08}
 }}
