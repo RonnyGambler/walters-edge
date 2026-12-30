@@ -554,3 +554,39 @@ La introducción futura del catálogo no debe cambiar silenciosamente el signifi
 - retirar dependencia legacy únicamente tras cobertura y gates aprobados.
 
 **Estado:** diseño conceptual pendiente de aprobación de claves, jerarquía, granularidad de etapas, cardinalidades y fuentes. No se han creado tablas, migraciones, IDs ni mappings; no se han consultado proveedores ni ejecutado backfills.
+
+
+## 18. Revisión del esquema actual frente al catálogo de competiciones
+
+Revisión estática de `backend/app/models.py` en staging. No se modificó el modelo ORM.
+
+### 18.1 Campos existentes y límites observados
+
+| Modelo/campo actual | Estado observado | Límite para el catálogo canónico |
+|---|---|---|
+| `Match.sport`, `Match.league`, `Match.ext_id` | Sport + league string + external ID; constraint actual `UniqueConstraint(league, ext_id)` | El constraint no incluye sport ni provider. No equivale a namespace de fixture ni a FK de competición |
+| `Team.api_id` | Nullable integer comentado como ID de API-Football; unique index por `sport, api_id` | No identifica proveedor explícitamente ni conserva historial/temporalidad |
+| `FixtureStatsSync.league/season` | Strings para scope de sync | No FK ni identidad canónica de Competition/Edition |
+| `HistoricalSyncState.competition/season` | Strings dentro de una clave única que sí incluye provider y sport | Adecuado como ledger operacional actual, no como catálogo canónico |
+| `ModelPrediction.league/competition` | Campos string opcionales | Snapshot/etiqueta histórica, no identidad relacional |
+| Catálogo `Competition/CompetitionEdition` | No existe modelo ORM observado | No hay identidad canónica persistida ni integridad referencial disponible |
+
+### 18.2 Riesgos y tratamiento
+
+1. **Colisión de fixtures entre namespaces:** la unicidad actual `(league, ext_id)` puede ser insuficiente si el mismo valor se reutiliza entre deportes, proveedores o competiciones. Antes de ampliar ingestión multi-provider, definir el namespace real del fixture y evaluar duplicados existentes; no cambiar el constraint a ciegas.
+2. **Ambigüedad de Team.api_id:** el campo está documentado para API-Football. No reutilizarlo para IDs de otros proveedores ni convertirlo en crosswalk histórico. La solución futura debe ser una tabla/event stream de crosswalk namespaced.
+3. **Strings operacionales:** `league`, `season` y `competition` cumplen funciones de etiqueta/ledger y no deben reinterpretarse como IDs canónicos sin migración explícita.
+4. **Snapshots de predicción:** conservar el valor textual histórico puede ser útil para auditoría; añadir IDs canónicos no debe sobrescribir ni borrar la etiqueta/snapshot original.
+5. **Backfill:** antes de crear FK, perfilar colisiones, valores vacíos, variantes de nombres, cambios de season labels y registros huérfanos. Todo backfill debe ser reversible, acotado, con dry-run, métricas de rechazo y autorización separada.
+
+### 18.3 Gates antes de una migración
+
+- Definir namespace canónico de fixture (provider, sport, external fixture ID y cualquier ámbito adicional requerido).
+- Verificar si la constraint actual de Match representa una garantía de negocio o una limitación histórica del proveedor.
+- Diseñar detección/retención de duplicados antes de cambiar unicidad.
+- Determinar si Competition/Edition deben vincularse primero a Match o a un fixture/crosswalk separado.
+- Definir snapshots temporales para evitar que una corrección de mapping altere evaluaciones históricas.
+- Preparar migración aditiva con FK nullable, índices y constraints validados sobre datos existentes.
+- Ejecutar primero en staging con fixtures sintéticos; no backfill real hasta autorización.
+
+**Conclusión:** el ORM actual conserva etiquetas de competición/temporada y algunos IDs de proveedor, pero no un catálogo canónico multi-provider. La diferencia es una limitación de modelado, no una razón para alterar el esquema antes de aprobar namespace, lifecycle, licencia y migración. Esta revisión fue estática y no ejecutó SQL ni inspeccionó datos de producción.
