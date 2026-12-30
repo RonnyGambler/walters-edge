@@ -88,6 +88,7 @@ def build_soccer_coverage_evidence(
     shadow: Mapping[str, Any],
     *,
     sync_states: Sequence[Any] | None,
+    canonical_match_ids: Mapping[int, int] | None = None,
     min_team_matches: int = 5,
     min_league_fixtures: int = 30,
 ) -> dict[str, Any]:
@@ -137,10 +138,17 @@ def build_soccer_coverage_evidence(
             statuses = []
             for fixture_id in fixture_ids:
                 matches = states_by_fixture.get(fixture_id, [])
-                if len(matches) != 1:
+                expected_match_id = (
+                    canonical_match_ids.get(fixture_id)
+                    if isinstance(canonical_match_ids, Mapping) else None
+                )
+                if (len(matches) != 1 or not _positive_int(expected_match_id)):
                     statuses.append("unknown")
                     continue
                 state = matches[0]
+                if _get(state, "match_id") != expected_match_id:
+                    statuses.append("failed")
+                    continue
                 provider = _get(state, "provider")
                 state_status = _get(state, "status")
                 omitted = _get(state, "provider_omitted")
