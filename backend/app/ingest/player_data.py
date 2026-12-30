@@ -129,6 +129,8 @@ def normalize_fixture_players(
             games = statistics[0].get("games") if statistics else None
             if games is not None and not isinstance(games, Mapping):
                 raise ValueError("fixture player games statistics must be an object or null")
+            if games is None:
+                complete = False
             games = games or {}
             substitute = games.get("substitute")
             if substitute is not None and not isinstance(substitute, bool):
