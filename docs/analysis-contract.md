@@ -131,7 +131,7 @@ Reglas:
 - `source_refs[]`, `observed_at`, `published_at`, `valid_until`;
 - `used_by_model`: boolean y `effect_method` nullable.
 
-Una señal no puede afirmar que modificó la probabilidad si `used_by_model=false). Noticias, lesiones, alineaciones y motivación sin identidad/temporalidad verificadas se muestran como desconocidas o pendientes; no como hechos confirmados ni ajustes numéricos.
+Una señal no puede afirmar que modificó la probabilidad si `used_by_model=false`. Noticias, lesiones, alineaciones y motivación sin identidad/temporalidad verificadas se muestran como desconocidas o pendientes; no como hechos confirmados ni ajustes numéricos.
 
 ## 7. Mercado
 
@@ -144,7 +144,7 @@ Una cuota estimada o fallback local nunca se etiqueta `observed`. Si no hay cuot
 
 ## 8. Incertidumbre y evaluación
 
-`uncertainty` contiene solo métricas calculadas: `method`, `intervals[]`, `scenario_spread`, `parameter_uncertainty`, `data_quality` y `limitations[]). Cada valor debe indicar método, unidad y nivel/cobertura cuando aplique. Un score de completitud no es incertidumbre probabilística.
+`uncertainty` contiene solo métricas calculadas: `method`, `intervals[]`, `scenario_spread`, `parameter_uncertainty`, `data_quality` y `limitations[]`. Cada valor debe indicar método, unidad y nivel/cobertura cuando aplique. Un score de completitud no es incertidumbre probabilística.
 
 `evaluation` contiene `status` (`evaluated_oos`, `insufficient_oos`, `not_evaluable`, `not_run`), `sample_size`, `holdout_size`, `period`, `metrics[]`, `baseline`, `market_comparison` y `evaluation_version`. No incluir ROI/edge como validación predictiva. No llamar OOS a una muestra in-sample ni a resultados de historial local de navegador.
 
