@@ -2,7 +2,8 @@
 
 **Fecha:** 30 de diciembre de 2026  
 **Rama revisada:** `staging/p0-security`  
-**HEAD revisado antes del documento:** `9766922e8635ab1c242c6e567140b7aa2718edd8`  
+**HEAD inicial de la auditoría:** `9766922e8635ab1c242c6e567140b7aa2718edd8`  
+**Actualización:** 30 de diciembre de 2026, tras el cambio de corte temporal de lesiones en `07d5e7f` y sus tests en `91c2a66`.  
 **Tipo:** auditoría estática del código y migraciones; no se consultó la base de datos ni proveedores.
 
 ## 1. Resultado ejecutivo
@@ -36,7 +37,7 @@ No se debe crear aún un modelo de impacto numérico ni rellenar `player_values.
 
 ## 3. Hallazgos de integración relevantes
 
-1. **La tabla de lesiones no es un historial.** `refresh_injuries()` borra las filas del deporte para los equipos existentes y vuelve a insertar el snapshot recibido. Se pierde la secuencia histórica de cambios de estado, salvo el snapshot que sobreviva en la tabla.
+1. **La tabla de lesiones no es un historial.** `refresh_injuries()` borra las filas del deporte para los equipos existentes y vuelve a insertar el snapshot recibido. Se pierde la secuencia histórica de cambios de estado, salvo el snapshot que sobreviva en la tabla. El filtro de `team_state()` reduce el riesgo de lookahead para snapshots conservados, pero no recupera versiones anteriores ya reemplazadas.
 2. **La identidad de jugador no es estable.** El flujo actual depende del nombre del jugador y nombre del equipo; el endpoint API-Football entrega un team provider ID, pero `refresh_injuries()` vuelve a resolver el equipo por nombre y no conserva ese ID en la lesión.
 3. **No se conoce la disponibilidad histórica real.** `fetched_at` aproxima cuándo WolfEdge recibió el snapshot; no registra cuándo el proveedor publicó el dato ni cuándo el dato se hizo visible. No basta para reconstruir con rigor qué se sabía antes de un kickoff histórico.
 4. **El consumo de lesiones no es uniforme.** El pipeline legacy `team_state()` carga lesiones sin filtro de frescura. La ruta de `Data.players()` filtra por 36 horas respecto al reloj actual, no respecto al kickoff objetivo. Cualquier reutilización para backtesting requiere corregir y probar explícitamente el corte temporal.
@@ -78,7 +79,13 @@ Para lesiones, diseñar un historial separado de reportes/estados con ID estable
 7. Mantener lesiones/impactos en shadow y comparar OOS antes de cualquier integración en el motor.
 8. NBA permanece bloqueado hasta seleccionar fuente compatible y validar crosswalk de partidos y jugadores.
 
-## 7. Restricciones preservadas
+## 7. Corrección incremental incorporada
+
+- `team_state()` solo carga lesiones cuyo `fetched_at` está en `[kickoff - 36 horas, kickoff)`. Esto evita utilizar un parte obtenido después del comienzo del partido o un snapshot excesivamente antiguo.
+- Tests de regresión: snapshot reciente pre-kickoff aceptado; snapshot posterior, exactamente en kickoff y de 37 horas excluido.
+- Limitación pendiente: `InjuryRec` sigue siendo una tabla de snapshot reemplazable, sin IDs estables de jugador ni historial de cobertura/estados. La corrección no habilita backtesting individual ni permite inferir que un roster está sano cuando no hay filas.
+
+## 8. Restricciones preservadas
 
 - No se consultó ni modificó la base de datos de producción.
 - No se hicieron llamadas a API-Football, LUMA, BALLDONTLIE ni otros proveedores.
