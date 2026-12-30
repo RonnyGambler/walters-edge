@@ -1,11 +1,15 @@
 """Tests for cache fallback and distributed-lock safety."""
 import time
 import unittest
+import uuid
 from unittest.mock import patch
 
 import tests._shims  # noqa: F401
 
 from app import cache
+from app.db import engine, SessionLocal
+from app.models import KvCache
+from sqlalchemy import delete
 
 
 class CacheFallbackTests(unittest.TestCase):
@@ -90,6 +94,30 @@ class AtomicBudgetBatchTests(unittest.TestCase):
         with patch.object(cache, "_r", BrokenRedis()):
             with self.assertRaises(ConnectionError):
                 cache.reserve_budget_batch([("month", 10, 3600, 1), ("day", 4, 3600, 1)])
+
+
+def test_postgres_budget_batch_is_atomic():
+    if engine.dialect.name != "postgresql":
+        import pytest
+        pytest.skip("PostgreSQL transaction behavior is exercised in PostgreSQL CI")
+    suffix = uuid.uuid4().hex
+    month_key, day_key = f"test-budget-month:{suffix}", f"test-budget-day:{suffix}"
+    try:
+        assert cache.reserve_budget_batch([
+            (month_key, 5, 600, 4), (day_key, 5, 600, 2)
+        ]) == [4, 2]
+        # The monthly limit rejects this request while the daily counter could
+        # still accept it; neither counter may change on a rejected batch.
+        assert cache.reserve_budget_batch([
+            (month_key, 5, 600, 2), (day_key, 5, 600, 1)
+        ]) is None
+        with SessionLocal() as db:
+            assert db.scalar(select(KvCache.value).where(KvCache.key == month_key)) == 4
+            assert db.scalar(select(KvCache.value).where(KvCache.key == day_key)) == 2
+    finally:
+        with SessionLocal() as db:
+            db.execute(delete(KvCache).where(KvCache.key.in_([month_key, day_key])))
+            db.commit()
 
 
 if __name__ == "__main__":
