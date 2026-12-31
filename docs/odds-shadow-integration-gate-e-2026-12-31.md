@@ -1,7 +1,7 @@
 # WolfEdge — Gate E: integración shadow de persistencia de cuotas
 
 **Fecha:** 31 de diciembre de 2026  
-**Estado:** diseño / bloqueado hasta el cierre satisfactorio de Gate D  
+**Estado:** implementación parcial en staging; helper aislado creado, CI de Gate E pendiente  
 **Rama prevista:** `staging/p0-security`
 
 ## 1. Propósito y límites
@@ -109,7 +109,7 @@ No se aplica migración a ninguna DB compartida ni se despliega. La aplicación 
 
 ## 8. Bloqueos y dependencias
 
-- Gate D sigue bloqueado hasta que todas las pruebas del writer pasen en CI.
+- Gate D quedó validado por workflow #1224 (run 53016824882) sobre SHA `caca8b1eb1bffa3081b3454b5c7f7539b650a7f0`: CI success; PostgreSQL init, migraciones, ledger validation y backend/ledger tests (incluida concurrencia) completados.
 - Falta una identidad verificada Match ↔ provider_event_id para vincular cuotas a fixtures de la aplicación.
 - El periodo `provider_default` no prueba que el mercado sea full-game.
 - La completitud de outcomes no demuestra disponibilidad real, límites ni liquidez.
@@ -126,3 +126,12 @@ Gate E no:
 - corrige el mapping de eventos por inferencia;
 - migra a Cloudflare;
 - habilita proveedores, backfills ni APIs pagadas.
+
+
+## 10. Implementación parcial — 31-12-2026
+
+- Añadida `backend/app/providers/odds/shadow_persistence.py` con `persist_normalized_match_shadow(session, normalized_match, enabled=None)` y resultado tipado de contadores. Usa la bandera `odds_shadow_persistence_enabled`, default `false`; procesa únicamente mercados completos creados por `build_executable_markets`; aísla cada mercado con SAVEPOINT; registra contadores agregados y errores estructurados.
+- Añadida `odds_shadow_persistence_enabled: bool = False` en settings. No hay endpoint público para modificarla.
+- Añadidos cuatro tests en `backend/tests/test_odds_shadow_persistence.py`: flag-off sin writes, aislamiento same-book/same-snapshot, retry idempotente y error DB shadow sin mutar DTO legacy.
+- El helper **no está conectado** al ProviderRegistry, ingestión, cache, tasks, API ni consumidores. No se ha ejecutado una invocación contra datos reales. Esto es un adaptador opt-in listo para pruebas controladas, no una integración activa.
+- Gate E queda parcial hasta CI verde en SHA final, revisión de logs/contadores y tests de cache hit/miss. No se ha aplicado migración a DB compartida ni se ha desplegado.
