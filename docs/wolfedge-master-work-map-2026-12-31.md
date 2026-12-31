@@ -317,3 +317,5 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **No implementado:** persistencia append-only, snapshot ID independiente, vista de consenso/ejecutable, enlace a Prediction/Top5, settlement, ni migración. El runtime tradicional sigue consumiendo los mercados agregados de OddsSnap; por tanto el defecto de ejecutabilidad del agregado legacy no queda resuelto por completo. No se cambió el comportamiento de selección/stake.
 
 **Validación:** cambios estáticos comprometidos; no se han ejecutado tests localmente. El resultado CI para el SHA final debe verificarse. No hubo llamadas a proveedor, gasto, backfill, schema, main, merge, deploy o Cloudflare.
+
+**Cobertura de regresión añadida:** 7 tests offline escritos (4 para normalización bookmaker/outcome/line/hash/timestamps y DTO tipado; 3 para cache round-trip, DTO legacy y timestamp futuro). No ejecutados aún.
