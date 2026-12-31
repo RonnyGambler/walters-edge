@@ -404,3 +404,18 @@ Details: `docs/webflow-wolfedge-site-audit.md`. Read-only audit only. No Webflow
 - [ ] Validar coeficientes y ajustes contextuales mediante ablación/rolling-origin OOS con labels versionados as-of; no inferir ventaja o rentabilidad.
 
 La nota 4/10 del informe es una valoración de madurez técnica y coherencia auditable, no una tasa de acierto ni un resultado financiero. No se ejecutó backtest con datos reales, no se descargaron históricos ni se llamaron proveedores deportivos; no se consumieron créditos, activaron calibraciones, modificaron stakes live, desplegó ni mergeó.
+
+
+### P2 follow-up — preparación de observabilidad shadow SOC/NBA (31 Dec 2026)
+
+- [x] Revisado el collector SOC stake-free, el registry de motores, ShadowPrediction y el sobre walk-forward.
+- [x] Confirmado que la colección automática revisada cubre SOC; NBA permanece bloqueado hasta resolver mapping verificable de Match a provider game.
+- [x] Separadas las capas necesarias: salud/cobertura de ingesta, drift de features, drift de predicciones, calibración/performance, evidencia de resultados y mercado.
+- [x] Definidos denominadores de cobertura y causas de exclusión para no confundir abstención con fallo de datos.
+- [x] Propuesta de run report inmutable, incertidumbre/baselines por deporte y alertas no destructivas.
+- [ ] Revisar el contrato de run report y sus estados antes de decidir persistencia.
+- [ ] Implementar pruebas sintéticas de cobertura, exclusiones, reintentos y métricas insuficientes.
+- [ ] Conectar métricas de performance solo a labels evidence-backed as-of y baselines aprobados.
+- [ ] No habilitar NBA collector ni acciones automáticas de modelo/stake hasta cerrar sus gates.
+
+Detalle: `docs/p2-shadow-observability-readiness.md`. Auditoría estática y propuesta documental; sin collector/evaluator run, DB real, provider, backfill, schema, endpoint, scheduler, alert, calibration, stake, UI, deployment o merge.
