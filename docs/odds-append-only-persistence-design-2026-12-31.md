@@ -1,7 +1,7 @@
 # Diseño de persistencia append-only de observaciones de cuotas
 
 Fecha: 31-12-2026  
-Estado: propuesta técnica; sin migración ni cambio de runtime.  
+Estado: diseño + escritor Gate D implementado en staging; migración no aplicada y sin integración runtime.  
 Rama: staging/p0-security.
 
 ## 1. Objetivo
