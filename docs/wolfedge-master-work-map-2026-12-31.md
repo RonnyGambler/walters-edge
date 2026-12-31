@@ -186,3 +186,29 @@ Existe una decisión de arquitectura/roadmap de migrar WolfEdge a Cloudflare má
 **Siguiente tramo:** inspeccionar registry, cache y conversiones de NormalizedMatch; revisar tests del normalizador y diseñar pruebas de invariantes antes de cualquier migración. Mantener SOC/NBA prioritarios y los demás deportes en roadmap. Cloudflare sigue como migración futura.
 
 **Verificación:** cambios solo documentales; no se ejecutaron tests/CI, no se llamaron proveedores ni se consumieron créditos.
+
+
+## 13. Ejecución — registry, caché y NormalizedMatch (31-12-2026)
+
+**Archivos inspeccionados en** staging/p0-security:
+- backend/app/providers/base.py — DTO NormalizedMatch y contrato BaseProvider.
+- backend/app/providers/registry.py — orden, fallback, TTL, serialización y claves de caché.
+- backend/app/providers/odds/odds_api_io.py — proveedor secundario.
+- backend/app/providers/odds/the_odds_api.py — proveedor primario.
+- backend/app/providers/__init__.py — orden de registro.
+- backend/app/engine/test_pipeline.py y backend/tests/test_v2.py — cobertura existente.
+
+**Hallazgos nuevos A26–A31:**
+- El proveedor secundario Odds-API.io solo obtiene eventos/calendario y normaliza markets={}; no constituye hoy un fallback real de cuotas. El registry puede aceptar y cachear ese resultado vacío como éxito.
+- Cache miss puede devolver instancias NormalizedMatch, cache hit devuelve dicts decodificados: contrato de tipo no idéntico.
+- Registry no valida utilidad semántica del resultado antes de marcar provider_ok y cachear; solo cae al siguiente proveedor ante excepción.
+- Clave de caché no incluye versión de normalizador/contrato y concatena parámetros sin serialización canónica.
+- Tests cubren fallback por excepción, TTL, roundtrip datetime y algunas reglas del pipeline; faltan invariantes semánticas de mercados, outcomes, casas, líneas, timestamps y paridad de caché.
+- TheOddsApi contabiliza un crédito antes de la petición; queda pendiente verificar la semántica exacta del contador, sin consumir créditos en esta fase.
+
+**Prioridad de corrección:** P1 para fallback no útil, validación semántica y consistencia DTO/cache. P2 para versionado/canonicalización de clave y semántica de contabilidad. No aplicar cambios runtime hasta definir validadores por categoría y tests offline.
+
+**Pruebas:** no ejecutadas; solo inspección estática. No se hicieron peticiones a proveedores ni se consumieron créditos.
+**Guardrails:** no se modificó main, no hubo merge/deploy, no se cambió infraestructura Cloudflare, no se tocaron datos, schema, migraciones, modelos, calibradores ni stakes.
+
+**Siguiente tramo:** diseñar un contrato de respuesta tipado por categoría y un plan de pruebas offline que exija: fallback solo con datos utilizables, equivalencia cache miss/hit, TTL/version namespace, validación de odds/outcomes/líneas/timestamps y distinción entre calendario sin cuotas y fallo de proveedor. Después de revisar ese diseño, implementar cambios mínimos y tests en staging.
