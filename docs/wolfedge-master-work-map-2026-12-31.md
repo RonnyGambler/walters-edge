@@ -469,3 +469,18 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - Nuevo diseño: `docs/odds-provider-event-match-crosswalk-gate-f-2026-12-31.md` (commit `a1120bc4e31e8aec6fa88615f04792b45a19b664`). Propone tabla de crosswalk provider/event→Match con identidad namespaced, evidencia de resolución, FK restrictiva, resolución fail-closed y secuencia F1–F6. Es diseño solamente: no se añadió ORM/migración/runtime ni se hicieron llamadas o backfills.
 - Siguiente trabajo: inventariar para Soccer y NBA la procedencia real de IDs de evento y equipos, correcciones/reschedules y rutas de creación de Match; luego crear resolver puro offline. Migración y shadow mapping quedan bloqueados hasta que la evidencia de identidad sea demostrable.
 - Guardrails: no se modificó `main`; PR #6 continúa draft/abierto/no fusionado/no mergeable; no deployment, proveedor, backfill, crédito, activación de modelos/stakes ni Cloudflare.
+
+
+## 28. Gate F2.1 — endurecimiento del resolver de identidad (31-12-2026)
+
+**HEAD de código/tests:** `f61ae245af615e3faa7402ceae488155271135dc`; el documento F2 se actualizó después en `2c3bf7e689ee3e927630a85b0a61d8a688390388`. PR #6 sigue abierto, draft, no fusionado y `mergeable=false`.
+
+- Se endureció `backend/app/providers/odds/event_match_resolution.py`: valida el inventario completo de candidatos antes de buscar coincidencias; no ignora candidatos malformados.
+- Rechaza IDs locales inválidos, deporte/liga vacíos, kickoff naive, IDs de equipo inválidos/iguales, neutralidad inválida, identidad provider/event parcial o vacía.
+- IDs locales Match duplicados producen resultado ambiguo.
+- Se añadieron tres regresiones a `backend/tests/test_provider_event_match_resolution.py`; total actual: **18 pruebas escritas**.
+- Se inspeccionó `.github/workflows/backend-tests.yml`: workflow activo, filtros `backend/**` en push a `staging/p0-security` y pull_request. Sin embargo, las consultas para SHA `f61ae245...` devolvieron cero runs y cero status checks. No se conoce la causa; no se atribuye a filtros ni permisos sin evidencia.
+- **Validación:** 18 pruebas escritas; 0 ejecuciones locales confirmadas; 0 ejecuciones CI confirmadas para este SHA. CI pendiente, no verde.
+- **Impacto:** solo resolver puro y pruebas; sin ORM, migración, DB, ingestión, Prediction, Top5 o shadow wiring. SOC/NBA siguen dependiendo de mapeos canónicos de equipos verificados; no se infiere identidad por nombres.
+- **Guardrails:** no se tocó main, no merge/deploy, no proveedor, backfill, créditos, activación de modelos/stakes ni infraestructura Cloudflare.
+- **Siguiente gate:** conseguir una ejecución verificable de la suite para el SHA de código; después cerrar F2 y diseñar F3 únicamente con fuente de evidencia de team identity y política de correcciones/reschedules definida.
