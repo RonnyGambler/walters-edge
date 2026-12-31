@@ -479,8 +479,8 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - Rechaza IDs locales inválidos, deporte/liga vacíos, kickoff naive, IDs de equipo inválidos/iguales, neutralidad inválida, identidad provider/event parcial o vacía.
 - IDs locales Match duplicados producen resultado ambiguo.
 - Se añadieron tres regresiones a `backend/tests/test_provider_event_match_resolution.py`; total actual: **18 pruebas escritas**.
-- Se inspeccionó `.github/workflows/backend-tests.yml`: workflow activo, filtros `backend/**` en push a `staging/p0-security` y pull_request. Sin embargo, las consultas para SHA `f61ae245...` devolvieron cero runs y cero status checks. No se conoce la causa; no se atribuye a filtros ni permisos sin evidencia.
-- **Validación:** 18 pruebas escritas; 0 ejecuciones locales confirmadas; 0 ejecuciones CI confirmadas para este SHA. CI pendiente, no verde.
+- Se inspeccionó `.github/workflows/backend-tests.yml`: workflow activo, filtros `backend/**` en push a `staging/p0-security` y pull_request. Sin embargo, la consulta inicial devolvió cero runs; posteriormente apareció workflow #1235 / run `53020536162` para ese SHA, actualmente `in_progress` y en la fase de inicialización PostgreSQL. No se conoce la demora inicial; no se atribuye a filtros ni permisos sin evidencia.
+- **Validación:** 18 pruebas escritas; 0 ejecuciones locales confirmadas; workflow #1235 en curso para el SHA exacto. CI pendiente, no verde.
 - **Impacto:** solo resolver puro y pruebas; sin ORM, migración, DB, ingestión, Prediction, Top5 o shadow wiring. SOC/NBA siguen dependiendo de mapeos canónicos de equipos verificados; no se infiere identidad por nombres.
 - **Guardrails:** no se tocó main, no merge/deploy, no proveedor, backfill, créditos, activación de modelos/stakes ni infraestructura Cloudflare.
 - **Siguiente gate:** conseguir una ejecución verificable de la suite para el SHA de código; después cerrar F2 y diseñar F3 únicamente con fuente de evidencia de team identity y política de correcciones/reschedules definida.
