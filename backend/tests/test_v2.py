@@ -8,7 +8,7 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
-from app.providers.base import BaseProvider, NormalizedMatch  # noqa: E402
+from app.providers.base import BaseProvider, NormalizedMatch, OddsObservation  # noqa: E402
 from app.providers.registry import ProviderRegistry
 from app.config.settings import settings                              # noqa: E402
 
@@ -199,6 +199,26 @@ class RegistryTests(unittest.TestCase):
         )
         result = self.reg(Fake("incomplete", data=[incomplete]), Fake("good")).call("odds", league="epl")
         self.assertEqual(result.provider, "good")
+
+    def test_observations_roundtrip_through_cache(self):
+        observation = OddsObservation(
+            provider="the_odds_api", provider_event_id="event-1", bookmaker_key="book-a",
+            bookmaker_title="Book A", market_key="h2h", period="full_game",
+            outcome_key="home", outcome_name="Home", line=None, odds_decimal=1.91,
+            observed_at=NOW, received_at=NOW, raw_payload_hash="a" * 64,
+            normalizer_version="the-odds-api-v1",
+        )
+        match = NormalizedMatch(
+            ext_id="event-1", league="epl", home="Home", away="Away", kickoff=NOW,
+            markets={"h2h": {"price_home": 1.91, "price_away": 2.1, "price_draw": 3.2, "n_books": 1, "fetched_at": NOW}},
+            source="the_odds_api", fetched_at=NOW, observations=[observation],
+        )
+        store = MemStore()
+        self.reg(Fake("first", data=[match]), store=store).call("odds", league="epl")
+        cached = self.reg(Fake("offline", fail=True), store=store).call("odds", league="epl")
+        self.assertTrue(cached.cached)
+        self.assertEqual(cached.data[0].observations, [observation])
+        self.assertIsInstance(cached.data[0].observations[0], OddsObservation)
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
