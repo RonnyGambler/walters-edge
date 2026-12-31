@@ -104,3 +104,41 @@ class OddsShadowPersistenceTests:
             assert result.snapshots_created == 0
             assert self.counts(session) == (0, 0)
         assert item.markets == before
+
+
+    def test_caller_rollback_removes_shadow_rows(self):
+        item = match(self.complete_rows())
+        with Session(self.engine) as session:
+            result = persist_normalized_match_shadow(session, item, enabled=True)
+            assert result.snapshots_created == 1
+            assert self.counts(session) == (1, 3)
+            session.rollback()
+            assert self.counts(session) == (0, 0)
+
+    def test_one_market_failure_does_not_abort_other_markets(self):
+        rows = self.complete_rows() + [
+            row("book-b", "home", 2.2),
+            row("book-b", "draw", 3.3),
+            row("book-b", "away", 3.7),
+        ]
+        item = match(rows)
+        with Session(self.engine) as session:
+            session.execute(text("""
+                CREATE TRIGGER reject_book_a_shadow_child
+                BEFORE INSERT ON odds_observations
+                WHEN (
+                    SELECT bookmaker_key FROM odds_market_snapshots
+                    WHERE id = NEW.snapshot_id
+                ) = "book-a"
+                BEGIN SELECT RAISE(ABORT, "forced book-a failure"); END
+            """))
+            session.commit()
+            result = persist_normalized_match_shadow(session, item, enabled=True)
+            assert result.markets_executable == 2
+            assert result.persistence_errors == 1
+            assert result.snapshots_created == 1
+            assert self.counts(session) == (1, 3)
+            stored = session.scalar(select(OddsMarketSnapshot))
+            assert stored.bookmaker_key == "book-b"
+            session.rollback()
+            assert self.counts(session) == (0, 0)
