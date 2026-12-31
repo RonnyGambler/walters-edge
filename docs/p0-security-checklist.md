@@ -235,3 +235,21 @@ Detalle: `docs/p1-rolling-origin-evaluation-protocol.md`. Propuesta documental; 
 - [ ] Verify protection via GitHub API after configuration; do not infer it from repository visibility or PR status.
 
 This is a repository settings observation, not a code defect. No repository settings were changed. The current branch remains staging-only; PR #6 is still draft/open/unmerged.
+
+
+### CI follow-up — PostgreSQL settlement lock and JSON null filter (31 Dec 2026)
+
+- [x] Workflow #1167 (run `52984976975`) completed successfully on code/test SHA `07ba81225abed72a922f3675474faeb821632be7`.
+- [x] Full backend/engine/API suite: **817 passed, 1 warning, 7 subtests passed**.
+- [x] PostgreSQL 16 container initialization, Alembic migrations and ledger validation passed.
+- [x] PostgreSQL settlement integration test confirmed a locked prediction is skipped by the worker and can be settled after lock release.
+- [x] Replaced unsupported PostgreSQL JSON equality comparison with a JSON-text null check while retaining SQL NULL handling.
+- [ ] Re-run CI if subsequent code changes touch runtime/tests. The later commits `546df75`, `3f124d8` and `d945230` are documentation-only and do not alter the tested code.
+
+### Repository governance — branch protection snapshot (31 Dec 2026)
+
+- [x] GitHub branch API reports both `staging/p0-security` and `main` as `protected=false` at the time checked.
+- [ ] Review and enable suitable rulesets for both branches with required checks, no force-push and no deletion, subject to owner approval.
+- [ ] Verify the resulting settings from GitHub after any approved change.
+
+No branch settings were changed. The fact that `main` is unprotected is recorded as a governance risk only; this work did not push to or modify `main`.
