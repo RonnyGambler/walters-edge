@@ -42,7 +42,7 @@ class Fake(BaseProvider):
         self.name, self.category, self.fail = name, "odds", fail
         self.data = data if data is not None else [NormalizedMatch(
             ext_id=name, league="x", home="Home", away="Away", kickoff=NOW,
-            markets={"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9}},
+            markets={"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9, "n_books": 2, "fetched_at": NOW}},
             source=name, fetched_at=NOW,
         )]
         self.calls = 0
@@ -106,7 +106,7 @@ class RegistryTests(unittest.TestCase):
         st.d[key] = {"provider": "a", "at": 1000, "data": [{
             "ext_id": "a", "league": "x", "home": "Home", "away": "Away",
             "kickoff": {"__dt__": NOW.isoformat()},
-            "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9}},
+            "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9, "n_books": 2, "fetched_at": {"__dt__": NOW.isoformat()}}},
             "source": "a", "fetched_at": {"__dt__": NOW.isoformat()},
         }]}
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
@@ -154,6 +154,40 @@ class RegistryTests(unittest.TestCase):
             result = self.reg(secondary, store=store).call("odds", league="x")
         self.assertEqual(result.provider, "secondary")
         self.assertFalse(result.cached)
+
+    def test_invalid_decimal_prices_fall_back(self):
+        for bad_price in (1.0, 0, -2, float("nan"), float("inf"), True, "2.1"):
+            with self.subTest(price=bad_price):
+                bad = NormalizedMatch(
+                    ext_id="bad", league="nba", home="Home", away="Away", kickoff=NOW,
+                    markets={"spread": {"line": -1.5, "price_home": bad_price, "price_away": 1.9,
+                                        "n_books": 1, "fetched_at": NOW}},
+                    source="bad", fetched_at=NOW,
+                )
+                primary, secondary = Fake("bad", data=[bad]), Fake("good")
+                result = self.reg(primary, secondary).call("odds", league="nba")
+                self.assertEqual(result.provider, "good")
+
+    def test_future_market_timestamp_is_rejected(self):
+        future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)
+        bad = NormalizedMatch(
+            ext_id="future", league="nba", home="Home", away="Away", kickoff=NOW,
+            markets={"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9,
+                                "n_books": 1, "fetched_at": future}},
+            source="future", fetched_at=NOW,
+        )
+        result = self.reg(Fake("future", data=[bad]), Fake("good")).call("odds", league="nba")
+        self.assertEqual(result.provider, "good")
+
+    def test_soccer_h2h_requires_draw_price(self):
+        incomplete = NormalizedMatch(
+            ext_id="soccer", league="epl", home="Home", away="Away", kickoff=NOW,
+            markets={"h2h": {"price_home": 1.9, "price_away": 2.0, "price_draw": None,
+                             "n_books": 2, "fetched_at": NOW}},
+            source="incomplete", fetched_at=NOW,
+        )
+        result = self.reg(Fake("incomplete", data=[incomplete]), Fake("good")).call("odds", league="epl")
+        self.assertEqual(result.provider, "good")
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
