@@ -253,3 +253,15 @@ This is a repository settings observation, not a code defect. No repository sett
 - [ ] Verify the resulting settings from GitHub after any approved change.
 
 No branch settings were changed. The fact that `main` is unprotected is recorded as a governance risk only; this work did not push to or modify `main`.
+
+
+### P1 NBA — identidad de fixture y evidencia de venue (31 Dec 2026)
+
+- [x] Confirmado en ORM que `Match.fixture_id` es legacy API-Football y no debe reutilizarse como NBA provider game ID.
+- [x] Confirmado que `NBATeamGameObservation` no almacena home/away, venue ni neutral-site evidence; el walk-forward actual usa orden determinista arbitrario y ajuste de localía neutral.
+- [x] Diseñado namespace completo provider/product/sport/entity_kind/external_id, crosswalk append-only, cobertura explícita y abstención ante mapping ambiguo.
+- [x] Separado contrato de venue/home-away/neutral de la identidad del fixture; prohibido inferirlo por orden de IDs, nombres o arena habitual.
+- [ ] Aprobar proveedor/producto, crosswalk, revisión/revocación, venue evidence, licencia y retención antes de implementar.
+- [ ] Implementar y probar reader read-only con fixtures sintéticos antes de cualquier collector o backfill.
+
+Detalle: `docs/nba-fixture-mapping-and-venue-contract.md`. Diseño documental; sin ORM/schema/migration/runtime/provider/backfill/scheduler/model/stake/deployment changes.
