@@ -2,6 +2,8 @@
 import datetime as dt
 import unittest
 
+import tests._shims  # noqa: F401,E402
+
 from app.ingest.odds_api import OddsApi
 from app.providers.base import OddsObservation
 from app.providers.odds.the_odds_api import TheOddsApi
