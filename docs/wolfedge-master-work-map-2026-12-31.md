@@ -366,3 +366,15 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Restricción crítica:** el ORM no hace append-only por sí solo. No hay triggers ni migración para estas tablas en Gate B; Gate C debe añadir una revisión única posterior a 0020, con triggers UPDATE/DELETE para PostgreSQL y SQLite, y pruebas de ambos dialectos. No ejecutar migraciones en producción.
 
 **Estado de validación:** 6 pruebas nuevas escritas, 0 ejecutadas localmente, CI aún pendiente de comprobar para el SHA final. No se modificó Prediction/OddsSnap/Top5/pipeline, no se conectó ingestion, no hubo proveedor/backfill/créditos, main/merge/deploy ni Cloudflare.
+
+
+## 22. Gate C — migración append-only de cuotas (31-12-2026)
+
+**Implementación añadida:**
+- `backend/alembic/versions/0021_odds_append_only_storage.py`: revisión lineal posterior a `0020`; crea `odds_market_snapshots` y `odds_observations`, constraints e índices; PostgreSQL function+triggers y cuatro triggers SQLite; downgrade explícito.
+- `backend/tests/test_odds_append_only_migration.py`: pruebas SQLite de upgrade real con Alembic Operations, índices/tablas/triggers, rechazo de UPDATE/DELETE en ambas tablas y downgrade.
+- `backend/tests/test_odds_append_only_postgres.py`: prueba de integración PostgreSQL opcional y transaccional.
+- `backend/app/models.py`: checks de longitud SHA256 alineados con la migración.
+- `backend/tests/test_odds_ledger_models.py`: helper de fingerprint corregido para usar SHA256 de 64 caracteres.
+
+**Guardrail:** migración escrita, no ejecutada sobre bases de datos reales. Tests escritos, no ejecutados ni confirmados por CI. No se creó writer ni se conectó ingestion; no se modificó Top5/Prediction/OddsSnap. La inmutabilidad sólo existirá en una base que haya aplicado 0021 correctamente. No hacer backfill ni llamadas a proveedores.
