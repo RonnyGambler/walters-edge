@@ -182,3 +182,12 @@ Las pruebas verifican guardrails existentes en SQLite en memoria; no demuestran 
 - [ ] Before any DB reader is wired, enforce the same provider/entity namespace in its query and return a consistent read-only snapshot; this pure builder cannot determine whether duplicate rows are legitimate across different providers.
 
 No ORM/schema, migration, provider call, backfill, DB reader, scheduler, endpoint, UI or live-model wiring was changed.
+### CI follow-up — duplicate coverage and SQLite timestamp assertions (31 Dec 2026)
+
+- [x] Inspected full Backend P0 tests workflow #1160 (`52982899565`): migrations and ledger validation passed; test step reported 797 passed and 2 failed.
+- [x] Diagnosed settlement test failure as SQLite returning a timezone-naive `settled_at` value after round-trip; changed the assertion to normalize via the test's `_utc` helper. No production timestamp behavior was changed.
+- [x] Diagnosed duplicate-sync test expectation as over-broad: fixture 1 is referenced by the home-team history domain, not the league-baseline domain. Updated the test to assert only affected domains fail and added a separate duplicate for league fixture 5.
+- [ ] Confirm the corrected test suite on the new code/test HEAD before marking this follow-up validated.
+- [ ] Keep the duplicate-sync production guard scoped to the provider snapshot/namespace supplied by its future reader; a cross-provider row must not be treated as a duplicate without namespace evidence.
+
+Workflow #1160: 797 passed, 2 failed, 1 warning, 7 subtests passed. PostgreSQL migrations and ledger validation completed. No runtime, ORM, schema, migration, provider, backfill, deployment or live-model changes were made in this follow-up.
