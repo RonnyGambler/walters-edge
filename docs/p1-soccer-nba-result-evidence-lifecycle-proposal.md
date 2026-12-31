@@ -2,7 +2,7 @@
 
 **Fecha:** 31 de diciembre de 2026  
 **Rama:** `staging/p0-security`  
-**Estado:** propuesta de diseño para revisión; no aprobada para implementación.
+**Estado:** propuesta de persistencia y ciclo de vida para revisión. El subconjunto puro in-memory de observación/resolución está implementado en `backend/app/engine/result_evidence.py`; este cambio no aprueba ni implementa persistencia, reader DB, writer o migración.
 
 ## 1. Objetivo y límites
 
