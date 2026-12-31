@@ -183,3 +183,15 @@ def test_wrong_sport_observation_is_not_used_for_resolution():
     result = _resolve([row])
     assert result.status == "unresolved"
     assert result.observations == ()
+
+
+def test_conflict_lineage_order_is_deterministic_for_same_hash_metadata_conflict():
+    first = _observation(status="final", payload_hash="a" * 64)
+    second = _observation(status="suspended", payload_hash="a" * 64)
+
+    forward = _resolve([first, second])
+    reverse = _resolve([second, first])
+
+    assert forward.status == reverse.status == "conflict"
+    assert forward.reason == reverse.reason
+    assert forward.observations == reverse.observations
