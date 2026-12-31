@@ -136,3 +136,13 @@ WolfEdge no se considera matemáticamente consolidado hasta que:
 
 ## 9. Matriz detallada de autoridad matemática
 La matriz de productores/consumidores y hallazgos iniciales del Bloque A está en [`docs/wolfedge-mathematical-authority-matrix-2026-12-31.md`](wolfedge-mathematical-authority-matrix-2026-12-31.md). Debe actualizarse conforme se complete el grafo de escritores y lectores.
+
+
+## 10. Decisión de infraestructura futura — Cloudflare
+Existe una decisión de arquitectura/roadmap de migrar WolfEdge a Cloudflare más adelante. **No es una tarea de esta fase ni autoriza cambios de infraestructura ahora.** Durante la consolidación:
+- Mantener el diseño lo más portable posible y documentar dependencias actuales (runtime, tareas programadas, colas/pubsub, caché, almacenamiento, secretos, red y base de datos).
+- Evitar acoplar nuevas funciones matemáticas o de dominio a servicios específicos del hosting actual.
+- Separar contratos de aplicación de adaptadores de infraestructura; identificar equivalencias Cloudflare solo cuando se diseñe el plan de migración.
+- No crear recursos, cambiar DNS, desplegar Workers/Pages, migrar base de datos ni consumir créditos Cloudflare en esta etapa.
+- La futura migración requerirá inventario, arquitectura destino, seguridad, costes, plan de datos, pruebas de paridad, rollback y autorización de release específica.
+
