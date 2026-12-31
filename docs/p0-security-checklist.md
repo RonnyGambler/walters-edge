@@ -328,3 +328,17 @@ Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificaci�
 - Next: approve market-specific label semantics and as-of views, then design read-only evidence query and synthetic tests. No runtime changes, migration, provider calls, backfill, live model or deployment.
 
 - Follow-up review of `soccer_xg_data.py` and `nba_efficiency_data.py` confirmed that both feature readers enforce pre-cutoff availability (SOC via `TeamStat.updated_at`; NBA via latest version with `observed_at < cutoff`). The unresolved asymmetry is primarily target-label lineage: mutable/current result labels versus historical as-of features. Details and correction are in `docs/p1-soccer-nba-temporal-label-audit.md`.
+
+### P1 follow-up — matriz de política de resultados SOC/NBA (31 Dec 2026)
+
+- [x] Añadida `docs/p1-soccer-nba-result-policy-decision-matrix.md` para separar observaciones, resolución, primer settlement y revisiones append-only.
+- [x] Comparadas tres alternativas: continuar usando Match mutable, tomar siempre la última observación o separar evidencia/resolución/settlement/revisión; se recomienda la tercera.
+- [x] Definidos los tiempos provider_published_at, captured_at, event_effective_at, known_at y approved_at sin sustituir timestamps ausentes.
+- [x] Documentados casos SOC (reglamentario, prórroga, penaltis, abandoned, awarded, corrección y conflicto) y NBA (overtime, box score, resultado, identidad, venue y conflicto).
+- [x] Mapeadas las pruebas existentes verificadas y los casos aún no cubiertos; no se atribuye cobertura a pruebas no inspeccionadas.
+- [ ] Aprobar la semántica exacta de settlement SOC 1X2 y NBA final/overtime por mercado.
+- [ ] Aprobar fuentes/feed, namespace, licencia, retención, precedencia y workflow de revisión.
+- [ ] Diseñar y probar un reader read-only con abstención antes de writer o migración.
+- [ ] Mantener CI asociada al SHA exacto de cualquier cambio de código/tests; este follow-up es documental.
+
+No se añadió ORM, schema, migración, runtime, reader/writer, endpoint, scheduler ni proveedor; no hubo backfill, consulta a DB real, gasto, activación, stake, merge o deployment.
