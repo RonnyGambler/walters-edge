@@ -74,11 +74,16 @@ def ratings_asof(games, t, sport, cfg=F):
         if sport == "SOC" and g.get("src", "xg") != "xg":
             conf = "low"
     for k in sorted(wk):
-        tg = {}
+        # A team may play several games in one ISO week (especially NBA).
+        # Aggregate every game-level rating estimate instead of letting the
+        # last iterated matchup overwrite the team's earlier observations.
+        tg = defaultdict(list)
         for g in wk[k]:
             m = g["m"] - (0 if g.get("n") else hf)
-            tg[g["h"]], tg[g["a"]] = r[g["a"]] + m, r[g["h"]] - m
-        for tm, v in tg.items():
+            tg[g["h"]].append(r[g["a"]] + m)
+            tg[g["a"]].append(r[g["h"]] - m)
+        for tm, estimates in tg.items():
+            v = sum(estimates) / len(estimates)
             r[tm] = cl(cfg.blend * r[tm] + (1 - cfg.blend) * v, cfg.rmax * s)
     return dict(r), conf
 
