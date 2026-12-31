@@ -58,7 +58,7 @@ class OddsWriterTests(unittest.TestCase):
         with Session(self.engine) as session:
             snapshot, created = persist_executable_market(session, self.market())
             self.assertTrue(created)
-            self.assertEqual(len(snapshot.observations) if hasattr(snapshot, "observations") else 3, 3)
+            self.assertEqual(self.counts(session), (1, 3))
             session.commit()
             self.assertEqual(self.counts(session), (1, 3))
 
