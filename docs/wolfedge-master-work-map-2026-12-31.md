@@ -258,3 +258,34 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 
 
 **Actualización de cierre documental:** el plan de contrato de proveedores ahora distingue diseño de implementación parcial. Commit `9c66c3b43c2a74093878ed6ea61ac068b83657d4` actualizó el estado; `c9585ae4de72b38cda4839d9d5067a1cc708142e` solo ajustó formato del import de pruebas. Se volvió a comprobar PR #6: HEAD `c9585ae4de72b38cda4839d9d5067a1cc708142e`, abierto/draft/no fusionado/mergeable=false. Para este SHA GitHub informa cero workflow runs (push y pull_request) y cero status checks. No se declara validación CI.
+
+
+## 16. Validación semántica P0 de cuotas (31-12-2026)
+
+**Archivos modificados:**
+- `backend/app/providers/registry.py`
+- `backend/tests/test_v2.py`
+
+**Implementación añadida:**
+- Validador numérico de precios decimales: finitos, no booleanos y > 1.0.
+- Líneas spread/totals numéricas y finitas.
+- `n_books` entero positivo.
+- Timestamp de mercado timezone-aware, no futuro y con edad dentro del TTL configurado.
+- Timestamp de kickoff timezone-aware.
+- Solo se aceptan los mercados normalizados `spread`, `totals`, `h2h`; otros se clasifican unsupported.
+- Soccer `h2h` requiere cuota draw; NBA no hereda esa regla.
+- La validación usa params y TTL también en caché inicial y caché de fallback.
+
+**Pruebas añadidas:** precios 1.0, cero, negativos, NaN, infinito, booleano y string; timestamp futuro; precio de mercado vencido; Soccer h2h sin empate. Los fixtures ahora representan `n_books` y `fetched_at`.
+
+**Commits del tramo:**
+- `95ee2d1b459c5082bb7f1cd9227bf2f3be644607` — validador semántico inicial.
+- `eaa0abe77fc00b26409ce00cc4fe28bef08fdae1` — limpieza de timestamps.
+- `bac19c48011dd19a39fd7158e1bd480a95d3e31b` — tests de precios y timestamps.
+- `aa744f652d885919a1abb30aa13a6886be473ed6` — TTL de timestamp de mercado.
+- `c66f49ab724bb4df5ec5273ef3ff0484c6d44ca7` — test de cuotas vencidas y fixture UTC actual.
+- `fd2160e9c957a7b596604b5c574ec16ad3b5c391` — actualización del contrato/plan de pruebas.
+
+**Verificación:** se inspeccionaron los archivos en el SHA de staging. Se intentó clonar para ejecutar `python -m unittest tests.test_v2`, pero la resolución de `github.com` falló en el entorno; no se ejecutaron pruebas. La semántica de la caché de fallback fue revisada para propagar params y TTL. Falta comprobar CI contra el SHA final.
+
+**Riesgos pendientes:** bookmaker identity y outcomes por bookmaker no existen en el DTO agregado; aún no se puede probar que los precios home/away/draw pertenezcan al mismo book/snapshot. Tampoco se valida settlement, periodos, selección/market IDs, consistencia de líneas alternativas o calibración. El validador actual es un gate estructural de cuotas, no una certificación de precio ejecutable ni una autoridad de liquidación.
