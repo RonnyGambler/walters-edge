@@ -26,7 +26,7 @@ class OddsShadowPersistenceResult:
     markets_executable: int = 0
     snapshots_created: int = 0
     snapshots_idempotent: int = 0
-    markets_rejected: int = 0
+    observations_unassigned: int = 0
     persistence_errors: int = 0
 
 
@@ -89,7 +89,7 @@ def persist_normalized_match_shadow(
         markets_executable=len(markets),
         snapshots_created=created,
         snapshots_idempotent=idempotent,
-        markets_rejected=rejected,
+        observations_unassigned=rejected,
         persistence_errors=errors,
     )
     logger.info(
@@ -99,7 +99,7 @@ def persist_normalized_match_shadow(
             "markets_executable": result.markets_executable,
             "snapshots_created": result.snapshots_created,
             "snapshots_idempotent": result.snapshots_idempotent,
-            "markets_rejected": result.markets_rejected,
+            "observations_unassigned": result.observations_unassigned,
             "persistence_errors": result.persistence_errors,
         },
     )
