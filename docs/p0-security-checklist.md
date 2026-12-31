@@ -215,3 +215,14 @@ No production settlement behavior, ORM/schema, migrations, provider calls, backf
 - [ ] Mantener NBA en evaluación de puntos hasta resolver venue/mapping y validar un modelo de probabilidades de resultado.
 
 Detalle: `docs/p1-shadow-evaluation-boundaries.md`. Revisión estática solamente; sin DB real, proveedor, backfill, créditos, runtime/schema/migration, activación ni deployment.
+
+
+### P1 follow-up — protocolo rolling-origin OOS (31 Dec 2026)
+
+- [x] Definida propuesta temporal expanding-window con folds cronológicos, embargo justificado y holdout final bloqueado.
+- [x] Separadas métricas SOC 1X2 y NBA puntos; prohibido inferir ganador/spread/total NBA sin venue validado.
+- [x] Añadidos requisitos de label provenance, original-as-known/latest-approved, cobertura/abstención, baselines, incertidumbre y reporte reproducible.
+- [ ] Aprobar protocolo, fuentes/licencias, folds, embargo, mínimos por subgrupo y criterios de cobertura antes de ejecutar evaluaciones OOS definitivas.
+- [ ] Validar prevención de leakage con pruebas sintéticas antes de usar datos reales.
+
+Detalle: `docs/p1-rolling-origin-evaluation-protocol.md`. Propuesta documental; no se ejecutaron evaluadores, consultas DB, proveedores ni backfills. No se modificó runtime, schema, migraciones, calibración, stakes o deployment.
