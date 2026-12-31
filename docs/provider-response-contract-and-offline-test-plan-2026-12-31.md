@@ -144,3 +144,14 @@ Se añadieron tests offline para precios 1.0/cero/negativos/NaN/infinito/boolean
 **Límites:** esto no valida todavía la identidad de bookmaker por outcome, consistencia de línea entre snapshots, mercado/periodo/selection ID, ni reglas de liquidación. La estructura actual de `NormalizedMatch` agrega precios y no conserva bookmaker-level rows; no se debe afirmar que esta validación resuelve esos problemas.
 
 **Ejecución:** se intentó obtener el repositorio para ejecutar `python -m unittest tests.test_v2`, pero el entorno de ejecución no pudo resolver `github.com`. Por tanto, las pruebas no se ejecutaron. GitHub Actions/status checks se consultarán para el SHA final; cero ejecuciones no equivalen a CI verde.
+
+
+## 12. Preservación de observaciones individuales (31-12-2026)
+
+Auditoría de `OddsApi._normalize` confirma pérdida de identidad bookmaker/outcome: spread y totals promedian precios de filas agregadas por línea mediana; H2H toma máximos independientes de Home/Away/Draw que pueden proceder de casas distintas. El DTO `NormalizedMatch` y `OddsSnap` solo exponen el resultado agregado. El timestamp de mercado agregado no conserva el timestamp individual de cada selección.
+
+Se documentó diseño aditivo en `docs/odds-observation-preservation-design-2026-12-31.md` (commit `2873b2b61d9a15d68092b051d3425178a9b8a4bc`). Propone `NormalizedMatch.observations` opcional, con una fila por provider/event/bookmaker/market/period/outcome/line/price/observed_at/received_at/hash/normalizer_version, manteniendo intactos los campos legacy. Define agrupación coherente para 1X2, spread y totals, y separa `ConsensusMarketView` de `ExecutableQuote`.
+
+**Decisión:** no tocar runtime, OddsSnap, ORM ni migraciones hasta completar inventario de serializadores/consumidores y pruebas offline de no mezcla, compatibilidad de caché y DTO histórico. La persistencia futura deberá ser append-only e idempotente y enlazar cada predicción a la observación exacta.
+
+**Verificación:** auditoría estática en baseline `61d681acf3af8335e237e7662e02372d5cf9edfd`. PR #6 sigue abierto/draft/no fusionado/mergeable=false. Para ese SHA no hay workflow runs push/pull_request ni status checks. Tests no ejecutados. No se llamó a proveedores ni se consumieron créditos; no hubo cambios de schema, datos, modelos, stakes, main, merge, deploy o Cloudflare.
