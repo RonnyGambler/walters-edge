@@ -337,3 +337,16 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 
 
 **Cierre de esta ronda:** HEAD verificado `010fd12a724fdc4f9976917fb67820b6cd14721c`. PR #6 sigue abierto/draft/no fusionado y `mergeable=false`. Para este SHA se consultaron eventos `push` y `pull_request`: 0 workflow runs en ambos; 0 status checks. Las 8 pruebas de grouping siguen siendo pruebas escritas, no ejecutadas. El helper también descarta precios no finitos/no decimales válidos, líneas no finitas y timestamps naive. No se modificó `main` ni se hizo merge/deploy.
+
+
+## 20. Persistencia append-only de cuotas — contrato y gates (31-12-2026)
+
+**Contrato documentado:** nuevo diseño en `docs/odds-append-only-persistence-design-2026-12-31.md`. Propone separar snapshots bookmaker/market de outcomes; clave de idempotencia basada en provider/event/bookmaker/market/period/observed_at/raw hash/normalizer version; fingerprint determinista por outcome/precio/línea; received_at queda fuera de idempotencia. El ledger canónico requiere bookmaker_key NOT NULL; identidad desconocida queda en cuarentena y no puede formar mercado ejecutable.
+
+**Invariantes:** inserts idempotentes; payload distinto crea snapshot nuevo; nunca actualizar snapshot anterior; outcomes únicos por snapshot/outcome/line_key; precio decimal >1; cutoff estricto observed_at <= prediction_cutoff y TTL; no mezclar snapshots, casas, periodos ni líneas. FK y política restrictiva impiden borrado en cascada. Se propone conservar OddsSnap como proyección legacy/consenso hasta completar la integración.
+
+**Hallazgo relevante:** el hash actual es del fragmento bookmaker+market completo, compartido por outcomes de ese fragmento; received_at se genera por respuesta y no debe formar parte de la clave de idempotencia. El proveedor no acredita periodos específicos, por lo que se conserva provider_default.
+
+**Gates siguientes:** B modelo ORM + tests offline; C migración Alembic lineal; D escritor transaccional; E shadow persistence sin wiring Top5; F enlace exacto Prediction↔snapshot/selection/line/cutoff; G consumidores tras validación. Esta ronda solo documenta Gate A.
+
+**Estado:** 0 modelos ORM, 0 migraciones, 0 escritores, 0 tablas y 0 wiring runtime nuevos. No provider calls/backfills/créditos. No tests de persistencia escritos o ejecutados. No tocar main/merge/deploy/Cloudflare.
