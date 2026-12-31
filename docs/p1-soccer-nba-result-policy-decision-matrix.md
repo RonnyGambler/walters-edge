@@ -115,3 +115,11 @@ No se marca como cubierto ningún caso que solo esté descrito en una especifica
 Esta matriz no crea ORM, tablas, migraciones, endpoints, scheduler ni proveedor; no ejecuta consultas de base de datos, backfills o evaluaciones con históricos reales. No activa modelos, stakes, ni deployment. Todo el trabajo permanece en `staging/p0-security`; `main` no se modifica.
 
 **Conclusión:** la protección idempotente del settlement actual es útil, pero no equivale a evidencia reproducible. La siguiente frontera técnica debe ser un contrato de lectura as-of con abstención explícita, antes de persistir o automatizar revisiones.
+
+
+## 10. Avance de implementación verificado
+
+- Implementado `backend/app/engine/result_evidence.py` como contrato puro in-memory; no es un reader de base de datos.
+- Implementadas las 14 pruebas de `backend/tests/test_result_evidence_contract.py`: cutoff estricto, timestamps aware, inmutabilidad, corrección de finality, acuerdo/conflicto multi-provider, payload conflictivo, identidad ausente, publicación/captura separadas, deduplicación exacta y aislamiento por deporte.
+- CI #1171, run `52990020116`, sobre SHA `94c670e8d49d8f93877259aa672c5f97f826fd88`: 831 passed, 1 warning, 7 subtests passed.
+- El siguiente gate sigue siendo el reader DB read-only con crosswalk/coverage aprobados. No hay ORM, migration, provider, backfill, settlement writer ni integración de evaluación.
