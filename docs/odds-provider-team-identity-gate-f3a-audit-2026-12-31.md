@@ -107,3 +107,33 @@ Los fixtures sintéticos prueban el contrato y el fail-closed; no demuestran que
 ## Guardrails
 
 Este gate no llama proveedores, no consume créditos, no ejecuta backfills, no escribe datos, no cambia Prediction/Top5, no aplica migraciones, no modifica `main`, no fusiona PR ni despliega. La migración Cloudflare sigue siendo futura y fuera del alcance.
+
+## 6. Aclaración adicional — contrato NBA ya existente y adaptador API-Sports
+
+Una inspección ampliada de `backend/app/engine/nba_ingestion.py`, `nba_data_contract.py`, `nba_history_store.py`, `nba_history_reader.py` y `NBATeamGameObservation` encontró infraestructura NBA que no estaba descrita en el inventario inicial:
+
+- El contrato `NBATeamGame` requiere provider, provider_game_id, provider_team_id y opponent_provider_team_id.
+- `normalize_provider_game()` conserva IDs externos y exige reciprocidad entre los dos equipos.
+- `NBATeamGameObservation` almacena provider y IDs de equipo como strings.
+- `store_nba_game_observation()` persiste pares de forma append-only/idempotente.
+- El lector histórico filtra por proveedor y cutoff y devuelve solo pares recíprocos completos.
+
+**Límite confirmado:** este contrato es provider-neutral y requiere un payload canónico previamente mapeado por un cliente. No equivale a una integración API-Sports. La ruta actual `ApiSports.finished_games()` era independiente y descartaba los IDs de `teams.home.id` y `teams.away.id`; además, `pipeline.ingest_results()` solo usaba nombres, ext_id, fecha y marcador para crear/actualizar Match.
+
+### Corrección incremental realizada
+
+En commit `46f60ad1be52de49aec989bfb2ed4c7433683c50`:
+- `ApiSports.finished_games()` ahora incluye `provider="api_sports"`, `home_provider_team_id` y `away_provider_team_id`.
+- Los IDs se normalizan como strings no vacíos; valores ausentes/malformados quedan como `None`, nunca se infieren desde nombres.
+- Se conserva compatibilidad con los campos previos `ext_id`, `home`, `away`, `kickoff` y marcadores.
+
+Pruebas offline añadidas en `backend/tests/test_api_sports_team_identity.py`:
+1. preservación de IDs numéricos y provider;
+2. IDs ausentes/malformados quedan sin resolver;
+3. IDs string se preservan literalmente.
+
+### Estado de integración
+
+Los IDs ahora sobreviven la normalización de API-Sports, pero todavía no se persisten desde `pipeline.ingest_results()` ni se vinculan a Team. No se debe escribir el valor en `Team.api_id`, cuyo significado actual es API-Football. El siguiente subgate debe decidir el almacenamiento namespaced y conectar, en shadow/offline primero, el payload API-Sports al contrato NBA existente.
+
+Los checks de GitHub para el commit que contiene estas pruebas aún no estaban disponibles al verificar; las pruebas están escritas, no se declaran ejecutadas ni verdes.
