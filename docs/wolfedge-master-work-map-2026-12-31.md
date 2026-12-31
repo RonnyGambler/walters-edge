@@ -3,7 +3,7 @@
 **Repositorio:** `RonnyGambler/walters-edge`  
 **Rama de trabajo:** `staging/p0-security`  
 **PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
-**HEAD de staging verificado al cierre del Gate D:** `f9d60286a52f49a086614c2acfecb6ad547a7670`
+**HEAD de staging verificado al cierre del Gate D:** `cf8600cdf61f059e8072f480f71d4a0ab539d78d`
 
 Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
 
@@ -397,3 +397,19 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Guardrails:** no se modificó `main`, no hubo merge/deploy, llamadas a proveedores, backfills, gasto de créditos, activación de modelos/stakes ni cambios Cloudflare.
 
 **Siguiente gate:** añadir pruebas de fallo SQL en inserción de hijos y concurrencia real (PostgreSQL opcional), inspeccionar el diff completo y verificar CI del SHA exacto. Después, Gate E sería shadow persistence aislada y sin conectar consumidores.
+
+
+## 24. Gate D — pruebas de rollback y concurrencia añadidas (31-12-2026)
+
+**Baseline de inicio:** HEAD `1b576ac8f314863e4235514d965fb18856332d38`, `staging/p0-security`; PR #6 abierto/draft/no fusionado/mergeable=false.
+
+**Cambios:**
+- `backend/app/providers/odds/persistence.py`: validación explícita de tipo string para `raw_payload_hash`; elimina import no utilizado.
+- `backend/tests/test_odds_persistence_writer.py`: añade prueba de fallo SQL forzado durante inserción de outcomes y verifica rollback de snapshot padre + hijos; añade rechazo de hash no textual. Total: 9 pruebas offline.
+- `backend/tests/test_odds_persistence_postgres.py`: añade una prueba de dos sesiones concurrentes con identidad idéntica. Usa schema temporal aislado, comprueba un snapshot y tres outcomes, y elimina el schema al finalizar.
+
+**Validación:** pruebas escritas, no ejecutadas en este entorno. El caso PostgreSQL es opcional y requiere `DATABASE_URL` PostgreSQL; aún no se ha confirmado que CI lo ejecute. No declarar carrera concurrente ni atomicidad empíricamente demostradas hasta obtener resultados.
+
+**Guardrails:** sin migración aplicada, sin DB compartida alterada, sin proveedor/backfill/créditos, sin integración ingestion/registry/OddsSnap/Prediction/Top5, sin main/merge/deploy ni cambios Cloudflare.
+
+**Siguiente paso:** revisar el diff completo y ejecutar pruebas offline/CI con PostgreSQL en entorno aislado. Si pasan, cerrar Gate D y diseñar Gate E (shadow persistence aislada, sin consumidores).
