@@ -106,3 +106,18 @@ Fixtures sintéticos, reloj inyectable, sin red ni créditos.
 En baseline `61d681a...`, PR #6 está abierto, draft, no fusionado y mergeable=false. GitHub devolvió cero workflow runs (push y pull_request) y cero status checks. Tests no ejecutados localmente. Esta auditoría no es CI ni validación runtime.
 
 No se modificó main; no hubo merge/deploy, llamadas a proveedores, backfills, gasto de créditos, cambios de schema/migración, activación de modelos/calibradores/stakes ni cambios Cloudflare. Cloudflare sigue siendo migración futura.
+
+
+## 10. Implementación aditiva inicial (31-12-2026)
+
+En commits de `staging/p0-security` se añadió `OddsObservation` como dataclass inmutable y `NormalizedMatch.observations` como lista opcional por defecto vacía. `OddsApi._normalize` conserva una fila por outcome válido, con bookmaker key/title, provider/event, market, outcome, line, precio decimal, timestamp del mercado, timestamp de recepción, SHA-256 del fragmento bookmaker/market y versión del normalizador. El periodo queda como `provider_default` porque la respuesta normalizada no acredita una segmentación explícita; no se infiere full game.
+
+El adaptador TheOddsApi convierte las filas a DTOs tipados. Registry/cache reconstruye el DTO anidado y valida campos, precio y timestamps. Se mantienen los mercados agregados actuales; la observación no se usa todavía para construir Candidate, Prediction, OddsSnap ni stake.
+
+Tests offline añadidos:
+- `backend/tests/test_odds_observations.py`: separación de dos books y sus outcomes, preservación de líneas spread/totals, timestamps/hash y DTO tipado.
+- `backend/tests/test_v2.py`: round-trip de observaciones tipadas por caché.
+
+**Límites conocidos:** no hay persistencia append-only; el historial sigue limitado a la respuesta/cache vigente. No se ha añadido identificador de snapshot separado del hash; no hay validación de agrupación de mercado ejecutable ni resolución de reglas/periodo. Los campos legacy agregados siguen potencialmente mezclando casas. Top5 y Prediction continúan consumiendo OddsSnap agregado. No se afirma que haya una cuota ejecutable.
+
+**Validación:** cambios de código y tests comprometidos, pero no ejecutados localmente. Esperar CI para el SHA exacto antes de declarar tests aprobados. Sin schema/migraciones, provider calls, backfills, gasto de créditos, modelos, stakes, main, merge, deploy o Cloudflare.
