@@ -106,6 +106,20 @@ def _namespace(row: ResultObservation) -> tuple[str, str, str, str, str]:
     return (row.provider, row.product, row.sport, row.entity_kind, row.external_id)
 
 
+def _observation_sort_key(row: ResultObservation) -> tuple:
+    """Stable ordering for evidence lineage, including conflicting records."""
+    return (
+        _namespace(row),
+        row.captured_at.isoformat(),
+        row.normalizer_version,
+        row.payload_hash,
+        row.status,
+        repr(row.normalized_result),
+        row.provider_published_at.isoformat() if row.provider_published_at else "",
+        row.event_effective_at.isoformat() if row.event_effective_at else "",
+    )
+
+
 def resolve_result_observations(
     observations: Iterable[ResultObservation],
     *,
@@ -143,6 +157,7 @@ def resolve_result_observations(
         key = (*_namespace(row), row.captured_at, row.normalizer_version)
         version_groups.setdefault(key, []).append(row)
 
+    conflicting_versions: list[ResultObservation] = []
     for rows in version_groups.values():
         signatures = {
             (
@@ -155,10 +170,14 @@ def resolve_result_observations(
             for row in rows
         }
         if len(signatures) > 1:
-            return ResultResolution(
-                "conflict", tuple(sorted(rows, key=lambda r: (_namespace(r), r.payload_hash))),
-                None, "same_namespace_version_has_conflicting_payload",
-            )
+            conflicting_versions.extend(rows)
+    if conflicting_versions:
+        return ResultResolution(
+            "conflict",
+            tuple(sorted(conflicting_versions, key=_observation_sort_key)),
+            None,
+            "same_namespace_version_has_conflicting_payload",
+        )
 
     # Collapse exact retries before selecting the newest captured version.
     deduped: dict[tuple, ResultObservation] = {}
@@ -178,7 +197,9 @@ def resolve_result_observations(
             or row.normalized_result != current.normalized_result
         ):
             return ResultResolution(
-                "conflict", (current, row), None,
+                "conflict",
+                tuple(sorted((current, row), key=_observation_sort_key)),
+                None,
                 "latest_namespace_version_is_ambiguous",
             )
 
