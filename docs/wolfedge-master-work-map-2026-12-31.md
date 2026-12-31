@@ -3,7 +3,7 @@
 **Repositorio:** `RonnyGambler/walters-edge`  
 **Rama de trabajo:** `staging/p0-security`  
 **PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
-**HEAD verificado al abrir este mapa:** `2d8ac02488f89c6ff4de2406224b17d01d127aff`
+**HEAD de staging al actualizar este mapa:** `a038b0d66d594421b87bf268acd041b222ccc865`
 
 Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
 
@@ -221,3 +221,37 @@ Se creó `docs/provider-response-contract-and-offline-test-plan-2026-12-31.md` (
 El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `incomplete`, `invalid` y `error`; define un envelope tipado/versionado; separa calendario de odds; fija invariantes de identidad, bookmaker, outcome, línea y temporalidad; exige equivalencia cache miss/hit; y especifica pruebas offline para fallback, DTO, claves de caché, mercados y contabilidad de créditos.
 
 **Decisión:** no se modificó runtime ni tests en esta fase. La implementación requiere validar compatibilidad con consumidores legacy y empezar con validadores puros y pruebas unitarias, sin llamadas de red ni gasto de créditos.
+
+
+
+## 15. Implementación inicial — validación de respuestas y paridad de caché (31-12-2026)
+
+**Baseline reconciliado:** PR #6 confirma que la rama `staging/p0-security` tenía HEAD `79a4e6bdc00edd59268b8d4ce59aeb5115b8c395`. Los commits de actualización de datos vistos en el historial general pertenecían a otra referencia; no se usaron como base de staging.
+
+**Archivos modificados:**
+- `backend/app/providers/registry.py`
+- `backend/tests/test_v2.py`
+
+**Implementación:**
+- Se añade clasificación interna de respuesta para la categoría `odds`: `empty`, `invalid`, `incomplete` u `ok`, sin cambiar la interfaz pública `CallResult`.
+- Una respuesta odds debe ser una lista de `NormalizedMatch` y cada evento debe contener un diccionario `markets` no vacío. Las respuestas vacías, calendarios sin mercados y formas no reconocidas se rechazan antes de marcar al proveedor como healthy o escribir caché; el registry continúa con el siguiente proveedor.
+- Las entradas de caché con DTO `NormalizedMatch` se reconstruyen a la clase original desde su forma serializada histórica, conservando compatibilidad con datos ya guardados.
+- Las respuestas en caché se validan tanto en el hit inicial como en el fallback posterior a errores. Una entrada vacía/incompleta no se devuelve como respuesta válida.
+- Se mantiene sin cambios el comportamiento de categorías distintas de odds, salvo el rechazo general de respuestas `None`/lista vacía.
+
+**Pruebas añadidas/ajustadas en `test_v2.py`:**
+- Paridad del tipo `NormalizedMatch` tras cache miss/cache hit y recuperación desde caché tras fallos.
+- Fallback cuando el proveedor primario devuelve lista vacía.
+- Fallback cuando el primario devuelve eventos sin mercados; confirma que no se cachea como éxito.
+- Rechazo de una entrada de caché fresca pero incompleta.
+
+**Commits de implementación:**
+- `d36d37ed1ca445b380546bea7c2ceb82df172bb5` — registry.
+- `430024e28a865b48e70d8f07ba30afe57b23a75f` — pruebas.
+- `a038b0d66d594421b87bf268acd041b222ccc865` — corrección de logging para distinguir caché inutilizable de caché vencida.
+
+**Verificación:** diff de los tres commits inspeccionado. No se ejecutaron pruebas localmente. Las consultas de GitHub Actions para el SHA `a038b0d66d594421b87bf268acd041b222ccc865` devolvieron cero ejecuciones tanto para eventos push como pull_request; por tanto, no se afirma que CI haya corrido ni que los tests pasaran. El HEAD de PR se confirmó en `a038b0d66d594421b87bf268acd041b222ccc865`, abierto/draft/no fusionado/mergeable=false antes de esta actualización documental.
+
+**Límites deliberados:** esta primera validación solo comprueba que exista estructura de mercados no vacía. Todavía no valida cuotas decimales, outcomes completos, bookmaker/consensus identity, línea, timestamps ni freshness por selección. No cambia el proveedor Odds-API.io ni inventa mercados. La clave de caché tampoco ha sido versionada/canonicalizada todavía.
+
+**Guardrails:** no se modificó `main`; no hubo merge, deploy, backfill ni llamadas a proveedores deportivos; no se consumieron créditos; no hubo cambios de schema/migraciones, modelos, calibradores ni stakes. La migración Cloudflare permanece futura y fuera de alcance inmediato.
