@@ -451,3 +451,11 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 
 
 **CI de Gate E en curso al último sondeo:** workflow #1229 / run `53017538985` está ejecutándose; job `tests`, actualmente en `Install dependencies`, SHA de evento `1420af579d651edf0ff39390a859907d4f57d995`. Workflow #1228 / run `53017534871` también seguía en curso para el SHA `faf93642ae79985c7738a4c7ad700226b4056838`. No declarar Gate E verde hasta que finalice el run del test commit y se confirme el resultado.
+
+
+## 26. Paridad de caché para observaciones de cuotas (31-12-2026)
+
+- CI #1229 / run `53017538985`: `success`, **881 passed, 17 warnings, 14 subtests passed**. SHA ejecutado `1420af579d651edf0ff39390a859907d4f57d995`. Migraciones, validación del ledger y tests backend/PostgreSQL completados.
+- Añadido `backend/tests/test_odds_cache_observation_roundtrip.py` (2 tests escritos): cache hit conserva DTO tipado, observaciones tipadas, igualdad de observaciones y agrupación ejecutable respecto a respuesta fresca; DTO legacy sin `observations` sigue decodificando con lista vacía.
+- Commit de tests `556be7db740dfdca9c16c77183b1cefedc78d23f`; CI #1230 / run `53018140395` está encolado. No declarar las pruebas de paridad ejecutadas hasta confirmar resultado.
+- No se modificó runtime en este tramo; no se conectó shadow al Registry/ingestión; flag sigue default-off; no se consultaron proveedores ni se tocaron DB compartidas.
