@@ -265,3 +265,14 @@ No branch settings were changed. The fact that `main` is unprotected is recorded
 - [ ] Implementar y probar reader read-only con fixtures sintéticos antes de cualquier collector o backfill.
 
 Detalle: `docs/nba-fixture-mapping-and-venue-contract.md`. Diseño documental; sin ORM/schema/migration/runtime/provider/backfill/scheduler/model/stake/deployment changes.
+
+
+### Roadmap multideporte — reintegración (31 Dec 2026)
+
+- [x] Auditado estáticamente el inventario: el núcleo histórico declara NFL, NBA, MLB, SOC y NHL; el registry shadow moderno solo implementa SOC y NBA.
+- [x] Confirmado que NFL y NHL tienen gates contextuales legacy para QB/goalie titular; no son evidencia de evaluación OOS.
+- [x] Documentada una ruta de reintegración modular para NFL, MLB y NHL sin trasladar coeficientes/calibración entre deportes.
+- [ ] Aprobar orden y criterios de reintegración cuando los gates SOC/NBA lo permitan.
+- [ ] Para cada deporte, completar identidad, fuentes/licencia/cobertura, contratos as-of, labels, motor específico, tests y evaluación rolling-origin antes de shadow collection.
+
+Detalle: `docs/multisport-reintegration-readiness.md`. Auditoría estática; sin runtime, modelos, proveedores, créditos, backfills, schema, UI o deployment changes.
