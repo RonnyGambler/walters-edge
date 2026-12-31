@@ -179,3 +179,18 @@ El downgrade elimina triggers, función y tablas. No se ejecutó la migración c
 - Se alinearon checks de longitud SHA256 del ORM y la migración; helper de pruebas usa fingerprints SHA256 válidos.
 
 **Validación:** las pruebas se han escrito, pero no ejecutado localmente ni confirmado por CI. No afirmar migración aplicada o triggers activos en una base de datos compartida. El writer transaccional sigue pendiente de Gate D.
+
+
+## 14. Gate D — escritor transaccional implementado (31-12-2026)
+
+Se añadió `backend/app/providers/odds/persistence.py` con `persist_executable_market(session, market)`. El escritor:
+- Rechaza identidad incompleta, bookmaker desconocido, timestamps naive, hash inválido, precios no decimales >1, líneas inválidas, outcomes vacíos y duplicados.
+- Usa la identidad única del snapshot de Gate B/C; `received_at` no forma parte de la idempotencia.
+- Inserta snapshot y todos sus outcomes bajo SAVEPOINT; un fallo de inserción de hijos revierte el lote del escritor.
+- Recupera el snapshot existente tras conflicto de unicidad concurrente; si la fila existente no tiene hijos o el conjunto de observaciones difiere, falla cerrado.
+- Calcula fingerprint SHA-256 determinista por identidad + outcome + línea + precio.
+- No actualiza ni elimina historia y deja commit/rollback de la transacción exterior al llamador.
+
+**Pruebas escritas:** `backend/tests/test_odds_persistence_writer.py` cubre lote padre+hijos, repetición idempotente, hash nuevo, separación de bookmakers, bookmaker desconocido, outcome duplicado y conflicto con observaciones diferentes. Son siete pruebas; no se han ejecutado localmente ni existe CI confirmado para estos commits.
+
+**Límites:** no se conectó el writer al registry, a ingestión, a OddsSnap, Prediction ni Top5. No se ejecutó la migración 0021 en ninguna base de datos. La prueba de concurrencia real entre sesiones/PostgreSQL y la verificación de rollback inducido por fallo SQL durante inserción de hijos quedan pendientes; el manejo de conflicto está implementado pero aún no validado bajo carrera real.
