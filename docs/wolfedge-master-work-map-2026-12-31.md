@@ -3,7 +3,7 @@
 **Repositorio:** `RonnyGambler/walters-edge`  
 **Rama de trabajo:** `staging/p0-security`  
 **PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
-**HEAD de staging al actualizar este mapa:** `a038b0d66d594421b87bf268acd041b222ccc865`
+**HEAD de staging verificado en la última comprobación:** `c9585ae4de72b38cda4839d9d5067a1cc708142e`
 
 Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
 
@@ -255,3 +255,6 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Límites deliberados:** esta primera validación solo comprueba que exista estructura de mercados no vacía. Todavía no valida cuotas decimales, outcomes completos, bookmaker/consensus identity, línea, timestamps ni freshness por selección. No cambia el proveedor Odds-API.io ni inventa mercados. La clave de caché tampoco ha sido versionada/canonicalizada todavía.
 
 **Guardrails:** no se modificó `main`; no hubo merge, deploy, backfill ni llamadas a proveedores deportivos; no se consumieron créditos; no hubo cambios de schema/migraciones, modelos, calibradores ni stakes. La migración Cloudflare permanece futura y fuera de alcance inmediato.
+
+
+**Actualización de cierre documental:** el plan de contrato de proveedores ahora distingue diseño de implementación parcial. Commit `9c66c3b43c2a74093878ed6ea61ac068b83657d4` actualizó el estado; `c9585ae4de72b38cda4839d9d5067a1cc708142e` solo ajustó formato del import de pruebas. Se volvió a comprobar PR #6: HEAD `c9585ae4de72b38cda4839d9d5067a1cc708142e`, abierto/draft/no fusionado/mergeable=false. Para este SHA GitHub informa cero workflow runs (push y pull_request) y cero status checks. No se declara validación CI.
