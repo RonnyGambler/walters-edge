@@ -16,7 +16,7 @@ from .. import cache as default_cache
 from ..config import settings
 from ..ingest.base import SourceError
 from ..logs import logj
-from .base import BaseProvider
+from .base import BaseProvider, NormalizedMatch
 
 
 def _enc(x):
@@ -33,10 +33,31 @@ def _dec(x):
     if isinstance(x, dict):
         if set(x) == {"__dt__"}:
             return dt.datetime.fromisoformat(x["__dt__"])
-        return {k: _dec(v) for k, v in x.items()}
+        decoded = {k: _dec(v) for k, v in x.items()}
+        dto_fields = {"ext_id", "league", "home", "away", "kickoff", "markets", "source", "fetched_at"}
+        if set(decoded) == dto_fields:
+            return NormalizedMatch(**decoded)
+        return decoded
     if isinstance(x, list):
         return [_dec(v) for v in x]
     return x
+
+
+def _response_status(category: str, data: Any) -> str:
+    """Classify normalized provider output without changing the public CallResult API."""
+    if data is None or data == []:
+        return "empty"
+    if category != "odds":
+        return "ok"
+    if not isinstance(data, (list, tuple)):
+        return "invalid"
+    if not data:
+        return "empty"
+    if not all(isinstance(item, NormalizedMatch) for item in data):
+        return "invalid"
+    if any(not isinstance(item.markets, dict) or not item.markets for item in data):
+        return "incomplete"
+    return "ok"
 
 
 def _plain(r):
@@ -92,8 +113,12 @@ class ProviderRegistry:
         if hit:
             age = max(0, int(time.time() - hit["at"]))
             if age <= ttl:
-                logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
-                return CallResult(_dec(hit["data"]), hit["provider"], cached=True, stale_seconds=age)
+                cached_data = _dec(hit["data"])
+                cache_status = _response_status(category, cached_data)
+                if cache_status == "ok":
+                    logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
+                    return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
+                logj("warn", "provider_cache_rejected_unusable", category=category, provider=hit.get("provider", "unknown"), status=cache_status)
         errors = []
         for p in self.providers(category, sport):
             if not p.configured():
@@ -102,6 +127,9 @@ class ProviderRegistry:
             try:
                 self._throttle(p)
                 data = p.get(**params)
+                response_status = _response_status(category, data)
+                if response_status != "ok":
+                    raise SourceError(f"{p.name}: respuesta {response_status} para {category}")
                 ms = round((time.monotonic() - t0) * 1000)
                 logj("info", "provider_ok", provider=p.name, category=category, latency_ms=ms, status="ok")
                 self.store.mark_source(p.name, True, f"{ms} ms")
@@ -116,8 +144,12 @@ class ProviderRegistry:
         if hit:
             age = max(0, int(time.time() - hit["at"]))
             if age <= ttl:
-                logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
-                return CallResult(_dec(hit["data"]), hit["provider"], cached=True, stale_seconds=age)
+                cached_data = _dec(hit["data"])
+                cache_status = _response_status(category, cached_data)
+                if cache_status == "ok":
+                    logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
+                    return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
+                logj("error", "provider_cache_rejected_unusable", category=category, provider=hit.get("provider", "unknown"), status=cache_status)
             logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
                  age_s=age, max_age_s=ttl, status="stale_rejected")
         raise SourceError(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
