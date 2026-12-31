@@ -122,4 +122,6 @@ P1: JSON canónico/version namespace; separar capacidades calendario/odds; aclar
 - sin activación de modelo, stake ni ruta de producción.
 
 ## 10. Estado
-Diseño y plan solamente. No se modificó runtime, tests, schema, migraciones, datos, proveedores ni infraestructura. No se ejecutaron tests ni APIs. Este documento no autoriza cambios de runtime ni gasto de créditos.
+Diseño y plan inicial completados. En el tramo posterior se implementó una primera parte del P0 en `backend/app/providers/registry.py` y se añadieron pruebas offline en `backend/tests/test_v2.py` (commits `d36d37ed1ca445b380546bea7c2ceb82df172bb5`, `430024e28a865b48e70d8f07ba30afe57b23a75f` y `a038b0d66d594421b87bf268acd041b222ccc865`). El registry ahora rechaza respuestas odds vacías, no reconocidas o sin mercados y continúa el fallback; reconstruye `NormalizedMatch` desde caché y valida entradas cacheadas antes de devolverlas.
+
+Esta implementación es parcial: aún no valida odds/outcomes/líneas/timestamps/book identity, no implementa los seis estados completos, ni versiona/canonicaliza la cache key. No se modificaron schema, migraciones, datos ni adaptadores de proveedores. Las pruebas añadidas no se han ejecutado localmente; GitHub Actions no muestra runs ni status checks para el HEAD documentado. No se afirma CI verde ni tests pasados. La continuidad y el detalle exacto están en la sección 15 de `docs/wolfedge-master-work-map-2026-12-31.md`. No se hicieron llamadas a APIs deportivas ni se consumieron créditos.
