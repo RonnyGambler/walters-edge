@@ -124,3 +124,19 @@ Tests offline añadidos:
 
 
 La suite offline inicial quedó ampliada a **7 casos nuevos**: cuatro en `test_odds_observations.py` y tres en `test_v2.py` (round-trip de cache, compatibilidad DTO histórico y rechazo de timestamp futuro). Son pruebas escritas, todavía no ejecutadas en CI.
+
+
+## 11. Vistas ejecutables por bookmaker/snapshot — implementación pura (31-12-2026)
+
+Se añadió `backend/app/providers/odds/observation_views.py` sin modificar los consumidores legacy. `build_executable_markets` agrupa por provider, event, bookmaker key, market canónico, period, raw payload hash, observed_at, received_at y normalizer version. Solo produce un `ExecutableMarket` si el grupo contiene todos los outcomes requeridos y coherentes:
+
+- H2H: Home/Draw/Away completos en el mismo bookmaker y snapshot.
+- Spread: Home/Away del mismo grupo, con líneas no nulas y opuestas dentro de tolerancia numérica.
+- Totals: Over/Under del mismo grupo y con idéntica línea.
+- Identidad bookmaker desconocida, outcome duplicado, grupo incompleto, línea incompatible o snapshots/timestamps distintos: no se construye mercado ejecutable.
+
+La vista `ConsensusMarketView` y `legacy_consensus_view` etiquetan explícitamente los valores agregados heredados como `legacy_consensus` y `executable=False`. Esto no migra ni altera Top5, Prediction, OddsSnap, pipeline ni schema; tampoco persiste snapshots. El periodo sigue siendo `provider_default`, no se afirma que sea full-game.
+
+**Pruebas offline añadidas:** `backend/tests/test_observation_views.py`, ocho casos: H2H completo, Draw de otro book, hash/timestamp distinto, spread con líneas incompatibles, totals con periodo distinto, identidad desconocida, outcome duplicado y etiqueta consensus-only.
+
+**Validación:** pruebas escritas, no ejecutadas localmente ni confirmadas por CI en este corte. Las vistas son helpers puros; todavía no hay wiring a runtime/Top5 ni persistencia append-only. No hay evidencia de precio ejecutable consumido por una apuesta.
