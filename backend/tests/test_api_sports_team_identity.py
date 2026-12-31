@@ -1,6 +1,4 @@
 """Offline tests for preserving API-Sports provider team identities."""
-import datetime as dt
-
 from app.config import settings
 from app.ingest import api_sports
 
