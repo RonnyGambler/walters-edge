@@ -80,7 +80,7 @@ def test_shadow_settlement_is_idempotent_and_freezes_first_result():
         db.refresh(stored)
         assert stored.result["outcome"] == "home_win"
         assert (stored.result["home_score"], stored.result["away_score"]) == (2, 1)
-        assert stored.settled_at == cutoff
+        assert _utc(stored.settled_at) == cutoff
     finally:
         db.close()
         engine.dispose()
