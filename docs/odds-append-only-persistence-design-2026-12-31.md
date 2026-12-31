@@ -161,3 +161,21 @@ Diseño documentado en staging/p0-security. No se añadieron modelos ORM, migrac
 **Inspección de compatibilidad:** ORM SQLAlchemy 2.0 declarativo; SQLite y PostgreSQL son dialectos contemplados por la aplicación y por las migraciones existentes. Alembic importa `app.models`, por lo que los modelos quedan registrados. La cadena actual incluye revisiones lineales `0001`–`0020`; la revisión `0020` ya implementa triggers append-only PostgreSQL/SQLite para otro ledger, patrón que debe reutilizarse y probarse en Gate C.
 
 **Límites:** no se añadió migración de cuotas, triggers de inmutabilidad, writer, relación con Prediction, backfill ni wiring de ingestión/Top5. El ORM por sí solo no impide UPDATE/DELETE; la inmutabilidad efectiva sigue pendiente de Gate C/D. Las pruebas nuevas están escritas, no ejecutadas ni confirmadas por CI.
+
+
+## 13. Gate C — migración y triggers append-only incorporados (31-12-2026)
+
+Se añadió la revisión Alembic `0021_odds_append_only_storage.py`, con `down_revision = "0020"`. Crea las tablas de snapshots y observaciones con restricciones de identidad, hashes de 64 caracteres, precio decimal >1, fingerprint, unicidad outcome+line_key, FK RESTRICT e índices de consulta.
+
+La migración crea triggers que rechazan UPDATE y DELETE en ambas tablas:
+- PostgreSQL: función `wolfedge_reject_odds_history_mutation()` y trigger por tabla.
+- SQLite: cuatro triggers BEFORE UPDATE/DELETE.
+
+El downgrade elimina triggers, función y tablas. No se ejecutó la migración contra ninguna base de datos real.
+
+**Pruebas escritas:**
+- SQLite: aplicación real de la función upgrade vía Alembic Operations, tablas/índices/cuatro triggers, rechazo de UPDATE/DELETE sobre ambas tablas y downgrade.
+- PostgreSQL: integración opcional que verifica UPDATE/DELETE de ambas tablas usando transacción revertida; se omite si el motor configurado no es PostgreSQL.
+- Se alinearon checks de longitud SHA256 del ORM y la migración; helper de pruebas usa fingerprints SHA256 válidos.
+
+**Validación:** las pruebas se han escrito, pero no ejecutado localmente ni confirmado por CI. No afirmar migración aplicada o triggers activos en una base de datos compartida. El writer transaccional sigue pendiente de Gate D.
