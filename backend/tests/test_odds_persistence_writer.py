@@ -103,6 +103,26 @@ class OddsWriterTests(unittest.TestCase):
                 persist_executable_market(session, market)
             self.assertEqual(self.counts(session), (0, 0))
 
+
+    def test_child_insert_failure_rolls_back_snapshot_and_all_children(self):
+        from sqlalchemy import text
+        from sqlalchemy.exc import IntegrityError
+
+        with Session(self.engine) as session:
+            session.execute(text("""
+                CREATE TRIGGER reject_test_child
+                BEFORE INSERT ON odds_observations
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced child insert failure');
+                END
+            """))
+            session.commit()
+            with self.assertRaises(IntegrityError):
+                persist_executable_market(session, self.market())
+            # The writer's SAVEPOINT must have removed the parent as well.
+            self.assertEqual(self.counts(session), (0, 0))
+            session.rollback()
+
     def test_existing_snapshot_with_different_observation_set_conflicts(self):
         with Session(self.engine) as session:
             persist_executable_market(session, self.market())
