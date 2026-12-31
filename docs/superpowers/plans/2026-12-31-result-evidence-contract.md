@@ -40,17 +40,17 @@
 - Consumes: proposed `ResultObservation` and `resolve_result_observations`.
 - Produces: exact behavior for immutable observations, strict cutoff, namespace versioning, finality, agreement/conflict and abstention.
 
-- [ ] Test one final observation before cutoff resolves.
-- [ ] Test observation exactly at cutoff is excluded.
-- [ ] Test naive `known_at` and `captured_at` are rejected.
-- [ ] Test latest version per provider/product/entity is selected before status filtering.
-- [ ] Test later non-final correction makes resolution unresolved instead of reviving older final.
-- [ ] Test cross-provider agreement resolves with both observations retained.
-- [ ] Test cross-provider disagreement returns conflict.
-- [ ] Test same namespace/version timestamp with different payload hashes returns conflict.
-- [ ] Test missing canonical fixture mapping returns unresolved.
-- [ ] Test source publication time remains distinct from capture time.
-- [ ] Run the focused test and verify it fails because the module/API is absent.
+- [x] Test one final observation before cutoff resolves.
+- [x] Test observation exactly at cutoff is excluded.
+- [x] Test naive `known_at` and `captured_at` are rejected.
+- [x] Test latest version per provider/product/entity is selected before status filtering.
+- [x] Test later non-final correction makes resolution unresolved instead of reviving older final.
+- [x] Test cross-provider agreement resolves with both observations retained.
+- [x] Test cross-provider disagreement returns conflict.
+- [x] Test same namespace/version timestamp with different payload hashes returns conflict.
+- [x] Test missing canonical fixture mapping returns unresolved.
+- [x] Test source publication time remains distinct from capture time.
+- [x] Run the focused test and verify it fails because the module/API is absent (CI #1168, expected import failure).
 
 ### Task 2: Implement the pure contract
 
@@ -63,16 +63,16 @@
 - `ResultResolution`: frozen dataclass with `status` in resolved/unresolved/conflict, selected observations, normalized result and reason.
 - `resolve_result_observations(observations, *, expected_sport, canonical_fixture_id, known_at)`: pure function; no side effects.
 
-- [ ] Validate all non-empty namespace and version/hash fields.
-- [ ] Validate aware timestamps and normalized-result key uniqueness.
-- [ ] Filter by expected sport and exact canonical fixture identity; missing identity returns unresolved.
-- [ ] Exclude captured_at >= known_at.
-- [ ] Deduplicate exact retries; same namespace/time with different hash conflicts.
-- [ ] Select latest captured version for each provider/product/sport/entity-kind/external-ID namespace.
-- [ ] Only after latest-version selection, require final status.
-- [ ] Compare normalized result across all selected namespaces; agreement resolves, disagreement conflicts.
-- [ ] Preserve all selected observations as resolution lineage; do not choose a preferred provider.
-- [ ] Run focused and full test suites.
+- [x] Validate all non-empty namespace and version/hash fields.
+- [x] Validate aware timestamps and normalized-result key uniqueness.
+- [x] Filter by expected sport and exact canonical fixture identity; missing identity returns unresolved.
+- [x] Exclude captured_at >= known_at.
+- [x] Deduplicate exact retries; same namespace/time with different hash conflicts.
+- [x] Select latest captured version for each provider/product/sport/entity-kind/external-ID namespace.
+- [x] Only after latest-version selection, require final status.
+- [x] Compare normalized result across all selected namespaces; agreement resolves, disagreement conflicts.
+- [x] Preserve all selected observations as resolution lineage; do not choose a preferred provider.
+- [x] Focused tests passed locally (14/14); full suite passed in CI #1171 (831 passed, 1 warning, 7 subtests).
 
 ### Task 3: Review and verify
 
