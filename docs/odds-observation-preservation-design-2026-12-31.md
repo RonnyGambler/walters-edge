@@ -140,3 +140,8 @@ La vista `ConsensusMarketView` y `legacy_consensus_view` etiquetan explícitamen
 **Pruebas offline añadidas:** `backend/tests/test_observation_views.py`, ocho casos: H2H completo, Draw de otro book, hash/timestamp distinto, spread con líneas incompatibles, totals con periodo distinto, identidad desconocida, outcome duplicado y etiqueta consensus-only.
 
 **Validación:** pruebas escritas, no ejecutadas localmente ni confirmadas por CI en este corte. Las vistas son helpers puros; todavía no hay wiring a runtime/Top5 ni persistencia append-only. No hay evidencia de precio ejecutable consumido por una apuesta.
+
+
+### 12. Mapping explícito de outcomes con nombres de equipos
+
+Revisión posterior detectó que The Odds API normaliza Home/Away como nombres reales de equipo (por ejemplo, el nombre del club), no como las etiquetas literales home/away. El helper ahora acepta home_name y away_name del fixture para mapear esos nombres a outcomes canónicos; no adivina la orientación usando similitud ni orden. Sin mapping explícito, un outcome con nombre de equipo no completa mercado ejecutable. Se añadió un noveno test para comprobar el rechazo sin mapping y la aceptación con mapping exacto. Esto sigue siendo helper puro: aún no está conectado al crosswalk Match↔provider_event.
