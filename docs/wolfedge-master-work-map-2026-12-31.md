@@ -413,3 +413,14 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Guardrails:** sin migración aplicada, sin DB compartida alterada, sin proveedor/backfill/créditos, sin integración ingestion/registry/OddsSnap/Prediction/Top5, sin main/merge/deploy ni cambios Cloudflare.
 
 **Siguiente paso:** revisar el diff completo y ejecutar pruebas offline/CI con PostgreSQL en entorno aislado. Si pasan, cerrar Gate D y diseñar Gate E (shadow persistence aislada, sin consumidores).
+
+
+### 31 Dec 2026 — Gate D idempotency regression follow-up
+
+- Reconfirmed PR #6 is open, draft, unmerged and `mergeable=false`; current staging HEAD before this documentation update was `34ecba5aaa9c5bef9e6eb8b3d1064a3b629d905d`.
+- Added a tenth offline writer regression test: `received_at` is excluded from snapshot identity. It persists the same observed payload with a later receipt timestamp and asserts that the original snapshot is reused, its original `received_at` remains unchanged, and row counts remain one snapshot/three outcomes.
+- Test file commit: `34ecba5aaa9c5bef9e6eb8b3d1064a3b629d905d`.
+- GitHub Actions workflow `Backend P0 tests`, run **53016142954 (#1223)**, was automatically queued for that exact code/test SHA. At the time of this update it is **queued**, not passed. The earlier exact-SHA workflow/status queries were made before the run appeared; the run URL is https://github.com/RonnyGambler/walters-edge/actions/runs/53016142954.
+- Gate D remains unclosed until the workflow completes successfully, including the PostgreSQL concurrency test. No claim of local test execution is made.
+- Current implementation count: 10 offline writer tests written, 1 optional PostgreSQL concurrency test written; all execution results remain pending.
+- No migration was applied; no shared database was touched; no ingestion, OddsSnap, Prediction or Top5 wiring was added. No provider calls, backfills, credits, main changes, merge, deploy, model/stake activation or Cloudflare changes.
