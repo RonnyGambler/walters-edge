@@ -177,3 +177,12 @@ No combinar automáticamente un ajuste contextual con el modelo si no demuestra 
 ## 7. Límites de esta auditoría
 
 No se ejecutó backtest con datos reales, no se descargaron históricos, no se llamaron endpoints deportivos, no se consumieron créditos de proveedores y no se activó ninguna calibración. No se afirma ventaja, rentabilidad, tasa de acierto ni superioridad frente al mercado.
+
+
+## Validación de las correcciones sintéticas (31 Dec 2026)
+
+- Workflow #1179, run `52994603738`, passed on code/test SHA `cf76991b2e807d63a856986fdc4fef1e7773d0f1`.
+- Resultado: **834 passed, 1 warning, 7 subtests passed**; PostgreSQL initialization, migrations, ledger validation and backend/ledger suite completed successfully.
+- El test de agregación semanal confirma el helper `ratings_asof`; no demuestra que este helper genere los `RatingRec` operativos, porque el pipeline actual recalcula esos registros mediante `WaltersEngine.power_ratings`.
+- El test Poisson confirma simetría y masa para el rango adaptativo por defecto; no valida todavía la liquidación de líneas enteras/cuarto ni la calibración predictiva real.
+- La CI valida el SHA de código/tests anterior, no los commits documentales posteriores.
