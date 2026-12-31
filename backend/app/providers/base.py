@@ -13,6 +13,25 @@ from typing import Any, Optional
 from ..config import settings
 
 
+@dataclass(frozen=True)
+class OddsObservation:
+    """One immutable provider/bookmaker/market/outcome quote observation."""
+    provider: str
+    provider_event_id: str
+    bookmaker_key: Optional[str]
+    bookmaker_title: Optional[str]
+    market_key: str
+    period: str
+    outcome_key: str
+    outcome_name: str
+    line: Optional[float]
+    odds_decimal: float
+    observed_at: dt.datetime
+    received_at: dt.datetime
+    raw_payload_hash: str
+    normalizer_version: str
+
+
 @dataclass
 class NormalizedMatch:
     """Partido + cuotas, igual para cualquier proveedor de cuotas.
@@ -29,6 +48,7 @@ class NormalizedMatch:
     markets: dict = field(default_factory=dict)
     source: str = ""
     fetched_at: Optional[dt.datetime] = None
+    observations: list[OddsObservation] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return asdict(self)
