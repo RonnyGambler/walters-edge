@@ -54,19 +54,30 @@ def _canonical_market(value: str) -> Optional[str]:
     return None
 
 
-def _canonical_outcome(value: str) -> Optional[str]:
-    key = value.strip().lower()
+def _canonical_outcome(
+    value: str, *, home_name: Optional[str] = None, away_name: Optional[str] = None,
+) -> Optional[str]:
+    key = " ".join(value.strip().lower().replace("_", " ").split())
     aliases = {
         "home": "home", "home team": "home",
         "away": "away", "away team": "away",
         "draw": "draw", "tie": "draw",
         "over": "over", "under": "under",
     }
-    return aliases.get(key)
+    if key in aliases:
+        return aliases[key]
+    if home_name and key == " ".join(home_name.strip().lower().replace("_", " ").split()):
+        return "home"
+    if away_name and key == " ".join(away_name.strip().lower().replace("_", " ").split()):
+        return "away"
+    return None
 
 
 def build_executable_markets(
     observations: list[OddsObservation] | tuple[OddsObservation, ...],
+    *,
+    home_name: Optional[str] = None,
+    away_name: Optional[str] = None,
 ) -> list[ExecutableMarket]:
     """Build only complete same-book, same-market, same-period, same-snapshot markets.
 
@@ -76,7 +87,10 @@ def build_executable_markets(
     groups: dict[tuple, list[OddsObservation]] = {}
     for row in observations:
         market = _canonical_market(row.market_key)
-        outcome = _canonical_outcome(row.outcome_key) or _canonical_outcome(row.outcome_name)
+        outcome = (
+            _canonical_outcome(row.outcome_key, home_name=home_name, away_name=away_name)
+            or _canonical_outcome(row.outcome_name, home_name=home_name, away_name=away_name)
+        )
         valid_time = all(
             isinstance(value, dt.datetime) and value.tzinfo is not None and value.utcoffset() is not None
             for value in (row.observed_at, row.received_at)
@@ -110,7 +124,10 @@ def build_executable_markets(
         by_outcome: dict[str, OddsObservation] = {}
         duplicate = False
         for row in rows:
-            outcome = _canonical_outcome(row.outcome_key) or _canonical_outcome(row.outcome_name)
+            outcome = (
+                _canonical_outcome(row.outcome_key, home_name=home_name, away_name=away_name)
+                or _canonical_outcome(row.outcome_name, home_name=home_name, away_name=away_name)
+            )
             if outcome in by_outcome:
                 duplicate = True
                 break
