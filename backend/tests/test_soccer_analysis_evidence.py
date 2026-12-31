@@ -222,3 +222,15 @@ def test_coverage_rejects_last_success_after_feature_cutoff():
     )
     assert value["overall_status"] == "unknown"
     assert value["domains"][0]["status"] == "unknown"
+
+def test_coverage_duplicate_sync_rows_for_one_fixture_fail_closed():
+    states = [sync(i) for i in range(1, 7)]
+    states.append(sync(1))
+    value = build_soccer_coverage_evidence(
+        shadow(), sync_states=states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert value["overall_status"] == "failed"
+    assert value["domains"][0]["status"] == "failed"
+    assert value["domains"][2]["status"] == "failed"
