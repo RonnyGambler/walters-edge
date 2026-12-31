@@ -430,6 +430,6 @@ Detalle: `docs/p2-shadow-observability-readiness.md`. Auditoría estática y pro
 - [x] La agregación semanal de `ratings_asof` quedó cubierta por test sintético.
 - [ ] Aclaración de integración: el helper `walters_core.ratings_asof` no es actualmente el productor de `RatingRec`; `backend/app/pipeline.py::recompute_ratings` usa `WaltersEngine.power_ratings`. La corrección del helper no cambia todavía la ruta operativa de ratings.
 - [ ] Unificar y validar el contrato de generación de ratings SOC/NBA antes de cambiar la fuente operativa.
-- [ ] Repetir CI si se modifica código/test después del SHA `cf76991b2e807d63e7ecf4b1b` (los commits posteriores de auditoría/checklist son documentación).
+- [ ] Repetir CI si se modifica código/test después del SHA `cf76991b2e807d63a856986fdc4fef1e7773d0f1` (los commits posteriores de auditoría/checklist son documentación).
 
 CI #1179 valida el SHA de código/tests indicado, no los commits documentales posteriores. No se ejecutaron backtests reales ni se activaron modelos o calibraciones.
