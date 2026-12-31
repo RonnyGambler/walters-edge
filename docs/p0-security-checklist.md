@@ -357,3 +357,15 @@ No se añadió ORM, schema, migración, runtime, reader/writer, endpoint, schedu
 - [ ] Approve sport/market result semantics, source licensing, provider precedence/conflict workflow and retention before persistence/writer/migration.
 
 This is a pure in-memory contract only. It does not read/write the database, call providers, resolve crosswalks, settle a market, run a backfill, activate models, or change live stakes. The CI result validates the code/test SHA above, not later documentation-only commits.
+
+### P1 follow-up — investigación de contratos públicos SOC/NBA (31 Dec 2026)
+
+- [x] Revisada la documentación pública de API-Football v3: fixture identity, estado, score de halftime/fulltime/extratime/penalties.
+- [x] Revisada la documentación pública de API-Sports NBA v2 y Basketball v1: game identity, status, period/quarter linescores, overtime y total.
+- [x] Registrada la cuota publicada del plan gratuito de Basketball (100 requests/día) y que las cuotas se consultan por producto.
+- [x] Documentados los gaps de publicación/captura, historial de correcciones, versionado, licencia y retención.
+- [ ] Verificar términos/licencia y retención para el uso concreto de WolfEdge antes de almacenar o redistribuir datos.
+- [ ] Diseñar fixtures sintéticos de normalización por periodo/estado, sin payloads reales.
+- [ ] No llamar endpoints ni consumir cuota deportiva hasta que se apruebe el presupuesto/credenciales y el test controlado.
+
+Ver `docs/p1-soccer-nba-provider-result-contract-research.md`. La investigación es documental; no se hizo ninguna llamada a API-Football/API-Sports ni se descargó dato deportivo.
