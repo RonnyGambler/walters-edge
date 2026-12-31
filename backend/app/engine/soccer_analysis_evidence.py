@@ -169,8 +169,14 @@ def build_soccer_coverage_evidence(
                     canonical_match_ids.get(fixture_id)
                     if isinstance(canonical_match_ids, Mapping) else None
                 )
-                if (len(matches) != 1 or not _positive_int(expected_match_id)):
+                if not matches or not _positive_int(expected_match_id):
                     statuses.append("unknown")
+                    continue
+                if len(matches) != 1:
+                    # Multiple provider sync rows for one fixture are ambiguous
+                    # under this API-Football-only evidence contract. Do not
+                    # downgrade a contradictory duplicate to mere missing data.
+                    statuses.append("failed")
                     continue
                 state = matches[0]
                 if _get(state, "match_id") != expected_match_id:
