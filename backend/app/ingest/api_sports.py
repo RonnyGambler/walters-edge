@@ -29,6 +29,14 @@ def season_for(sport: str, today: Optional[dt.date] = None) -> str:
     return str(d.year if d.month >= 3 else d.year - 1)
 
 
+def _provider_team_id(value) -> str | None:
+    """Keep a provider team ID namespaced as data; never infer it from a team name."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    normalized = str(value).strip()
+    return normalized or None
+
+
 class ApiSports:
     name = "api_sports"
 
@@ -50,9 +58,19 @@ class ApiSports:
                 hs, as_ = scores["home"]["total"], scores["away"]["total"]
                 if hs is None or as_ is None:
                     continue
-                out.append({"ext_id": f"as-{sport}-{gid}", "home": teams["home"]["name"], "away": teams["away"]["name"],
-                            "kickoff": dt.datetime.fromisoformat(str(when).replace("Z", "+00:00")),
-                            "home_score": int(hs), "away_score": int(as_)})
+                home_id = _provider_team_id(teams["home"].get("id"))
+                away_id = _provider_team_id(teams["away"].get("id"))
+                out.append({
+                    "ext_id": f"as-{sport}-{gid}",
+                    "provider": self.name,
+                    "home": teams["home"]["name"],
+                    "away": teams["away"]["name"],
+                    "home_provider_team_id": home_id,
+                    "away_provider_team_id": away_id,
+                    "kickoff": dt.datetime.fromisoformat(str(when).replace("Z", "+00:00")),
+                    "home_score": int(hs),
+                    "away_score": int(as_),
+                })
             except (KeyError, TypeError, ValueError):
                 continue
         return out
