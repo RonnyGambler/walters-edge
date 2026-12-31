@@ -191,3 +191,14 @@ No ORM/schema, migration, provider call, backfill, DB reader, scheduler, endpoin
 - [ ] Keep the duplicate-sync production guard scoped to the provider snapshot/namespace supplied by its future reader; a cross-provider row must not be treated as a duplicate without namespace evidence.
 
 Workflow #1160: 797 passed, 2 failed, 1 warning, 7 subtests passed. PostgreSQL migrations and ledger validation completed. No runtime, ORM, schema, migration, provider, backfill, deployment or live-model changes were made in this follow-up.
+
+### CI follow-up — settlement guardrail expansion (31 Dec 2026)
+
+- [x] Corrected the SQLite score-type test to reflect persistence semantics: Python booleans bound to integer columns round-trip as integers; the test now verifies the stored integer representation rather than expecting the worker to recover the original Python type.
+- [x] Added settlement guardrail coverage for invalid batch limits, cutoff boundary behavior, invalid persisted score values, market/sport scope, and SOC prediction-to-fixture sport mismatch.
+- [x] Workflow #1164 (run `52984160601`) completed successfully on parent test commit `82e9f854852af0eefeacd2b50a50ec02f1337928`.
+- [x] Workflow #1165 (run `52984194645`) completed successfully on current code/test HEAD `1173d0f239515ed2831235c5cb2326eb0d6a4c4c`: **816 passed, 1 warning, 7 subtests passed**. PostgreSQL initialization, migrations, ledger validation and backend/ledger tests including PostgreSQL concurrency all passed.
+- [ ] Settlement provenance remains a separate design/schema gate: persist immutable result observations with provider/source identity and payload provenance, append-only settlement events/revisions, and define conflict, precedence, correction and reviewer policies before any operational re-settlement.
+- [ ] The latest passing workflow validates this code/test HEAD; it does not resolve the broader PR mergeability/history integration blocker or authorize merge/deployment.
+
+No production settlement behavior, ORM/schema, migrations, provider calls, backfills, deployment or live-model wiring were changed in this follow-up.
