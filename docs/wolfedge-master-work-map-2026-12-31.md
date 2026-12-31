@@ -146,3 +146,22 @@ Existe una decisión de arquitectura/roadmap de migrar WolfEdge a Cloudflare má
 - No crear recursos, cambiar DNS, desplegar Workers/Pages, migrar base de datos ni consumir créditos Cloudflare en esta etapa.
 - La futura migración requerirá inventario, arquitectura destino, seguridad, costes, plan de datos, pruebas de paridad, rollback y autorización de release específica.
 
+
+
+## 11. Ejecución ampliada — grafo de autoridad y Top5 (31-12-2026)
+
+**Artefacto actualizado:** [Matriz de autoridad matemática](wolfedge-mathematical-authority-matrix-2026-12-31.md), secciones 12–14.
+
+**Hallazgos cerrados en esta ronda:**
+- A13: precisión del gate de frescura; Prediction tiene límite duro, OddsSnap carece de gate independiente en Top5.
+- A14: el selector de precio no resuelve draw y no comprueba compatibilidad de línea.
+- A15: Combinada reutiliza el pool de Top5 y hereda su procedencia de datos.
+- A16: existe abstención, pero el filtro final de unidades puede dejar huecos sin rellenar desde el pool restante.
+- A17: ShadowPrediction dispone de writer inmutable/idempotente, separado de la fuente consumida por Top5.
+- A18: el writer versionado valida odds y stake, pero no persiste identidad suficiente del snapshot para enlazarlo con Top5.
+
+**Decisión:** no cambiar runtime ni esquema todavía. Primero definir snapshot/market identity y pruebas de paridad; conservar validaciones actuales de odds, cutoff, calibración, stake y shadow.
+
+**Próximo tramo:** inspeccionar normalizadores de Odds API/API-Football, settlement, serializers y todos los consumidores UI/ledger; después redactar ejemplos válidos/ inválidos del contrato por spread, total, moneyline y 1X2. La migración futura a Cloudflare sigue siendo roadmap y no se inicia en esta fase.
+
+**Pruebas:** no ejecutadas en esta ronda. CI debe verificarse contra el SHA exacto de la rama; los cambios de esta ronda son documentación solamente.
