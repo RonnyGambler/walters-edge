@@ -149,3 +149,37 @@ def test_provider_publication_time_is_not_replaced_by_capture_time():
     assert result.status == "resolved"
     assert result.observations[0].provider_published_at == published
     assert result.observations[0].captured_at == captured
+
+
+def test_exact_retry_is_deduplicated_in_resolution_lineage():
+    row = _observation()
+    result = _resolve([row, row])
+    assert result.status == "resolved"
+    assert result.observations == (row,)
+
+
+def test_same_payload_hash_with_inconsistent_status_is_integrity_conflict():
+    final = _observation(status="final", payload_hash="a" * 64)
+    suspended = _observation(status="suspended", payload_hash="a" * 64)
+    result = _resolve([final, suspended])
+    assert result.status == "conflict"
+    assert result.normalized_result is None
+
+
+def test_wrong_sport_observation_is_not_used_for_resolution():
+    row = ResultObservation(
+        provider="provider-a",
+        product="results-v1",
+        sport="NBA",
+        entity_kind="fixture",
+        external_id="game-123",
+        canonical_fixture_id=FIXTURE,
+        captured_at=dt.datetime(2026, 12, 30, 20, tzinfo=UTC),
+        status="final",
+        normalized_result=(("away_points", 99), ("home_points", 101)),
+        payload_hash="c" * 64,
+        normalizer_version="test-v1",
+    )
+    result = _resolve([row])
+    assert result.status == "unresolved"
+    assert result.observations == ()
