@@ -387,3 +387,20 @@ Ver `docs/p1-soccer-nba-provider-result-contract-research.md`. La investigación
 - [ ] Inspect published pages/assets/fonts and run real performance measurements after an actual preview/live URL is available.
 
 Details: `docs/webflow-wolfedge-site-audit.md`. Read-only audit only. No Webflow content/settings/assets/domain/analytics/publish changes; no GitHub main/merge/deploy or model/provider changes.
+
+
+### P1 follow-up — auditoría matemática y coherencia de fórmula SOC/NBA (31 Dec 2026)
+
+- [x] Inspeccionada la fórmula de página estática `docs/top5.js`, el motor versionado `walters_core.py`, el motor legacy `walters.py`, calibración y selectores Top 5.
+- [x] Documentadas divergencias: mezcla modelo/mercado 15–20 % en frontend estático vs probabilidad logística+Platt en backend; CDF normal en motor legacy; pesos de confianza distintos en frontend/backend.
+- [x] Confirmado que la ruta estática usa precio 1.91 estimado para hándicap cuando no tiene precio real; no tratar su EV como edge real.
+- [x] Añadida auditoría de supuestos de coeficientes, confianza, Poisson, liquidación de totales, calibración y límites de evidencia en `docs/p1-soccer-nba-formula-audit.md`.
+- [x] Corregido `ratings_asof`: agregaba todos los partidos de una semana en un diccionario que sobrescribía estimaciones previas por equipo. Ahora promedia las estimaciones de todos los partidos de la semana antes del blend.
+- [x] Corregida matriz Poisson: el rango por defecto se amplía hasta que la cola omitida sea inferior a 1e-12; resultado local/empate/visitante se calcula explícitamente para preservar simetría.
+- [x] Añadidas pruebas sintéticas de agregación de ratings NBA dentro de la misma semana y simetría/masa de probabilidades Poisson.
+- [ ] Confirmar CI de los commits de código más recientes (#1174–#1177) antes de considerar las correcciones validadas.
+- [ ] Unificar motor de cálculo y contrato de salida frontend/backend; retirar edge operativo basado en cuotas estimadas.
+- [ ] Definir win/push/loss para líneas enteras y asiáticas de cuarto antes de ampliar mercados de totales.
+- [ ] Validar coeficientes y ajustes contextuales mediante ablación/rolling-origin OOS con labels versionados as-of; no inferir ventaja o rentabilidad.
+
+La nota 4/10 del informe es una valoración de madurez técnica y coherencia auditable, no una tasa de acierto ni un resultado financiero. No se ejecutó backtest con datos reales, no se descargaron históricos ni se llamaron proveedores deportivos; no se consumieron créditos, activaron calibraciones, modificaron stakes live, desplegó ni mergeó.
