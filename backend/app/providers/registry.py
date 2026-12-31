@@ -43,8 +43,49 @@ def _dec(x):
     return x
 
 
-def _response_status(category: str, data: Any) -> str:
-    """Classify normalized provider output without changing the public CallResult API."""
+def _aware_datetime(value: Any) -> bool:
+    return isinstance(value, dt.datetime) and value.tzinfo is not None and value.utcoffset() is not None
+
+
+def _finite_number(value: Any) -> bool:
+    import math
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _valid_price(value: Any) -> bool:
+    return _finite_number(value) and float(value) > 1.0
+
+
+def _market_status(name: str, market: Any, league: str) -> str:
+    if not isinstance(market, dict):
+        return "invalid"
+    if name not in {"spread", "totals", "h2h"}:
+        return "unsupported"
+    required = {"price_home", "price_away", "n_books", "fetched_at"}
+    if name in {"spread", "totals"}:
+        required.add("line")
+    if not required.issubset(market):
+        return "incomplete"
+    if not _valid_price(market["price_home"]) or not _valid_price(market["price_away"]):
+        return "invalid"
+    if not isinstance(market["n_books"], int) or isinstance(market["n_books"], bool) or market["n_books"] < 1:
+        return "invalid"
+    if name in {"spread", "totals"} and not _finite_number(market["line"]):
+        return "invalid"
+    if not _aware_datetime(market["fetched_at"]):
+        return "invalid"
+    if market["fetched_at"] > dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1):
+        return "invalid"
+    draw = market.get("price_draw")
+    if draw is not None and not _valid_price(draw):
+        return "invalid"
+    if name == "h2h" and league in {"epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"} and draw is None:
+        return "incomplete"
+    return "ok"
+
+
+def _response_status(category: str, data: Any, params: Optional[dict] = None) -> str:
+    """Validate normalized provider output without changing the public CallResult API."""
     if data is None or data == []:
         return "empty"
     if category != "odds":
@@ -55,8 +96,23 @@ def _response_status(category: str, data: Any) -> str:
         return "empty"
     if not all(isinstance(item, NormalizedMatch) for item in data):
         return "invalid"
-    if any(not isinstance(item.markets, dict) or not item.markets for item in data):
-        return "incomplete"
+    league = str((params or {}).get("league", "")).lower()
+    now = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1)
+    for item in data:
+        if not all(isinstance(value, str) and value.strip() for value in (item.ext_id, item.league, item.home, item.away)):
+            return "invalid"
+        if not _aware_datetime(item.kickoff) or item.kickoff > now:
+            # A future kickoff is normal; only timezone-naive timestamps are invalid.
+            if not _aware_datetime(item.kickoff):
+                return "invalid"
+        if not _aware_datetime(item.fetched_at) or item.fetched_at > now:
+            return "invalid"
+        if not isinstance(item.markets, dict) or not item.markets:
+            return "incomplete"
+        for name, market in item.markets.items():
+            status = _market_status(str(name), market, league or item.league.lower())
+            if status != "ok":
+                return status
     return "ok"
 
 
@@ -114,7 +170,7 @@ class ProviderRegistry:
             age = max(0, int(time.time() - hit["at"]))
             if age <= ttl:
                 cached_data = _dec(hit["data"])
-                cache_status = _response_status(category, cached_data)
+                cache_status = _response_status(category, cached_data, params)
                 if cache_status == "ok":
                     logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
                     return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
@@ -127,7 +183,7 @@ class ProviderRegistry:
             try:
                 self._throttle(p)
                 data = p.get(**params)
-                response_status = _response_status(category, data)
+                response_status = _response_status(category, data, params)
                 if response_status != "ok":
                     raise SourceError(f"{p.name}: respuesta {response_status} para {category}")
                 ms = round((time.monotonic() - t0) * 1000)
