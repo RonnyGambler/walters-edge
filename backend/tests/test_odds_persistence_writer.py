@@ -168,7 +168,7 @@ class OddsWriterTests(unittest.TestCase):
             self.assertTrue(created_first)
             self.assertFalse(created_second)
             self.assertEqual(first.id, second.id)
-            self.assertEqual(second.received_at, NOW)
+            self.assertEqual(second.received_at.replace(tzinfo=dt.timezone.utc), NOW)
             self.assertEqual(self.counts(session), (1, 3))
 
 
