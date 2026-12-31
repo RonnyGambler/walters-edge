@@ -223,7 +223,7 @@ def test_coverage_rejects_last_success_after_feature_cutoff():
     assert value["overall_status"] == "unknown"
     assert value["domains"][0]["status"] == "unknown"
 
-def test_coverage_duplicate_sync_rows_for_one_fixture_fail_closed():
+def test_duplicate_sync_rows_fail_only_the_domains_referencing_that_fixture():
     states = [sync(i) for i in range(1, 7)]
     states.append(sync(1))
     value = build_soccer_coverage_evidence(
@@ -233,4 +233,19 @@ def test_coverage_duplicate_sync_rows_for_one_fixture_fail_closed():
     )
     assert value["overall_status"] == "failed"
     assert value["domains"][0]["status"] == "failed"
-    assert value["domains"][2]["status"] == "failed"
+    assert value["domains"][1]["status"] == "complete"
+    assert value["domains"][2]["status"] == "complete"
+
+    # A duplicate for a league-baseline fixture must fail that domain too,
+    # without contaminating team-history domains that do not reference it.
+    league_states = [sync(i) for i in range(1, 7)]
+    league_states.append(sync(5))
+    league_value = build_soccer_coverage_evidence(
+        shadow(), sync_states=league_states,
+        canonical_match_ids={i: i + 1000 for i in range(1, 7)},
+        min_team_matches=2, min_league_fixtures=2,
+    )
+    assert league_value["overall_status"] == "failed"
+    assert league_value["domains"][0]["status"] == "complete"
+    assert league_value["domains"][1]["status"] == "complete"
+    assert league_value["domains"][2]["status"] == "failed"
