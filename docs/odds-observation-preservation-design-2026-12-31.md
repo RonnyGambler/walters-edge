@@ -1,0 +1,108 @@
+# WolfEdge — preservación de observaciones individuales de cuotas
+
+Fecha: 2026-12-31  
+Baseline: `61d681acf3af8335e237e7662e02372d5cf9edfd`  
+Estado: auditoría estática y diseño aditivo; sin cambios de runtime ni schema.
+
+## 1. Hallazgo confirmado
+
+`backend/app/ingest/odds_api.py::OddsApi._normalize` recorre bookmaker → market → outcomes, pero reduce cada observación a tuplas y después agrega por mercado:
+
+- Spread: elige línea mediana y promedia precios de filas coincidentes; pierde la relación entre precio y bookmaker.
+- Totals: mismo patrón para Over/Under.
+- H2H: toma máximos independientes de Home/Away/Draw. Pueden proceder de casas distintas y no constituyen un trío ejecutable en un book.
+- El timestamp agregado es el más antiguo, sin conservar el timestamp individual por outcome.
+- Se descartan bookmaker key/title, filas outcome, market update individual, raw hash y versión del normalizador.
+
+`TheOddsApi.normalize` asigna además un único `NormalizedMatch.fetched_at` usando el reloj local. `NormalizedMatch` solo contiene mercados agregados. Registry cachea ese DTO; `pipeline.ingest_odds` persiste agregados en `OddsSnap`, que se actualiza in-place por `(match_id, market)`.
+
+## 2. Consumidores confirmados
+
+- `backend/app/providers/base.py::NormalizedMatch`: DTO común.
+- `backend/app/providers/registry.py::_plain/_dec/_response_status`: validación y caché.
+- `backend/app/providers/odds/the_odds_api.py::normalize`: construye DTO.
+- `backend/app/providers/odds/odds_api_io.py::normalize`: solo calendario, markets vacío; no es fuente actual de cuotas.
+- `backend/app/pipeline.py::ingest_odds`: consume dict/DTO y persiste mercados agregados.
+- `backend/app/models.py::OddsSnap`: price_home/away/draw, line, best_home/away, n_books, fetched_at; sin bookmaker ni historial.
+- `backend/app/views.py`: expone OddsSnap agregado.
+- `backend/app/api/top5.py`: consume OddsSnap y selecciona precio por lado sin identidad de book/snapshot.
+
+La extensión debe ser aditiva. Cambiar los campos actuales o sustituirlos por listas rompería consumidores legacy.
+
+## 3. DTO aditivo recomendado (no implementado)
+
+Mantener `NormalizedMatch.markets` intacto y añadir `observations: list[OddsObservation] = []`.
+
+```python
+@dataclass(frozen=True)
+class OddsObservation:
+    provider: str
+    provider_event_id: str
+    bookmaker_key: str | None
+    bookmaker_title: str | None
+    market_key: str
+    period: str | None
+    outcome_key: str
+    outcome_name: str
+    line: float | None
+    odds_decimal: float
+    observed_at: datetime
+    received_at: datetime
+    raw_payload_hash: str | None
+    normalizer_version: str
+```
+
+Una fila equivale a un outcome observado en un bookmaker, market, period y line concretos. No combinar registros entre books, líneas, periodos o snapshots. Un bookmaker sin key conserva identidad desconocida; no se inventa un ID por similitud de nombre.
+
+## 4. Reglas de agrupación
+
+- Soccer 1X2: Home/Draw/Away deben compartir bookmaker, market, period y snapshot. Falta Draw = incomplete; nunca completar desde otra casa.
+- Spread: conservar punto/línea de cada lado; el par solo es válido con signos opuestos compatibles y misma identidad temporal/book.
+- Totals: Over/Under deben compartir línea, bookmaker, market, period y snapshot.
+- H2H no puede ensamblar máximos independientes de diferentes bookmakers.
+- `observed_at` procede del timestamp de mercado; `received_at` se registra al recibir respuesta. No son kickoff.
+- Guardar raw hash sin secretos y versionar el normalizador.
+- DTO/caché antiguos sin `observations` deben decodificar como lista vacía; no reconstruir datos perdidos.
+
+## 5. Separación consenso vs ejecutable
+
+Crear dos vistas derivadas distintas:
+
+- `ConsensusMarketView`: método, books elegibles, línea/resumen, dispersión y timestamp. No es una cuota apostable.
+- `ExecutableQuote`: bookmaker identificado, outcome, línea, periodo, precio decimal, timestamp y fuente, construido solo con observaciones coherentes de ese mismo book.
+
+La agregación actual se trata como legacy consensus, nunca como precio ejecutable. Top5/Prediction no migran hasta que se pueda persistir y verificar la identidad exacta del snapshot.
+
+## 6. Persistencia aplazada
+
+No modificar `OddsSnap`, ORM ni migraciones todavía. Antes de schema hay que diseñar almacenamiento append-only, clave idempotente (provider/event/book/market/period/outcome/line/observed_at), hash/version, retries idénticos vs contradictorios, enlace exacto desde Prediction/ShadowPrediction, retención, migración forward-only, compatibilidad, rollback y pruebas PostgreSQL. No sobrescribir historial ni ledger.
+
+## 7. Pruebas offline obligatorias antes del runtime
+
+1. Dos books distintos siguen siendo dos observaciones; no se mezclan outcomes.
+2. H2H con máximos de distintas casas nunca forma un trío ejecutable.
+3. Spread con líneas distintas queda separado; lados incompatibles no forman par.
+4. Totals Over/Under de distinta línea/periodo/snapshot no forman par.
+5. 1X2 sin Draw o con Draw de otra casa se clasifica incomplete.
+6. Home/Draw/Away del mismo book y snapshot forman mercado completo.
+7. Timestamps por outcome se conservan; naive/futuro/stale se rechazan.
+8. Cache miss/hit preserva tipo, campos, orden y timezone.
+9. DTO histórico sin observations mantiene round-trip de campos antiguos.
+10. Los agregados legacy mantienen compatibilidad y no se etiquetan como ejecutables.
+
+Fixtures sintéticos, reloj inyectable, sin red ni créditos.
+
+## 8. Siguiente orden
+
+1. Completar inventario de serializers, API schemas, tests y usos de `NormalizedMatch.to_dict()`.
+2. Añadir DTO aditivo y normalizador puro offline sin alterar agregación legacy.
+3. Probar agrupación/no mezcla de bookmaker, line, period y snapshot.
+4. Probar serialización/caché e historial antiguo.
+5. Diseñar persistencia append-only en documento separado antes de schema.
+6. Enlazar predicciones con observaciones exactas solo tras cerrar el contrato.
+
+## 9. Verificación y límites
+
+En baseline `61d681a...`, PR #6 está abierto, draft, no fusionado y mergeable=false. GitHub devolvió cero workflow runs (push y pull_request) y cero status checks. Tests no ejecutados localmente. Esta auditoría no es CI ni validación runtime.
+
+No se modificó main; no hubo merge/deploy, llamadas a proveedores, backfills, gasto de créditos, cambios de schema/migración, activación de modelos/calibradores/stakes ni cambios Cloudflare. Cloudflare sigue siendo migración futura.
