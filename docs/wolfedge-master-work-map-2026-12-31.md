@@ -353,3 +353,16 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 
 
 **Ajuste de contrato:** The Odds API entrega los outcomes Home/Away como nombres reales de equipos. El helper ahora requiere home_name/away_name explícitos para convertirlos a home/away; sin crosswalk no construye mercado. Se añadió un noveno test offline. No existe aún mapping automático Match↔provider_event.
+
+
+## 21. Gate B — ORM append-only de cuotas (31-12-2026)
+
+**Baseline confirmado:** PR #6 HEAD previo al bloque `3161a82f1258b88de5113230564a723f3c4a2349`, rama `staging/p0-security`, PR abierto/draft/no fusionado/mergeable=false. La cadena Alembic real contiene revisiones lineales `0001`–`0020` (no detener el análisis en 0018). Alembic importa `app.models` en `env.py`; `db.init_db` también importa ese módulo antes de `create_all`.
+
+**Código añadido:**
+- `backend/app/models.py`: modelos `OddsMarketSnapshot` y `PersistedOddsObservation`; Numeric para precio/línea; bookmaker_key NOT NULL; clave única de snapshot; fingerprint y outcome+line_key únicos; FK RESTRICT; checks de identidad/precio e índices.
+- `backend/tests/test_odds_ledger_models.py`: seis pruebas offline escritas para idempotencia, payload distinto, casas distintas, NULL line, líneas alternativas y rollback atómico.
+
+**Restricción crítica:** el ORM no hace append-only por sí solo. No hay triggers ni migración para estas tablas en Gate B; Gate C debe añadir una revisión única posterior a 0020, con triggers UPDATE/DELETE para PostgreSQL y SQLite, y pruebas de ambos dialectos. No ejecutar migraciones en producción.
+
+**Estado de validación:** 6 pruebas nuevas escritas, 0 ejecutadas localmente, CI aún pendiente de comprobar para el SHA final. No se modificó Prediction/OddsSnap/Top5/pipeline, no se conectó ingestion, no hubo proveedor/backfill/créditos, main/merge/deploy ni Cloudflare.
