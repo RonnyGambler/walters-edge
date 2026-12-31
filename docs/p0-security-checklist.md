@@ -202,3 +202,16 @@ Workflow #1160: 797 passed, 2 failed, 1 warning, 7 subtests passed. PostgreSQL m
 - [ ] The latest passing workflow validates this code/test HEAD; it does not resolve the broader PR mergeability/history integration blocker or authorize merge/deployment.
 
 No production settlement behavior, ORM/schema, migrations, provider calls, backfills, deployment or live-model wiring were changed in this follow-up.
+
+
+### P1 follow-up — límites de evaluación shadow SOC/NBA (31 Dec 2026)
+
+- [x] Revisados estáticamente SOC xG walk-forward y su carga as-of de TeamStat; NBA efficiency walk-forward y observaciones versionadas; evaluación SOC shadow 1X2; y candidatos de calibración separados por deporte.
+- [x] Documentado qué mide cada ruta y qué no: SOC 1X2 Brier/Log Loss descriptivos; NBA MAE/RMSE de puntos sin localía ni probabilidad de ganador; candidatos Platt inactivos y sujetos a 300 OOS + mejora simultánea Brier/Log Loss.
+- [x] Registrado el límite común de labels: settlement SOC copia Match actual; NBA usa la última versión observada disponible. Ninguno ofrece todavía una vista de resultado original-as-known con ledger de evidencia completo.
+- [x] Confirmado que esta revisión no generó métricas OOS ni ejecutó evaluadores/calibración con datos reales.
+- [ ] Cerrar contrato de evidencia de resultado y política de correcciones antes de conclusiones OOS definitivas.
+- [ ] Definir protocolo de rolling-origin/folds, cobertura por competición/temporada, incertidumbre y baselines antes de revisar holdouts.
+- [ ] Mantener NBA en evaluación de puntos hasta resolver venue/mapping y validar un modelo de probabilidades de resultado.
+
+Detalle: `docs/p1-shadow-evaluation-boundaries.md`. Revisión estática solamente; sin DB real, proveedor, backfill, créditos, runtime/schema/migration, activación ni deployment.
