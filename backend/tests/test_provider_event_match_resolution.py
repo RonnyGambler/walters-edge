@@ -132,5 +132,21 @@ class ProviderEventResolutionTests(unittest.TestCase):
         self.assertEqual(result.reason, "invalid_canonical_team_identity")
 
 
+    def test_rejects_malformed_candidate_even_when_another_candidate_matches(self):
+        malformed = match(match_id=102, kickoff=KICKOFF.replace(tzinfo=None))
+        result = resolve_provider_event(event(), [match(), malformed], kickoff_tolerance=TOL)
+        self.assertEqual((result.status, result.reason), ("rejected", "invalid_candidate_evidence"))
+
+    def test_rejects_partial_exact_provider_identity(self):
+        candidate = match(exact_provider="the_odds_api")
+        result = resolve_provider_event(event(), [candidate], kickoff_tolerance=TOL)
+        self.assertEqual(result.reason, "incomplete_exact_provider_event_identity")
+
+    def test_duplicate_canonical_match_id_is_ambiguous(self):
+        rows = [match(), match(sport="SOC")]
+        result = resolve_provider_event(event(), rows, kickoff_tolerance=TOL)
+        self.assertEqual((result.status, result.reason), ("ambiguous", "duplicate_canonical_match_candidate"))
+
+
 if __name__ == "__main__":
     unittest.main()
