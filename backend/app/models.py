@@ -435,6 +435,7 @@ class OddsMarketSnapshot(Base):
         CheckConstraint("length(trim(provider_event_id)) > 0", name="ck_odds_snapshot_event_nonempty"),
         CheckConstraint("length(trim(bookmaker_key)) > 0", name="ck_odds_snapshot_bookmaker_nonempty"),
         CheckConstraint("length(trim(market_key)) > 0", name="ck_odds_snapshot_market_nonempty"),
+        CheckConstraint("length(raw_payload_hash) = 64", name="ck_odds_snapshot_hash_length"),
         Index("ix_odds_snapshot_event_market_time", "provider_event_id", "market_key", "observed_at"),
         Index("ix_odds_snapshot_book_market_time", "bookmaker_key", "market_key", "observed_at"),
     )
@@ -468,6 +469,7 @@ class PersistedOddsObservation(Base):
         CheckConstraint("odds_decimal > 1", name="ck_odds_observation_decimal_gt_one"),
         CheckConstraint("length(trim(outcome_key)) > 0", name="ck_odds_observation_outcome_nonempty"),
         CheckConstraint("length(trim(line_key)) > 0", name="ck_odds_observation_line_key_nonempty"),
+        CheckConstraint("length(observation_fingerprint) = 64", name="ck_odds_observation_fingerprint_length"),
         Index("ix_odds_observations_snapshot", "snapshot_id"),
     )
 
