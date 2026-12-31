@@ -123,6 +123,18 @@ El walk-forward NBA existente evalúa error de puntos con orden determinista de 
 
 **Acción:** mantener sus resultados etiquetados como precisión de puntos; no extrapolarlos a mercados.
 
+### F-10 — RatingRec no conserva una definición histórica/versionada suficiente (P0 para unificar ratings)
+
+La ruta que actualmente genera los registros persistidos es `backend/app/pipeline.py::recompute_ratings`: consulta partidos finales de los últimos 420 días, construye márgenes de marcador, y llama a `WaltersEngine.power_ratings`. El cálculo usa mínimos cuadrados iterativos regularizados (ridge), recorta cada margen según el límite configurado por deporte y estima HFA con regularización hacia un prior. No utiliza el helper `walters_core.ratings_asof`.
+
+El registro `RatingRec` solo persiste `team_id`, `sport`, `rating`, `index` y `as_of`. No conserva la versión del algoritmo/configuración, ventana de entrenamiento, número de partidos, liga/temporada, cobertura, ni procedencia/versión de los resultados usados. El rating se recalcula con el reloj actual; por tanto, el valor persistido hoy no permite reconstruir por sí solo qué rating habría estado disponible para un partido histórico concreto. La ventana de 420 días tampoco distingue explícitamente temporadas o cambios de régimen.
+
+La ruta versionada `backend/app/engine/pipeline.py::Data.rating` añade controles de deporte, antigüedad máxima de siete días y al menos cinco partidos previos, pero consume ese mismo `RatingRec` actual. Esos controles reducen algunos usos incorrectos; no convierten el registro en una serie histórica as-of. La ruta legacy `team_state` lee el registro directamente y no aplica esos mismos controles.
+
+**Impacto:** la fórmula puede usar una base de rating técnicamente calculada, pero no completamente reproducible por fecha, temporada y versión. Esto limita la evaluación walk-forward y dificulta explicar cambios de rating o comparar algoritmos de forma segura.
+
+**Acción:** antes de sustituir el productor actual, definir un contrato canónico de rating con cutoff estricto, ventana/temporada explícitas, número y cobertura de partidos, tratamiento de localía neutral, shrinkage, orden determinista, versión de algoritmo/configuración y provenance de resultados. Mantener snapshots inmutables o una reconstrucción determinista por cutoff. SOC y NBA compartirán el contrato y los controles, pero conservarán escalas, features y estimadores propios. No activar el nuevo productor hasta comparar ambos en pruebas sintéticas y validar temporalmente los labels.
+
 ## 4. Evaluación por dimensión
 
 | Dimensión | Valoración | Motivo |
@@ -160,6 +172,12 @@ No combinar automáticamente un ajuste contextual con el modelo si no demuestra 
 - Impedir edge operativo cuando el precio sea estimado.
 - Añadir pruebas de paridad de payload para frontend y backend.
 
+### P0 — Contrato de ratings (nuevo gate)
+- Trazar todos los productores y consumidores de `RatingRec` y confirmar el flujo ejecutado por cada tarea.
+- Especificar snapshots/versiones de rating reproducibles por cutoff; no reutilizar un rating recalculado hoy como si fuera histórico.
+- Mantener SOC/NBA aislados por deporte, con contratos compartidos de provenance y temporalidad.
+- Comparar el productor legacy y el candidato con fixtures sintéticos deterministas; no cambiar el productor operativo hasta superar los gates.
+
 ### P1 — Modelos y validación
 - Completar correcciones sintéticas de ratings y distribución Poisson.
 - Definir liquidación probabilística de totales y líneas de cuarto.
@@ -186,3 +204,7 @@ No se ejecutó backtest con datos reales, no se descargaron históricos, no se l
 - El test de agregación semanal confirma el helper `ratings_asof`; no demuestra que este helper genere los `RatingRec` operativos, porque el pipeline actual recalcula esos registros mediante `WaltersEngine.power_ratings`.
 - El test Poisson confirma simetría y masa para el rango adaptativo por defecto; no valida todavía la liquidación de líneas enteras/cuarto ni la calibración predictiva real.
 - La CI valida el SHA de código/tests anterior, no los commits documentales posteriores.
+
+## Revisión adicional del productor de ratings (31 Dec 2026)
+
+La inspección directa de `recompute_ratings`, `WaltersEngine.power_ratings`, `RatingRec` y `Data.rating` confirma F-10. El helper `ratings_asof` corregido no es el productor operativo; el productor actual es el solver iterativo legacy. El nuevo contrato debe resolver primero la reproducibilidad histórica y la versionación, no limitarse a sustituir el algoritmo numérico. No se modificó código de predicción, modelo ORM, esquema, migraciones ni tareas; este commit solo amplía la auditoría.
