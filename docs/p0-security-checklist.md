@@ -342,3 +342,18 @@ Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificaci�
 - [ ] Mantener CI asociada al SHA exacto de cualquier cambio de código/tests; este follow-up es documental.
 
 No se añadió ORM, schema, migración, runtime, reader/writer, endpoint, scheduler ni proveedor; no hubo backfill, consulta a DB real, gasto, activación, stake, merge o deployment.
+
+### P1 follow-up — pure result evidence contract (31 Dec 2026)
+
+- [x] Added `backend/app/engine/result_evidence.py`: immutable `ResultObservation` and `ResultResolution` dataclasses plus a pure read-only resolver for SOC/NBA.
+- [x] Enforced complete provider/feed/entity namespace, SHA-256 payload hash, aware timestamps and immutable normalized result fields.
+- [x] Enforced strict `captured_at < known_at`; observations exactly at cutoff are excluded.
+- [x] Selected latest captured version per namespace before checking final status, so a later suspended/non-final correction cannot revive an older final observation.
+- [x] Exact retries are deduplicated; same namespace/version with conflicting payload or normalized metadata fails closed.
+- [x] Provider agreement resolves with full lineage; provider disagreement returns conflict; no source precedence is applied.
+- [x] Added `backend/tests/test_result_evidence_contract.py`; focused local run passed 14 tests.
+- [x] Workflow #1171 (run `52990020116`) passed on code/test SHA `94c670e8d49d8f93877259aa672c5f97f826fd88`: 831 passed, 1 warning, 7 subtests passed. PostgreSQL initialization, migrations, ledger validation and full backend suite passed.
+- [ ] Build and review the database-backed read-only reader with approved canonical crosswalks and explicit coverage states.
+- [ ] Approve sport/market result semantics, source licensing, provider precedence/conflict workflow and retention before persistence/writer/migration.
+
+This is a pure in-memory contract only. It does not read/write the database, call providers, resolve crosswalks, settle a market, run a backfill, activate models, or change live stakes. The CI result validates the code/test SHA above, not later documentation-only commits.
