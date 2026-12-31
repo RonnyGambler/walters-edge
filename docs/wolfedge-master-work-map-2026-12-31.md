@@ -3,7 +3,7 @@
 **Repositorio:** `RonnyGambler/walters-edge`  
 **Rama de trabajo:** `staging/p0-security`  
 **PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
-**HEAD de staging verificado al cierre del Gate D:** `42d05cb81e0d8167b8176bb361c8ed4cfdb169f9`
+**HEAD de staging verificado en esta actualización:** `e1ad7f2d302faab1e4f78548c5cb03bdd1633332`
 
 Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
 
@@ -448,3 +448,6 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Límite importante:** el helper no está conectado a ProviderRegistry ni a la ruta de ingestión; no se ejecutó con datos reales. La bandera permanece default-off. No hay escrituras en DB compartida, migración aplicada, llamada a proveedor, backfill ni gasto de créditos. No se tocó Prediction/OddsSnap/Top5/Combinada, main, ni Cloudflare; no merge/deploy.
 
 **Estado de pruebas:** cuatro pruebas nuevas escritas; ejecución CI para el SHA final pendiente de observar. Gate E no está cerrado. Próximo paso: verificar Actions para el SHA más reciente, corregir fallos de tests, y solo después evaluar si la ruta de aplicación tiene un Session y un lifecycle seguros para una invocación shadow controlada; no conectar el hook a ingestión todavía.
+
+
+**CI de Gate E en curso al último sondeo:** workflow #1229 / run `53017538985` está ejecutándose; job `tests`, actualmente en `Install dependencies`, SHA de evento `1420af579d651edf0ff39390a859907d4f57d995`. Workflow #1228 / run `53017534871` también seguía en curso para el SHA `faf93642ae79985c7738a4c7ad700226b4056838`. No declarar Gate E verde hasta que finalice el run del test commit y se confirme el resultado.
