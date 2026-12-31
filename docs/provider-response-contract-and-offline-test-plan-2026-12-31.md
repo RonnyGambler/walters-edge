@@ -155,3 +155,12 @@ Se documentó diseño aditivo en `docs/odds-observation-preservation-design-2026
 **Decisión:** no tocar runtime, OddsSnap, ORM ni migraciones hasta completar inventario de serializadores/consumidores y pruebas offline de no mezcla, compatibilidad de caché y DTO histórico. La persistencia futura deberá ser append-only e idempotente y enlazar cada predicción a la observación exacta.
 
 **Verificación:** auditoría estática en baseline `61d681acf3af8335e237e7662e02372d5cf9edfd`. PR #6 sigue abierto/draft/no fusionado/mergeable=false. Para ese SHA no hay workflow runs push/pull_request ni status checks. Tests no ejecutados. No se llamó a proveedores ni se consumieron créditos; no hubo cambios de schema, datos, modelos, stakes, main, merge, deploy o Cloudflare.
+
+
+## 13. DTO aditivo implementado
+
+Se añadió `OddsObservation` y `NormalizedMatch.observations` opcional. TheOddsApi preserva outcome-level observations con bookmaker key/title, market, outcome, line, odds decimal, observed_at, received_at, raw hash y normalizer version. El periodo se etiqueta `provider_default` porque no se demuestra explícitamente en el payload actual. Registry/cache reconstruye observaciones tipadas y valida precio/timestamps. Los mercados agregados legacy se mantienen intactos para compatibilidad.
+
+Tests offline nuevos cubren separación de books/outcomes, líneas de spread/totals, hash/timestamps, construcción tipada y cache round-trip. Pendiente ejecutar CI del SHA final.
+
+La extensión no cambia la autoridad de Top5/Prediction: OddsSnap y selección siguen usando agregados legacy. No se ha construido aún un mercado ejecutable por bookmaker, ni persistencia append-only o enlace exacto a predicción. No considerar resuelto el riesgo de mezclar casas en consumidores legacy.
