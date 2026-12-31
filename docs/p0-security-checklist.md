@@ -306,3 +306,13 @@ Detalle: `docs/p1-soccer-nba-next-implementation-gates.md`. Auditoría estática
 - [ ] No implementar writer/migración hasta aprobar dominio, tests, constraints y rollback.
 
 Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificación documental; sin runtime/schema/migraciones, consultas DB, proveedor, backfill, gasto, modelo live ni deployment.
+
+## 31 Dec 2026 — SOC/NBA result-evidence lifecycle proposal
+
+- Added `docs/p1-soccer-nba-result-evidence-lifecycle-proposal.md` as a design proposal only.
+- Separates immutable provider observations, versioned result resolutions, first settlement events, and append-only settlement revisions.
+- Defines `original-as-known`, `latest-approved`, and current operational projections as distinct views; no report should silently mix them.
+- Requires separate published/captured/effective/known/approved timestamps, full provider namespace and payload hash, conflict abstention, reviewer separation, explicit reversals, and sport/market-specific result semantics.
+- Keeps SOC 1X2 regulation/extra-time/penalty/awarded rules and NBA final/overtime/box-score/venue rules open for domain approval; no provider precedence is assumed.
+- No ORM, schema, migration, runtime reader/writer, endpoint, scheduler, provider call, backfill, real data, live model, stake, deployment, merge, or main-branch change.
+- Next gate: review and approve the domain decisions before designing a read-only evidence reader and implementing synthetic tests. Any implementation remains on `staging/p0-security` and must pass CI on its exact code SHA.
