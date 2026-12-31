@@ -4,6 +4,7 @@ These tests exercise schema constraints only. Append-only UPDATE/DELETE enforcem
 is intentionally covered by the Alembic trigger migration in the next gate.
 """
 import datetime as dt
+import hashlib
 import unittest
 
 import tests._shims  # noqa: F401,E402
@@ -59,7 +60,7 @@ class OddsLedgerOrmTests(unittest.TestCase):
             line=line,
             line_key=line_key,
             odds_decimal=price,
-            observation_fingerprint=fingerprint or (outcome + (line_key or ""))[:64],
+            observation_fingerprint=fingerprint or hashlib.sha256((outcome + (line_key or "")).encode()).hexdigest(),
         )
 
     def test_snapshot_identity_is_idempotency_key(self):
