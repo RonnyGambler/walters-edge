@@ -12,7 +12,7 @@ from app.providers.base import BaseProvider, NormalizedMatch  # noqa: E402
 from app.providers.registry import ProviderRegistry
 from app.config.settings import settings                              # noqa: E402
 
-NOW = dt.datetime(2026, 12, 8, 12, 0, tzinfo=dt.timezone.utc)
+NOW = dt.datetime.now(dt.timezone.utc)
 
 
 def cand(i, sport="nfl", league="nfl", market="spread", delta=4.0, edge=6.0, **kw):
@@ -177,6 +177,17 @@ class RegistryTests(unittest.TestCase):
             source="future", fetched_at=NOW,
         )
         result = self.reg(Fake("future", data=[bad]), Fake("good")).call("odds", league="nba")
+        self.assertEqual(result.provider, "good")
+
+    def test_stale_market_quote_falls_back(self):
+        stale = NOW - dt.timedelta(seconds=settings.ttl_odds + 10)
+        bad = NormalizedMatch(
+            ext_id="stale", league="nba", home="Home", away="Away", kickoff=NOW,
+            markets={"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9,
+                                "n_books": 1, "fetched_at": stale}},
+            source="stale", fetched_at=NOW,
+        )
+        result = self.reg(Fake("stale", data=[bad]), Fake("good")).call("odds", league="nba")
         self.assertEqual(result.provider, "good")
 
     def test_soccer_h2h_requires_draw_price(self):
