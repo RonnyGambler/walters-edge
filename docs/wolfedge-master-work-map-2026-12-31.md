@@ -329,7 +329,7 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - Reglas completas same-book/same-snapshot para 1X2, spread y totals; bookmaker desconocido, grupo incompleto, duplicados, línea no compatible y timestamp/hash distinto no forman precio ejecutable.
 - Los agregados legacy quedan explícitamente tipados como `legacy_consensus`, `executable=False`.
 
-**Pruebas escritas:** `backend/tests/test_observation_views.py`, 8 casos offline. Junto con la etapa DTO previa, se han escrito 15 pruebas nuevas en total (7 DTO/cache + 8 grouping). No se han ejecutado localmente ni hay resultado CI confirmado para el HEAD actual.
+**Pruebas escritas:** `backend/tests/test_observation_views.py`, 8 casos offline. Junto con la etapa DTO previa, se han escrito 16 pruebas nuevas en total (7 DTO/cache + 9 grouping). No se han ejecutado localmente ni hay resultado CI confirmado para el HEAD actual.
 
 **No tocado:** Top5, Prediction, OddsSnap, pipeline, ORM/schema/migraciones, main, merge, deploy, proveedores, backfills, créditos, activación de modelos/stakes o infraestructura Cloudflare. El helper aún no se integra en runtime ni persiste observaciones; no se declara resuelto el consumo de cuotas legacy.
 
