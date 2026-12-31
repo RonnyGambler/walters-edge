@@ -132,3 +132,7 @@ WolfEdge no se considera matemáticamente consolidado hasta que:
 5. La evaluación OOS sea reproducible, con baselines y holdout protegido.
 6. La calibración y cualquier staking estén respaldados por evidencia, no por mínimos técnicos.
 7. La interfaz no presente como validado lo que solo es experimental o provisional.
+
+
+## 9. Matriz detallada de autoridad matemática
+La matriz de productores/consumidores y hallazgos iniciales del Bloque A está en [`docs/wolfedge-mathematical-authority-matrix-2026-12-31.md`](wolfedge-mathematical-authority-matrix-2026-12-31.md). Debe actualizarse conforme se complete el grafo de escritores y lectores.
