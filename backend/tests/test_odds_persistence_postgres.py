@@ -55,12 +55,16 @@ def test_concurrent_identical_writer_calls_are_idempotent():
                 with engine.connect() as connection:
                     connection.execute(text(f'SET search_path TO "{schema}"'))
                     connection.commit()
-                    with Session(bind=connection) as session:
-                        barrier.wait(timeout=10)
-                        snapshot, created = persist_executable_market(session, market)
-                        snapshot_id = snapshot.id
-                        session.commit()
-                        return snapshot_id, created
+                    try:
+                        with Session(bind=connection) as session:
+                            barrier.wait(timeout=10)
+                            snapshot, created = persist_executable_market(session, market)
+                            snapshot_id = snapshot.id
+                            session.commit()
+                            return snapshot_id, created
+                    finally:
+                        connection.execute(text("RESET search_path"))
+                        connection.commit()
 
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results = list(pool.map(lambda _: write_once(), range(2)))
@@ -76,4 +80,5 @@ def test_concurrent_identical_writer_calls_are_idempotent():
             admin.commit()
         finally:
             admin.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            admin.execute(text("SET search_path TO public"))
             admin.commit()
