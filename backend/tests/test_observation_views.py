@@ -40,9 +40,9 @@ class ExecutableObservationViewTests(unittest.TestCase):
 
     def test_provider_team_names_require_explicit_fixture_mapping(self):
         rows = [
-            obs("home", 1.8, outcome_name="Arsenal FC"),
+            obs("arsenal_fc", 1.8, outcome_name="Arsenal FC"),
             obs("draw", 3.4, outcome_name="Draw"),
-            obs("away", 4.5, outcome_name="Chelsea FC"),
+            obs("chelsea_fc", 4.5, outcome_name="Chelsea FC"),
         ]
         self.assertEqual(build_executable_markets(rows), [])
         markets = build_executable_markets(
