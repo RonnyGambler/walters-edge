@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from sqlalchemy import JSON, or_, select
+from sqlalchemy import String, cast, or_, select
 
 from ..models import Match, ShadowPrediction
 
@@ -37,7 +37,10 @@ def settle_soccer_shadow_predictions(
         .where(
             ShadowPrediction.sport == "SOC",
             ShadowPrediction.market == "1x2",
-            or_(ShadowPrediction.result.is_(None), ShadowPrediction.result == JSON.NULL),
+            or_(
+                ShadowPrediction.result.is_(None),
+                cast(ShadowPrediction.result, String) == "null",
+            ),
             Match.sport == "SOC",
             Match.status == "final",
             Match.kickoff <= cutoff,
