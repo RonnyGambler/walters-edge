@@ -420,3 +420,67 @@ class InjuryReportObservation(Base):
     reason_raw: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     status_normalized: Mapped[str] = mapped_column(String(24), nullable=False)
     payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class OddsMarketSnapshot(Base):
+    """Immutable bookmaker/market snapshot identity for the odds observation ledger."""
+    __tablename__ = "odds_market_snapshots"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "provider_event_id", "bookmaker_key", "market_key",
+            "period", "observed_at", "raw_payload_hash", "normalizer_version",
+            name="uq_odds_market_snapshot_identity",
+        ),
+        CheckConstraint("length(trim(provider)) > 0", name="ck_odds_snapshot_provider_nonempty"),
+        CheckConstraint("length(trim(provider_event_id)) > 0", name="ck_odds_snapshot_event_nonempty"),
+        CheckConstraint("length(trim(bookmaker_key)) > 0", name="ck_odds_snapshot_bookmaker_nonempty"),
+        CheckConstraint("length(trim(market_key)) > 0", name="ck_odds_snapshot_market_nonempty"),
+        Index("ix_odds_snapshot_event_market_time", "provider_event_id", "market_key", "observed_at"),
+        Index("ix_odds_snapshot_book_market_time", "bookmaker_key", "market_key", "observed_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    provider_event_id: Mapped[str] = mapped_column(String(80), nullable=False)
+    bookmaker_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    bookmaker_title: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    market_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    period: Mapped[str] = mapped_column(String(40), nullable=False)
+    observed_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    received_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    raw_payload_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    normalizer_version: Mapped[str] = mapped_column(String(40), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
+
+
+class PersistedOddsObservation(Base):
+    """One immutable outcome/line/price observation belonging to a bookmaker snapshot."""
+    __tablename__ = "odds_observations"
+    __table_args__ = (
+        UniqueConstraint(
+            "snapshot_id", "observation_fingerprint",
+            name="uq_odds_observation_fingerprint",
+        ),
+        UniqueConstraint(
+            "snapshot_id", "outcome_key", "line_key",
+            name="uq_odds_observation_outcome_line",
+        ),
+        CheckConstraint("odds_decimal > 1", name="ck_odds_observation_decimal_gt_one"),
+        CheckConstraint("length(trim(outcome_key)) > 0", name="ck_odds_observation_outcome_nonempty"),
+        CheckConstraint("length(trim(line_key)) > 0", name="ck_odds_observation_line_key_nonempty"),
+        Index("ix_odds_observations_snapshot", "snapshot_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("odds_market_snapshots.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    outcome_key: Mapped[str] = mapped_column(String(40), nullable=False)
+    outcome_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    line: Mapped[Optional[float]] = mapped_column(Numeric(12, 4), nullable=True)
+    # Explicit sentinel makes NULL-line uniqueness consistent across SQL dialects.
+    line_key: Mapped[str] = mapped_column(String(80), nullable=False)
+    odds_decimal: Mapped[float] = mapped_column(Numeric(12, 6), nullable=False)
+    observation_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
