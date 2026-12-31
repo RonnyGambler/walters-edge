@@ -1,0 +1,134 @@
+# WolfEdge — mapa maestro de trabajo y control de ejecución
+**Corte:** 31 de diciembre de 2026  
+**Repositorio:** `RonnyGambler/walters-edge`  
+**Rama de trabajo:** `staging/p0-security`  
+**PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
+**HEAD verificado al abrir este mapa:** `2d8ac02488f89c6ff4de2406224b17d01d127aff`
+
+Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
+
+## 1. Reglas permanentes
+- Todo trabajo de desarrollo se realiza en `staging/p0-security`. No modificar `main`.
+- No fusionar PR #6 ni desplegar sin autorización específica de cierre/release.
+- No activar modelos, calibradores, stakes ni rutas shadow en producción.
+- No ejecutar backfills ni consumir presupuesto/créditos de proveedores deportivos sin autorización específica.
+- No afirmar rentabilidad, edge real, calibración válida ni métricas OOS sin evidencia reproducible.
+- No sobrescribir ni reescribir historia del ledger. Preservar los registros existentes y documentar cualquier reconciliación.
+- Prioridad de desarrollo: Soccer y Basketball/NBA. NFL, MLB y NHL siguen en el alcance/roadmap futuro.
+- Motores por deporte; ninguna fórmula universal por conveniencia.
+- Backend como autoridad matemática. Frontend solo representa salidas autorizadas.
+- Cada cambio de código: inspección de diff, pruebas de regresión, pruebas específicas, CI por SHA y revisión de impacto.
+
+## 2. Estado ejecutivo
+| Bloque | Estado | Criterio de salida |
+|---|---|---|
+| 0. Continuidad y baseline | En curso | HEAD/PR/CI/diff registrados; inventario de archivos y consumidores confirmado |
+| A. Autoridad matemática | En curso — auditoría | Contrato canónico, productores/consumidores mapeados, unidades y semántica cerradas, pruebas de paridad |
+| B. Ratings y temporalidad | Pendiente | Una ruta reproducible as-of por deporte, versión/procedencia y sin leakage |
+| C. Mercados y liquidación | Pendiente | Cuotas observadas, no-vig, signo/línea y liquidación correcta por tipo de mercado |
+| D. Validación OOS/CLV | Pendiente | Evaluación rolling-origin, baselines, calibración y CLV reproducibles; holdout protegido |
+| E. Integración controlada | Bloqueado | Auditoría final, CI verde en HEAD exacto, review y aprobación explícita |
+
+## 3. Mapa técnico de autoridad matemática (inventario inicial)
+| Capa | Ruta / módulo | Rol observado | Riesgo / trabajo |
+|---|---|---|---|
+| Contrato | `backend/app/analysis_contract.py` | Valida envelope `analysis.v1` | Validador no equivale a productor/autoridad |
+| Ratings core | `backend/app/engine/walters_core.py` | Funciones modernas WaltersCore | Verificar productores y consumidores reales |
+| Ratings legacy | `backend/app/engine/walters.py` | `WaltersEngine`, config y escala | Ruta legacy aún invocada por pipeline |
+| Pipeline | `backend/app/pipeline.py::recompute_ratings` | Produce ratings con `ENGINE.power_ratings` | No asumir que core gobierna producción |
+| Calibración | `backend/app/engine/calibration.py` | Platt, no-vig, edge y guardrails | Identidad de motor/versionado debe corresponder al productor real |
+| Top 5 API | `backend/app/api/top5.py` | Construye candidatos desde `Prediction`, llama `Top5Selector` | Consumidor de valores legacy; auditar procedencia, cuota y frescura |
+| Top 5 selector | `backend/app/engine/top5.py` | Ranking/selección | Confirmar semántica de Delta, Edge, confidence y stake |
+| Frontend/legacy | `docs/top5.js` | Lógica de presentación/cálculos históricos | Evitar recálculo de probabilidad/EV/stake y cuota sintética |
+| Contrato SOC | `backend/app/engine/soccer_analysis_adapter.py` y `soccer_analysis_evidence.py` | Adaptador/evidencia shadow | Mantener separado de producción; revisar cobertura/temporalidad |
+| Contrato NBA | módulos NBA shadow | Motor/observaciones experimentales | No convertir MAE/RMSE en probabilidad de ganador sin modelo validado |
+
+Este inventario es inicial y no exhaustivo. Antes de modificar código se debe buscar todos los productores, escrituras de `Prediction`, `ShadowPrediction`, ratings, probabilidades, edge, EV, units y lectores UI/API.
+
+## 4. Plan de ejecución detallado
+
+### Bloque 0 — baseline y mapa de dependencias
+1. Revalidar branch HEAD, PR #6, base SHA, mergeability, status checks y workflow runs.
+2. Comparar el HEAD actual con el último baseline revisado; revisar commits y diffs desde el corte previo.
+3. Buscar todas las referencias a `prob_model`, `prob_market`, `edge_pct`, `delta`, `units`, `confidence`, `ev`, `power_ratings`, `probability_from_delta`, `apply_platt`, `no_vig_probs` y `Top5Selector`.
+4. Construir grafo productor → persistencia → API/selector → UI → ledger/evaluación.
+**Salida:** matriz completa de autoridad y contradicciones, con evidencia de archivo/función.
+
+### Bloque A — autoridad matemática
+1. Definir semántica/unidad de cada campo: rating, Delta, probabilidad raw, probabilidad calibrada, probabilidad de mercado no-vig, edge, EV, confianza, incertidumbre y stake.
+2. Definir identidad de predicción: deporte, motor/familia/versión, mercado, selección, línea, cutoff, timestamp, datos/procedencia, calibrador/versionado y estado de evaluación.
+3. Distinguir contratos por mercado: 1X2, moneyline, spread, total y mercados asiáticos; no reutilizar supuestos binarios donde no aplican.
+4. Establecer reglas fail-closed: cuota sintética/missing/stale, modelo no validado, identidad incierta, cobertura incompleta o temporalidad inválida no pueden producir edge/EV/stake operativo.
+5. Unificar selección Top 5 en backend; retirar cálculos duplicados del frontend sin romper compatibilidad ni historial.
+6. Añadir pruebas de paridad backend/UI, límites, unidades, NaN/Inf, cuota ausente/sintética/stale y abstención.
+**Salida:** una fuente de decisión autorizada y consumidores que no recalculen.
+
+### Bloque B — ratings
+1. Auditar productor operativo y todos los consumidores de ratings.
+2. Especificar cálculo `as_of`, ventanas, EWMA/decay, localía, fuerza de calendario y contracción con parámetros por deporte.
+3. Persistir/reconstruir versión, cutoff, número de observaciones, temporada, fuente y configuración.
+4. Probar invariancia temporal, reproducibilidad y ausencia de información futura.
+5. Migrar progresivamente desde legacy solo después de pruebas de equivalencia y diferencias explicadas.
+**Salida:** rating reproducible por fecha y deporte, con incertidumbre/procedencia.
+
+### Bloque C — mercados
+1. Auditar mapeo de selección, signo de spread, lado home/away, línea y cuota.
+2. Calcular probabilidades no-vig con outcomes completos y reglas explícitas.
+3. Modelar win/half-win/push/half-loss/loss y void por mercado.
+4. Separar edge de probabilidad, EV de edge y EV de payout/settlement.
+5. Probar líneas enteras, medias, asiáticas, cambios de línea y datos inválidos.
+**Salida:** cálculo de mercado y liquidación coherentes, sin supuestos sintéticos.
+
+### Bloque D — validación
+1. SOC: Brier/Log Loss multicategoría y calibración por mercado.
+2. NBA: MAE/RMSE/bias para puntos/margen/total; probabilidades solo si se desarrolla/evalúa el modelo correspondiente.
+3. Rolling-origin temporal, baselines definidos ex ante, train/calibration/test separados y holdout bloqueado.
+4. CLV con misma casa, mercado, selección, línea y timestamps comparables.
+5. Registrar abstenciones y universo elegible; estimar incertidumbre por bootstrap temporal o método justificado.
+6. No activar calibradores/modelos por cumplir mínimos de filas solamente.
+**Salida:** evidencia OOS reproducible; si es insuficiente, mantener shadow/abstención.
+
+### Bloque E — revisión e integración
+- Revisar diff completo, migraciones, compatibilidad y seguridad.
+- Exigir CI verde para el SHA exacto y pruebas PostgreSQL relevantes.
+- Documentar riesgos pendientes y rollback.
+- Mantener PR #6 draft hasta aprobación explícita de integración.
+- No desplegar ni activar por el mero hecho de completar CI.
+
+## 5. Registro de ejecución
+| Fecha | Actividad | Resultado | Commit/artefacto | CI |
+|---|---|---|---|---|
+| 2026-12-31 | Baseline inicial y lectura de contrato, pipeline, motores, calibración y Top 5 | Confirmada divergencia entre pipeline legacy y WaltersCore; contrato analysis.v1 es validador; Top 5 consume Prediction | HEAD `2d8ac02488f89c6ff4de2406224b17d01d127aff` | Sin checks/runs confirmados para este HEAD en la revisión inicial |
+| 2026-12-31 | Creación del mapa maestro | Documento de continuidad y criterios | Este documento | Documentación; no implica ejecución de CI |
+
+## 6. Riesgos abiertos prioritarios
+- No hay una autoridad única de extremo a extremo demostrada.
+- `pipeline.py` sigue produciendo ratings vía ruta legacy.
+- Los consumidores pueden mezclar Delta, edge y probabilidad de distintas procedencias/versiones.
+- El versionado genérico de calibración puede no identificar con precisión los motores específicos SOC/NBA.
+- El Top 5 depende de `Prediction` legacy y debe auditarse antes de migrar.
+- Los cálculos frontend/legacy pueden duplicar probabilidad, EV o stake.
+- No existe evidencia OOS suficiente para afirmar ventaja real.
+- NBA crosswalk/venue y evidencia individual siguen siendo gates separados.
+- CI debe comprobarse por SHA exacto; el historial de éxitos anteriores no basta.
+
+## 7. Formato obligatorio de cada actualización
+Cada actualización debe registrar:
+- Fecha/hora UTC y SHA exacto de HEAD.
+- Archivos/funciones inspeccionados o modificados.
+- Hallazgo y severidad (P0/P1/P2).
+- Decisión tomada y justificación.
+- Pruebas ejecutadas y resultados exactos; distinguir local, CI y no ejecutadas.
+- Impacto en SOC, NBA y otros deportes.
+- Riesgo residual, rollback y siguiente tarea.
+- Confirmación explícita de que no se tocó main, merge, deploy, proveedores/backfills ni activación, salvo autorización y evidencia específica.
+
+## 8. Definición de terminado
+WolfEdge no se considera matemáticamente consolidado hasta que:
+1. Cada predicción tenga identidad, versión, cutoff, mercado y procedencia inequívocos.
+2. Los consumidores lean una única decisión autorizada.
+3. Los cálculos de mercado/settlement sean específicos y probados.
+4. Las rutas temporales no tengan leakage.
+5. La evaluación OOS sea reproducible, con baselines y holdout protegido.
+6. La calibración y cualquier staking estén respaldados por evidencia, no por mínimos técnicos.
+7. La interfaz no presente como validado lo que solo es experimental o provisional.
