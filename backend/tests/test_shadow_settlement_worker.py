@@ -147,8 +147,6 @@ def test_shadow_settlement_accepts_kickoff_exactly_at_cutoff():
         (0, -1),
         (1.5, 0),
         (0, 1.5),
-        (True, 0),
-        (0, False),
     ],
 )
 def test_shadow_settlement_skips_invalid_score_values(home_score, away_score):
@@ -184,6 +182,25 @@ def test_shadow_settlement_only_processes_soccer_1x2(sport, market):
         db.refresh(prediction)
         assert prediction.result is None
         assert prediction.settled_at is None
+    finally:
+        db.close()
+        engine.dispose()
+
+
+
+def test_shadow_settlement_uses_persisted_integer_score_representation():
+    engine, db = _session()
+    try:
+        match, _prediction = _seed_shadow(db, home_score=True, away_score=False)
+        db.refresh(match)
+        # SQL integer columns normalize bool inputs to 1/0 on persistence.
+        assert match.home_score == 1
+        assert match.away_score == 0
+        assert type(match.home_score) is int
+        assert type(match.away_score) is int
+        assert settle_soccer_shadow_predictions(
+            db, now=dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+        ) == 1
     finally:
         db.close()
         engine.dispose()
