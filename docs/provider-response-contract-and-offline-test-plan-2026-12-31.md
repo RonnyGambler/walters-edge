@@ -1,0 +1,125 @@
+# WolfEdge — contrato de respuesta de proveedores y plan de pruebas offline
+Fecha: 2026-12-31. Branch: staging/p0-security.
+Estado: diseño propuesto; no conectado a runtime.
+
+## 1. Objetivo
+El registry debe distinguir respuesta utilizable, ausencia legítima, capacidad no soportada, respuesta incompleta/inválida y fallo técnico. HTTP 200 o lista no vacía no prueban que el proveedor haya satisfecho el mercado solicitado. Validación específica por categoría/mercado; no cambia motores SOC/NBA, modelos, stake, persistencia ni selección.
+
+## 2. Estados canónicos
+| Estado | Significado | ¿Fallback? | ¿Cachear? |
+|---|---|---|---|
+| ok | Datos válidos y utilizables para categoría y parámetros | No | Sí, TTL normal |
+| empty | Consulta válida sin eventos/observaciones | No por defecto; política explícita | Solo TTL corto si se define |
+| unsupported | Liga/mercado/periodo no soportado | Sí | No |
+| incomplete | Datos presentes, faltan campos obligatorios | Sí | No |
+| invalid | Identidad, odds, línea o tiempo contradictorios/inválidos | Sí | No |
+| error | Timeout, 429, 5xx, auth o transporte | Sí | No |
+
+Calendario sin mercados puede ser ok para fixtures, pero unsupported/incomplete para odds. empty no es error técnico ni debe causar reintentos ilimitados.
+
+## 3. Envelope estable propuesto
+```python
+@dataclass(frozen=True)
+class ProviderResponse:
+    status: Literal["ok", "empty", "unsupported", "incomplete", "invalid", "error"]
+    category: str
+    provider: str
+    contract_version: str
+    normalizer_version: str
+    requested: dict
+    data: list[NormalizedMatch] | dict | None
+    observed_at: datetime | None
+    received_at: datetime
+    warnings: tuple[str, ...] = ()
+    error_code: str | None = None
+```
+received_at debe ser UTC timezone-aware; observed_at es el momento de observación de la fuente, no la hora de normalización. requested refleja mercados/periodo/ventana realmente solicitados. provider identifica origen; consenso requiere consensus_id explícito. No incluir secretos. Cache miss e hit devuelven el mismo DTO.
+
+## 4. Invariantes de NormalizedMatch y mercado
+### Identidad/tiempo
+- event/provider ID y canonical fixture ID con estado de crosswalk explícito.
+- sport, league, home, away y kickoff timezone-aware.
+- provider, observed_at/fetched_at y received_at diferenciados.
+- rechazar timestamps naive y observaciones futuras en snapshots pregame.
+- similitud de nombres no basta para resolver identidad.
+
+### Cotización
+- market_type, period, outcome/participant explícito.
+- línea numérica y unidad cuando corresponda; null solo en mercados sin línea.
+- convención de signo documentada.
+- odds_decimal finita y >1.
+- bookmaker_id/name y timestamp por observación, o consensus_id explícito.
+- raw payload hash y normalizer_version cuando estén disponibles.
+- no mezclar máximos de books distintos como si fueran precio ejecutable de un book.
+- no colapsar líneas alternativas: cada línea es observación separada.
+
+### Completitud por mercado
+- Soccer 1X2: home/draw/away coherentes en book, periodo y snapshot.
+- Soccer totals/BTTS: outcomes requeridos, línea, unidad y periodo coincidentes.
+- NBA spread: home/away en misma línea absoluta, periodo y bookmaker; signo inequívoco.
+- NBA total: over/under en misma línea, periodo y bookmaker.
+- No inferir draw, under, side o precio faltante de otro outcome.
+
+## 5. Política del registry
+1. Ordenar por prioridad y compatibilidad declarada.
+2. Validar get() por categoría y parámetros solicitados.
+3. Solo ok termina la cadena y se cachea con TTL normal.
+4. empty se retorna explícitamente; fallback configurable por tarea.
+5. unsupported/incomplete/invalid se registran y permiten probar el siguiente proveedor.
+6. error permite fallback con código estable, sin filtrar secretos.
+7. Caché almacena envelope validado/versionado y reconstruye el mismo DTO.
+8. No usar stale fuera del TTL como respuesta actual.
+9. Calendario no satisface petición de odds.
+10. health_check de conectividad no prueba capacidad de servir el mercado.
+
+## 6. Clave de caché
+Usar JSON canónico UTF-8, orden estable y hash; namespace `wolfedge:provider-cache`, contract_version, normalizer_version, category, sport/league, markets, period, ventana/filtros y policy version si afecta. Excluir API keys. No concatenar k=value sin escape. Envelope lleva schema version; datos de versión desconocida se rechazan. No purgar historia ni tocar ledger.
+
+## 7. Pruebas offline obligatorias
+### Registry/fallback
+- primario ok no invoca secundario y cachea.
+- primario error/unsupported/incomplete/invalid prueba secundario.
+- secundario ok se devuelve; si ambos fallan, cache vigente válida según versión/TTL.
+- empty se distingue de error y respeta política explícita.
+- proveedor sin credenciales se omite sin marcar fallo.
+- health_check true no convierte respuesta de mercado vacía en ok.
+
+### DTO/cache
+- cache miss/hit mismo tipo, campos, valores y timezone.
+- roundtrip de NormalizedMatch, líneas, outcomes, IDs y timestamps.
+- payload corrupto o versión desconocida rechazado.
+- parámetros con comas, iguales, Unicode, listas y dicts generan claves deterministas sin colisión por concatenación.
+- cambio de contract/normalizer version produce namespace distinto.
+
+### Mercados
+- odds 1.0, negativas, NaN, Infinity, bool y strings malformados rechazados.
+- timestamp naive/futuro y kickoff naive rechazados en pregame.
+- 1X2 sin draw o outcomes de books/snapshots distintos => incomplete/invalid.
+- NBA spread home/away con líneas distintas no se combina.
+- totals over/under con líneas o periodos distintos no se combina.
+- líneas alternativas se conservan separadas.
+- consensus y best executable price son objetos distintos.
+- fixture ID conflictivo, home/away invertido y equipos ambiguos fallan cerrado.
+
+### Proveedor secundario y créditos
+- fixture sin markets puede servir consulta de calendario, nunca de odds.
+- esquema de odds no verificado => unsupported/incomplete, no inventar precios.
+- parsing parcial no se convierte silenciosamente en éxito vacío.
+- contabilización de créditos probada con mock para distinguir intento/reserva/consumo.
+- ningún test usa red, claves reales ni créditos; HttpClient y reloj inyectables.
+
+## 8. Orden de implementación
+P0: envelope tipado + validadores puros; fallback ante unsupported/incomplete/invalid; cache DTO estable/versionado; tests offline de fallback, caché, outcomes, líneas y tiempo.
+P1: JSON canónico/version namespace; separar capacidades calendario/odds; aclarar ledger de créditos; preservar observaciones por book/outcome/line.
+
+## 9. Criterios de aceptación
+- todos los estados cubiertos por unit tests;
+- fallback no se detiene ante proveedor incapaz de servir mercado;
+- cache miss/hit igualdad estructural y de tipos;
+- no mezclar outcomes/líneas entre books/snapshots;
+- tests sin red y CI asociado al SHA exacto;
+- sin regresión de consumers legacy;
+- sin activación de modelo, stake ni ruta de producción.
+
+## 10. Estado
+Diseño y plan solamente. No se modificó runtime, tests, schema, migraciones, datos, proveedores ni infraestructura. No se ejecutaron tests ni APIs. Este documento no autoriza cambios de runtime ni gasto de créditos.
