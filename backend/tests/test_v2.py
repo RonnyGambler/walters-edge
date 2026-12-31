@@ -9,7 +9,7 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
 from app.providers.base import BaseProvider, NormalizedMatch, OddsObservation  # noqa: E402
-from app.providers.registry import ProviderRegistry
+from app.providers.registry import ProviderRegistry, _dec
 from app.config.settings import settings                              # noqa: E402
 
 NOW = dt.datetime.now(dt.timezone.utc)
@@ -219,6 +219,34 @@ class RegistryTests(unittest.TestCase):
         self.assertTrue(cached.cached)
         self.assertEqual(cached.data[0].observations, [observation])
         self.assertIsInstance(cached.data[0].observations[0], OddsObservation)
+
+    def test_legacy_cached_dto_without_observations_decodes(self):
+        legacy = {
+            "ext_id": "legacy", "league": "nba", "home": "Home", "away": "Away",
+            "kickoff": NOW.isoformat(),
+            "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9, "n_books": 1, "fetched_at": NOW.isoformat()}},
+            "source": "legacy", "fetched_at": NOW.isoformat(),
+        }
+        decoded = _dec(legacy)
+        self.assertIsInstance(decoded, NormalizedMatch)
+        self.assertEqual(decoded.observations, [])
+
+    def test_future_observation_is_rejected(self):
+        future = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)
+        observation = OddsObservation(
+            provider="the_odds_api", provider_event_id="event-1", bookmaker_key="book-a",
+            bookmaker_title="Book A", market_key="h2h", period="provider_default",
+            outcome_key="home", outcome_name="Home", line=None, odds_decimal=1.9,
+            observed_at=future, received_at=NOW, raw_payload_hash="b" * 64,
+            normalizer_version="the-odds-api-v1",
+        )
+        match = NormalizedMatch(
+            ext_id="event-1", league="nba", home="Home", away="Away", kickoff=NOW,
+            markets={"h2h": {"price_home": 1.9, "price_away": 2.0, "n_books": 1, "fetched_at": NOW}},
+            source="bad", fetched_at=NOW, observations=[observation],
+        )
+        result = self.reg(Fake("bad", data=[match]), Fake("good")).call("odds", league="nba")
+        self.assertEqual(result.provider, "good")
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
