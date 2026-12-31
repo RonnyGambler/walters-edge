@@ -56,7 +56,7 @@ def _valid_price(value: Any) -> bool:
     return _finite_number(value) and float(value) > 1.0
 
 
-def _market_status(name: str, market: Any, league: str) -> str:
+def _market_status(name: str, market: Any, league: str, max_age_seconds: Optional[int] = None) -> str:
     if not isinstance(market, dict):
         return "invalid"
     if name not in {"spread", "totals", "h2h"}:
@@ -74,8 +74,11 @@ def _market_status(name: str, market: Any, league: str) -> str:
         return "invalid"
     if not _aware_datetime(market["fetched_at"]):
         return "invalid"
-    if market["fetched_at"] > dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=1):
+    now = dt.datetime.now(dt.timezone.utc)
+    if market["fetched_at"] > now + dt.timedelta(minutes=1):
         return "invalid"
+    if max_age_seconds is not None and (now - market["fetched_at"]).total_seconds() > max_age_seconds:
+        return "stale"
     draw = market.get("price_draw")
     if draw is not None and not _valid_price(draw):
         return "invalid"
@@ -84,7 +87,7 @@ def _market_status(name: str, market: Any, league: str) -> str:
     return "ok"
 
 
-def _response_status(category: str, data: Any, params: Optional[dict] = None) -> str:
+def _response_status(category: str, data: Any, params: Optional[dict] = None, max_age_seconds: Optional[int] = None) -> str:
     """Validate normalized provider output without changing the public CallResult API."""
     if data is None or data == []:
         return "empty"
@@ -108,7 +111,7 @@ def _response_status(category: str, data: Any, params: Optional[dict] = None) ->
         if not isinstance(item.markets, dict) or not item.markets:
             return "incomplete"
         for name, market in item.markets.items():
-            status = _market_status(str(name), market, league or item.league.lower())
+            status = _market_status(str(name), market, league or item.league.lower(), max_age_seconds)
             if status != "ok":
                 return status
     return "ok"
@@ -168,7 +171,7 @@ class ProviderRegistry:
             age = max(0, int(time.time() - hit["at"]))
             if age <= ttl:
                 cached_data = _dec(hit["data"])
-                cache_status = _response_status(category, cached_data, params)
+                cache_status = _response_status(category, cached_data, params, ttl)
                 if cache_status == "ok":
                     logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
                     return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
@@ -181,7 +184,7 @@ class ProviderRegistry:
             try:
                 self._throttle(p)
                 data = p.get(**params)
-                response_status = _response_status(category, data, params)
+                response_status = _response_status(category, data, params, ttl)
                 if response_status != "ok":
                     raise SourceError(f"{p.name}: respuesta {response_status} para {category}")
                 ms = round((time.monotonic() - t0) * 1000)
@@ -199,7 +202,7 @@ class ProviderRegistry:
             age = max(0, int(time.time() - hit["at"]))
             if age <= ttl:
                 cached_data = _dec(hit["data"])
-                cache_status = _response_status(category, cached_data)
+                cache_status = _response_status(category, cached_data, params, ttl)
                 if cache_status == "ok":
                     logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
                     return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
