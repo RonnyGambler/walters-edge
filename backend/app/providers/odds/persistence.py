@@ -10,7 +10,6 @@ import hashlib
 import json
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Iterable
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -83,7 +82,11 @@ def _validate_market(market: ExecutableMarket) -> list[tuple[str, Decimal, Decim
     for name, value in required.items():
         if not isinstance(value, str) or not value.strip():
             raise OddsPersistenceError(f"{name} is required; unknown bookmaker identity is quarantined")
-    if len(market.raw_payload_hash) != 64 or any(c not in "0123456789abcdef" for c in market.raw_payload_hash.lower()):
+    if (
+        not isinstance(market.raw_payload_hash, str)
+        or len(market.raw_payload_hash) != 64
+        or any(c not in "0123456789abcdef" for c in market.raw_payload_hash.lower())
+    ):
         raise OddsPersistenceError("raw_payload_hash must be a SHA-256 hex digest")
     _aware_utc(market.observed_at, "observed_at")
     _aware_utc(market.received_at, "received_at")
