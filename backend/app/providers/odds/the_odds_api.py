@@ -10,7 +10,7 @@ from ... import cache
 from ...config import settings
 from ...ingest.base import SourceError
 from ...ingest.odds_api import SPORT_KEYS, OddsApi, spend_odds_credits
-from ..base import BaseProvider, NormalizedMatch
+from ..base import BaseProvider, NormalizedMatch, OddsObservation
 
 
 class TheOddsApi(BaseProvider):
@@ -48,7 +48,12 @@ class TheOddsApi(BaseProvider):
 
     def normalize(self, raw, league: str = "", **_):
         now = dt.datetime.now(dt.timezone.utc)
-        return [NormalizedMatch(league=league, source=self.name, fetched_at=now, **self.api._normalize(ev)) for ev in raw]
+        out = []
+        for ev in raw:
+            normalized = self.api._normalize(ev)
+            normalized["observations"] = [OddsObservation(**item) for item in normalized.get("observations", [])]
+            out.append(NormalizedMatch(league=league, source=self.name, fetched_at=now, **normalized))
+        return out
 
     def health_check(self) -> bool:
         return isinstance(self.api.http.get("sports", {"apiKey": settings.odds_api_key}), list)   # gratis
