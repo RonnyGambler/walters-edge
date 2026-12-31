@@ -108,3 +108,53 @@ El selector separa candidatos con Delta >= 1.5 de candidatos con Delta < 1.5. En
 Completar el grafo de escritores/lectores: buscar cada escritura de `Prediction`, `RatingRec`, `ShadowPrediction`; cada llamada a `evaluate`, `apply_platt`, `no_vig_probs`, `edge_pct`, `stake_decision`; y cada lectura en API/UI/ledger. Después definir el contrato canónico con ejemplos válidos e inválidos por mercado.
 
 **Estado:** auditoría estática inicial. No se han modificado módulos de runtime, modelos de DB, migraciones, predicciones, calibradores ni stakes.
+
+
+## 8. Hallazgos ampliados — grafo de escritores/lectores (31-12-2026)
+
+### A8 — La identidad de cuota y predicción no queda vinculada de forma suficiente (P1)
+- `OddsSnap` tiene unicidad `(match_id, market)` y conserva `line`, `price_home`, `price_away`, `price_draw`, `best_home`, `best_away`, `n_books` y `fetched_at`; no conserva en este modelo una identidad explícita de casa/libro ni un identificador de snapshot.
+- `Prediction` tiene unicidad `(match_id, market)`, conserva `side`, probabilidades, edge y detalle, pero no tiene columnas explícitas para línea, cuota seleccionada, book, timestamp de cuota, ID de snapshot ni versión del motor.
+- `api/top5.py::build_candidates` hace join lógico por partido/mercado: obtiene la predicción y luego toma precio de la última `OddsSnap` para el mismo mercado. La probabilidad/edge persistida puede proceder de un estado anterior al precio mostrado.
+- `pipeline.py::upsert_odds` evita retrocesos de timestamp, pero actualiza una fila mutable por partido/mercado; no crea historial inmutable de cada observación.
+
+**Impacto:** no está demostrado que cuota, selección, línea, probabilidad de mercado y edge compartan casa, línea y cutoff. El Top5 puede mostrar una cuota actual junto a un edge previamente calculado. Es un bloqueo para tratar el edge como una magnitud reproducible.
+
+### A9 — Top5 no aplica un rechazo duro por edad de la cuota (P1)
+`build_candidates` calcula `age_minutes` usando timestamps de OddsSnap y otros datos. Sin embargo, `_prediction_is_current` comprueba la edad de `Prediction.updated_at`, no la edad individual de la cuota. El selector transforma la frescura en un componente gradual de confidence; no existe en la ruta revisada un gate explícito que rechace siempre una cuota fuera de un máximo contractual.
+
+**Impacto:** una predicción recién actualizada puede acompañarse de una cuota antigua. Definir freshness por fuente y snapshot, y fallar cerrado cuando el precio no sea utilizable.
+
+### A10 — El writer legacy y el registro versionado comparten entidades, con protección parcial (P1)
+`pipeline.py::_save_pred` escribe `Prediction` y, cuando recibe `m`, también llama a `_log_model_pred`. El writer legacy deja `ModelPrediction.engine_version = None`; además evita reemplazar filas que ya tengan versión. El comentario del helper indica que existe un writer WaltersCore que lo llama sin `m`, pero su ubicación/alcance debe localizarse por separado antes de concluir cuál ruta se ejecuta en cada deporte.
+
+**Impacto:** el versionado en la tabla de auditoría es una barrera parcial contra sobrescritura, pero no demuestra por sí solo qué writer controla cada Prediction visible ni que `Prediction` esté sincronizada con la fila versionada.
+
+### A11 — La selección Top5 puede relajar el umbral de Delta para completar cupo (P1)
+El selector primero prioriza `delta >= 1.5`, después permite un tercer pick del mismo deporte para completar el tamaño y finalmente añade candidatos `delta < 1.5` con warning de baja confianza, siempre que pasen los demás gates. Luego calcula units y descarta unidades por debajo del mínimo.
+
+**Impacto:** la cantidad objetivo puede influir en el estándar de selección. Se mantiene como requisito que 0–4 picks válidos sea un resultado normal y que no se relaje evidencia para llenar cinco.
+
+### A12 — RatingRec sigue sin guardar procedencia/versionado suficiente (P1)
+El modelo `RatingRec` conserva team, sport, rating, index y `as_of`; no conserva en esa entidad versión del motor, ventana, número de partidos, fuentes ni configuración. El productor observado `recompute_ratings` calcula con partidos de hasta 420 días y llama a `WaltersEngine.power_ratings`.
+
+**Impacto:** reconstrucción histórica y comparación de ratings por versión/cutoff son limitadas. No alterar la fórmula hasta completar mapa de consumidores y definir una persistencia compatible.
+
+## 9. Contrato mínimo de identidad de mercado (propuesta para evaluación, no implementada)
+Toda decisión operativa deberá poder enlazar, como mínimo:
+- `match_id`, sport, league, market_type y outcome/selection.
+- Línea exacta y convención de signo cuando aplique.
+- Precio decimal utilizado y book/provider; mercado/fixture IDs externos cuando existan.
+- `odds_observed_at`, `prediction_cutoff`, `predicted_at` y `valid_until`.
+- `engine_id/version`, calibrator_id/version y dataset/calibration provenance.
+- `p_raw`, `p_cal`, `p_market_no_vig`, método no-vig, `edge_pct`.
+- Estado de cobertura/frescura y flags de abstención.
+- Regla de settlement aplicable y resultado final versionado.
+
+Este contrato no debe imponerse con migración hasta localizar todos los writers/readers, evaluar compatibilidad y diseñar tests de paridad y rollback.
+
+## 10. Próxima inspección
+1. Localizar el writer WaltersCore citado en `_save_pred` y mapear exactamente cómo sincroniza `Prediction` y `ModelPrediction`.
+2. Auditar `OddsSnap` normalización/provider mapping: si `price_home/away` son comparables, cómo se elige book y cómo se determina línea/selección.
+3. Inspeccionar todas las lecturas de Prediction y OddsSnap en API, UI, combo, calibración y ledger.
+4. Auditar liquidación: `settle_predictions` actual contempla totals, spread y h2h con win/loss/push; verificar líneas asiáticas, void y mercados de tres resultados antes de ampliar mercados.
