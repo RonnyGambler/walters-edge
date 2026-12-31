@@ -14,13 +14,13 @@ UTC = dt.timezone.utc
 NOW = dt.datetime(2026, 12, 31, 12, 0, tzinfo=UTC)
 
 
-def obs(outcome, price, *, market="h2h", book="book-a", line=None,
+def obs(outcome, price, *, outcome_name=None, market="h2h", book="book-a", line=None,
         payload="a" * 64, observed=NOW, received=NOW, period="provider_default"):
     return OddsObservation(
         provider="test-provider", provider_event_id="event-1",
         bookmaker_key=book, bookmaker_title=book.title() if book else None,
         market_key=market, period=period, outcome_key=outcome,
-        outcome_name=outcome.title(), line=line, odds_decimal=price,
+        outcome_name=outcome_name or outcome.title(), line=line, odds_decimal=price,
         observed_at=observed, received_at=received, raw_payload_hash=payload,
         normalizer_version="test-v1",
     )
