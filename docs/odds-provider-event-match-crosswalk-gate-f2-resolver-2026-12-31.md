@@ -1,6 +1,6 @@
 # Gate F2 — resolver offline de evento proveedor a Match canónico (31 dic 2026)
 
-Estado: implementación pura y suite offline escritas; CI aún no disponible/verificada para el SHA de esta entrega. Sin integración DB, migración ni conexión a ingestión.
+Estado: resolver endurecido y 18 pruebas offline escritas; GitHub Actions sigue sin devolver runs/status checks para los commits de código. Sin integración DB, migración ni conexión a ingestión.
 
 ## Implementación
 
@@ -20,14 +20,14 @@ API pura:
 4. Cross-provider sólo puede resolverse con IDs de equipo ya mapeados al mismo Team canónico, mismo orden home/away, sport/league, neutralidad y kickoff dentro de tolerancia.
 5. No usa nombres, similitud textual, kickoff por sí solo ni inversión home/away.
 6. Más de un candidato compatible o más de un mapping exacto se marca ambiguous.
-7. Un ID exacto con metadatos contradictorios se rechaza; no cae silenciosamente a heurística alternativa.
+7. Un ID exacto con metadatos contradictorios se rechaza; no cae silenciosamente a heurística alternativa.\n9. Se valida el conjunto completo de candidatos antes de resolver: Match ID positivo, sport/league, kickoff aware, IDs canónicos distintos y neutralidad booleana. Un candidato malformado no se ignora para fabricar una coincidencia única.\n10. La identidad exacta provider/event debe estar completa o ausente; una identidad parcial o vacía se rechaza. IDs locales duplicados en el inventario se marcan ambiguos.
 8. El módulo no persiste nada ni crea por sí mismo mappings de proveedor a equipo. Esa evidencia debe venir de una fuente verificada externa al resolver.
 
 ## Pruebas escritas
 
 Archivo: `backend/tests/test_provider_event_match_resolution.py`
 
-15 tests offline:
+18 tests offline:
 - resolución cross-provider con IDs canónicos verificados;
 - resolución por ID exacto registrado;
 - identidad provider/event incompleta;
@@ -42,7 +42,7 @@ Archivo: `backend/tests/test_provider_event_match_resolution.py`
 - mapping exacto duplicado;
 - metadatos contradictorios para ID exacto;
 - tolerancia negativa;
-- IDs de equipo inválidos.
+- IDs de equipo inválidos;\n- candidato malformado junto a candidato válido;\n- identidad provider/event parcial;\n- ID local Match duplicado.
 
 ## Limitaciones / bloqueos explícitos
 
@@ -61,3 +61,4 @@ Los dos archivos se recuperaron desde la rama `staging/p0-security` tras su crea
 - no se declara validación local.
 
 No hubo cambios en `main`, merge, deploy, migración, DB compartida, provider calls, backfills ni consumo de créditos.
+\n\n## Gate F2.1 — hardening (31 dic 2026)\n\n- Se endureció `resolve_provider_event` para validar todos los candidatos antes de matching; registros malformados ahora rechazan el lote completo en vez de ignorarse.\n- Se añadieron controles para `match_id` duplicado, identidad exacta provider/event parcial/vacía y metadata canónica inválida.\n- Se añadieron 3 regresiones (18 pruebas totales).\n- Commit código/tests: `f61ae245af615e3faa7402ceae488155271135dc`.\n- Workflow revisado: `.github/workflows/backend-tests.yml` incluye `backend/**` para push a `staging/p0-security` y pull_request. Aun así, GitHub devolvió cero workflow runs y cero status checks para el SHA; causa no determinada.\n- No se declara ejecución local ni CI verde. No hay DB, migración, provider call, backfill, gasto, merge o deploy.\n
