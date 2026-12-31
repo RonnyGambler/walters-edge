@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T22:38:17Z",
+ "generated": "2026-12-31T23:41:10Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -8,9 +8,9 @@
   "CLV \"fresco\" = la última línea guardada es de ≤20 min antes del inicio; el CLV general usa la última captura (hasta ~30 min antes).",
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
- "sellados": 6356,
+ "sellados": 6442,
  "nuevos_en_esta_ejecucion": 0,
- "pendientes_apostaria": 549,
+ "pendientes_apostaria": 555,
  "apostaria": {
   "liquidados": 11,
   "ganadas": 4,
@@ -29,21 +29,21 @@
   "clv_fresco_n": 2
  },
  "no_apostaria": {
-  "liquidados": 74,
-  "ganadas": 37.5,
-  "perdidas": 33,
-  "acierto": 0.5319,
+  "liquidados": 81,
+  "ganadas": 42.5,
+  "perdidas": 35,
+  "acierto": 0.5484,
   "ic95": [
-   0.4168,
-   0.6437
+   0.4379,
+   0.6543
   ],
   "unidades_apostadas": 0,
   "pnl_unidades": 0,
   "roi_pct": null,
-  "clv_medio_pts": -0.047,
-  "clv_n": 74,
-  "clv_fresco_pts": -0.35,
-  "clv_fresco_n": 20
+  "clv_medio_pts": -0.037,
+  "clv_n": 81,
+  "clv_fresco_pts": -0.241,
+  "clv_fresco_n": 27
  },
  "por_deporte": {
   "NBA": {
