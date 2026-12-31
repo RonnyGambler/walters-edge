@@ -350,3 +350,6 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Gates siguientes:** B modelo ORM + tests offline; C migración Alembic lineal; D escritor transaccional; E shadow persistence sin wiring Top5; F enlace exacto Prediction↔snapshot/selection/line/cutoff; G consumidores tras validación. Esta ronda solo documenta Gate A.
 
 **Estado:** 0 modelos ORM, 0 migraciones, 0 escritores, 0 tablas y 0 wiring runtime nuevos. No provider calls/backfills/créditos. No tests de persistencia escritos o ejecutados. No tocar main/merge/deploy/Cloudflare.
+
+
+**Ajuste de contrato:** The Odds API entrega los outcomes Home/Away como nombres reales de equipos. El helper ahora requiere home_name/away_name explícitos para convertirlos a home/away; sin crosswalk no construye mercado. Se añadió un noveno test offline. No existe aún mapping automático Match↔provider_event.
