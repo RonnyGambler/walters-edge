@@ -125,3 +125,22 @@ P1: JSON canónico/version namespace; separar capacidades calendario/odds; aclar
 Diseño y plan inicial completados. En el tramo posterior se implementó una primera parte del P0 en `backend/app/providers/registry.py` y se añadieron pruebas offline en `backend/tests/test_v2.py` (commits `d36d37ed1ca445b380546bea7c2ceb82df172bb5`, `430024e28a865b48e70d8f07ba30afe57b23a75f` y `a038b0d66d594421b87bf268acd041b222ccc865`). El registry ahora rechaza respuestas odds vacías, no reconocidas o sin mercados y continúa el fallback; reconstruye `NormalizedMatch` desde caché y valida entradas cacheadas antes de devolverlas.
 
 Esta implementación es parcial: aún no valida odds/outcomes/líneas/timestamps/book identity, no implementa los seis estados completos, ni versiona/canonicaliza la cache key. No se modificaron schema, migraciones, datos ni adaptadores de proveedores. Las pruebas añadidas no se han ejecutado localmente; GitHub Actions no muestra runs ni status checks para el HEAD documentado. No se afirma CI verde ni tests pasados. La continuidad y el detalle exacto están en la sección 15 de `docs/wolfedge-master-work-map-2026-12-31.md`. No se hicieron llamadas a APIs deportivas ni se consumieron créditos.
+
+
+## 11. Implementación P0 adicional — validación semántica de cuotas (31-12-2026)
+
+Se amplió `backend/app/providers/registry.py`:
+- Precios home/away/draw deben ser numéricos finitos, no booleanos y estrictamente mayores que 1.0.
+- Spread/totals requieren línea numérica finita.
+- Los mercados soportados por el validador son `spread`, `totals` y `h2h`; otro nombre se clasifica como `unsupported`.
+- `n_books` debe ser entero positivo.
+- El timestamp de mercado debe ser aware, no futuro y no superar el TTL de cuotas configurado.
+- Los campos temporales de evento requieren timezone.
+- `h2h` en ligas de Soccer conocidas requiere `price_draw`; NBA no hereda esa condición.
+- Se propagan parámetros y TTL al validar también la caché de fallback.
+
+Se añadieron tests offline para precios 1.0/cero/negativos/NaN/infinito/boolean/string, timestamp futuro, cuota más antigua que TTL y Soccer h2h sin empate. El fixture de mercado ahora incluye `n_books` y `fetched_at`.
+
+**Límites:** esto no valida todavía la identidad de bookmaker por outcome, consistencia de línea entre snapshots, mercado/periodo/selection ID, ni reglas de liquidación. La estructura actual de `NormalizedMatch` agrega precios y no conserva bookmaker-level rows; no se debe afirmar que esta validación resuelve esos problemas.
+
+**Ejecución:** se intentó obtener el repositorio para ejecutar `python -m unittest tests.test_v2`, pero el entorno de ejecución no pudo resolver `github.com`. Por tanto, las pruebas no se ejecutaron. GitHub Actions/status checks se consultarán para el SHA final; cero ejecuciones no equivalen a CI verde.
