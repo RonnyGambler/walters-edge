@@ -135,3 +135,10 @@ Gate E no:
 - Añadidos cuatro tests en `backend/tests/test_odds_shadow_persistence.py`: flag-off sin writes, aislamiento same-book/same-snapshot, retry idempotente y error DB shadow sin mutar DTO legacy.
 - El helper **no está conectado** al ProviderRegistry, ingestión, cache, tasks, API ni consumidores. No se ha ejecutado una invocación contra datos reales. Esto es un adaptador opt-in listo para pruebas controladas, no una integración activa.
 - Gate E queda parcial hasta CI verde en SHA final, revisión de logs/contadores y tests de cache hit/miss. No se ha aplicado migración a DB compartida ni se ha desplegado.
+
+
+## 11. Paridad de caché — pruebas añadidas (31-12-2026)
+
+- Añadido `backend/tests/test_odds_cache_observation_roundtrip.py` con dos pruebas: (1) respuesta fresca vs cache hit conserva `NormalizedMatch`, `OddsObservation`, todos los campos de observación y firma de agrupación ejecutable; (2) compatibilidad con DTO legacy cacheado sin campo `observations`, que se decodifica como lista vacía.
+- CI #1229 (run `53017538985`) terminó `success`: 881 passed, 17 warnings, 14 subtests passed. El run validó Gate E inicial sobre SHA `1420af579d651edf0ff39390a859907d4f57d995`, no las dos pruebas de paridad añadidas después.
+- CI #1230 (run `53018140395`) se encoló para el commit `556be7db740dfdca9c16c77183b1cefedc78d23f`; resultado pendiente. Gate E permanece parcial hasta ese resultado.
