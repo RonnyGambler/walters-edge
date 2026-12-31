@@ -6,6 +6,8 @@ del scheduler están pensados para respetarla; ajusta ODDS_REGIONS y los mercado
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
 import math
 from statistics import median
 from typing import Optional
@@ -105,7 +107,12 @@ class OddsApi:
     def _normalize(ev: dict) -> dict:
         home, away = ev["home_team"], ev["away_team"]
         spread_rows, h2h_rows, total_rows = [], [], []
+        observations = []
+        received_at = dt.datetime.now(dt.timezone.utc)
+        normalizer_version = "the-odds-api-v1"
         for bookmaker in ev.get("bookmakers", []):
+            bookmaker_key = bookmaker.get("key") if isinstance(bookmaker.get("key"), str) else None
+            bookmaker_title = bookmaker.get("title") if isinstance(bookmaker.get("title"), str) else None
             for market in bookmaker.get("markets", []):
                 key = market.get("key")
                 if key not in ("spreads", "h2h", "totals"):
@@ -121,6 +128,33 @@ class OddsApi:
                 outcomes = market.get("outcomes")
                 if not isinstance(outcomes, list):
                     continue
+                raw_fragment = json.dumps({"bookmaker": bookmaker, "market": market}, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+                raw_hash = hashlib.sha256(raw_fragment.encode("utf-8")).hexdigest()
+                market_name = {"spreads": "spread", "h2h": "h2h", "totals": "totals"}[key]
+                for outcome in outcomes:
+                    if not isinstance(outcome, dict) or not isinstance(outcome.get("name"), str) or not valid_price(outcome):
+                        continue
+                    point = outcome.get("point")
+                    line_value = float(point) if isinstance(point, (int, float)) and not isinstance(point, bool) and math.isfinite(float(point)) else None
+                    outcome_name = outcome["name"]
+                    normalized_outcome = outcome_name.strip().lower().replace(" ", "_")
+                    observations.append({
+                        "provider": "the_odds_api",
+                        "provider_event_id": str(ev.get("id", "")),
+                        "bookmaker_key": bookmaker_key,
+                        "bookmaker_title": bookmaker_title,
+                        "market_key": market_name,
+                        "period": "full_game",
+                        "outcome_key": normalized_outcome,
+                        "outcome_name": outcome_name,
+                        "line": line_value,
+                        "odds_decimal": float(outcome["price"]),
+                        "observed_at": updated,
+                        "received_at": received_at,
+                        "raw_payload_hash": raw_hash,
+                        "normalizer_version": normalizer_version,
+                    })
+
                 named = {
                     outcome.get("name"): outcome
                     for outcome in outcomes
@@ -199,7 +233,8 @@ class OddsApi:
                     "fetched_at": min(row[3] for row in same),
                 }
         return {"ext_id": ev["id"], "home": home, "away": away,
-                "kickoff": _parse_dt(ev["commence_time"]), "markets": markets}
+                "kickoff": _parse_dt(ev["commence_time"]), "markets": markets,
+                "observations": observations}
 
 
 def _avg(xs: list) -> Optional[float]:
