@@ -226,3 +226,12 @@ Detalle: `docs/p1-shadow-evaluation-boundaries.md`. Revisión estática solament
 - [ ] Validar prevención de leakage con pruebas sintéticas antes de usar datos reales.
 
 Detalle: `docs/p1-rolling-origin-evaluation-protocol.md`. Propuesta documental; no se ejecutaron evaluadores, consultas DB, proveedores ni backfills. No se modificó runtime, schema, migraciones, calibración, stakes o deployment.
+
+
+### P0 security posture — branch protection observation (31 Dec 2026)
+
+- [x] Refreshed GitHub branch metadata for `staging/p0-security`: GitHub reports `protected=false` and `protection.enabled=false` at this check.
+- [ ] Configure a branch ruleset/protection requiring CI and preventing force-push/deletion, after explicit owner approval and a review of the required checks.
+- [ ] Verify protection via GitHub API after configuration; do not infer it from repository visibility or PR status.
+
+This is a repository settings observation, not a code defect. No repository settings were changed. The current branch remains staging-only; PR #6 is still draft/open/unmerged.
