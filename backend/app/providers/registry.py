@@ -150,8 +150,9 @@ class ProviderRegistry:
                     logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
                     return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
                 logj("error", "provider_cache_rejected_unusable", category=category, provider=hit.get("provider", "unknown"), status=cache_status)
-            logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
-                 age_s=age, max_age_s=ttl, status="stale_rejected")
+            else:
+                logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
+                     age_s=age, max_age_s=ttl, status="stale_rejected")
         raise SourceError(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
 
     def health(self) -> dict:
