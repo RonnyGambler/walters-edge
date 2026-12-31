@@ -30,7 +30,7 @@ Separar snapshot de sus outcomes.
 | id | bigint PK | Identidad interna estable |
 | provider | varchar | No vacío |
 | provider_event_id | varchar | ID original del proveedor, no ID interno Match |
-| bookmaker_key | varchar nullable | Obligatorio para snapshot ejecutable |
+| bookmaker_key | varchar NOT NULL | Obligatorio en el ledger canónico; sin identidad va a cuarentena |
 | bookmaker_title | varchar nullable | Descriptivo, no identidad |
 | market_key | varchar | Clave canónica controlada |
 | period | varchar | Valor explícito; provider_default permitido |
@@ -43,7 +43,7 @@ Separar snapshot de sus outcomes.
 Restricción única de idempotencia propuesta:
 (provider, provider_event_id, bookmaker_key, market_key, period, observed_at, raw_payload_hash, normalizer_version).
 
-Si el proveedor no ofrece bookmaker key, conservar esa respuesta como no ejecutable en cuarentena/telemetría o tabla de ingestión separada. No colapsar varios bookmakers desconocidos bajo una identidad ficticia ni permitir que completen un mercado ejecutable.
+Si el proveedor no ofrece bookmaker key, conservar esa respuesta fuera del ledger canónico de snapshots identificados, en cuarentena/telemetría o tabla de ingestión separada. No colapsar varios bookmakers desconocidos bajo una identidad ficticia ni permitir que completen un mercado ejecutable. bookmaker_key es NOT NULL en odds_market_snapshots, evitando que NULL debilite la unicidad en PostgreSQL.
 
 ### 3.2 odds_observations
 
