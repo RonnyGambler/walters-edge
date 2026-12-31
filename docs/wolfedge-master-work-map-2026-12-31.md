@@ -334,3 +334,6 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **No tocado:** Top5, Prediction, OddsSnap, pipeline, ORM/schema/migraciones, main, merge, deploy, proveedores, backfills, créditos, activación de modelos/stakes o infraestructura Cloudflare. El helper aún no se integra en runtime ni persiste observaciones; no se declara resuelto el consumo de cuotas legacy.
 
 **Siguiente gate:** revisar diff/contrato y probar helper en CI; luego diseñar persistencia append-only e identidad exacta de snapshot antes de conectar cualquier Candidate/Prediction/Top5.
+
+
+**Cierre de esta ronda:** HEAD verificado `010fd12a724fdc4f9976917fb67820b6cd14721c`. PR #6 sigue abierto/draft/no fusionado y `mergeable=false`. Para este SHA se consultaron eventos `push` y `pull_request`: 0 workflow runs en ambos; 0 status checks. Las 8 pruebas de grouping siguen siendo pruebas escritas, no ejecutadas. El helper también descarta precios no finitos/no decimales válidos, líneas no finitas y timestamps naive. No se modificó `main` ni se hizo merge/deploy.
