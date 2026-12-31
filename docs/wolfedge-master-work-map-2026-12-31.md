@@ -424,3 +424,12 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - Gate D remains unclosed until the workflow completes successfully, including the PostgreSQL concurrency test. No claim of local test execution is made.
 - Current implementation count: 10 offline writer tests written, 1 optional PostgreSQL concurrency test written; all execution results remain pending.
 - No migration was applied; no shared database was touched; no ingestion, OddsSnap, Prediction or Top5 wiring was added. No provider calls, backfills, credits, main changes, merge, deploy, model/stake activation or Cloudflare changes.
+
+
+### 31 Dec 2026 — Gate D CI finding and correction; Gate E design
+
+- Workflow **#1223 / run 53016142954** completed on code/test SHA `34ecba5aaa9c5bef9e6eb8b3d1064a3b629d905d`: **failure — 880 passed, 1 failed, 14 subtests passed**. Migration and ledger-validation steps passed; failure was isolated to the new SQLite test assertion comparing a timezone-naive SQLite round-trip timestamp with an aware UTC datetime. The underlying idempotency behavior and row-count assertions were not reported as failing.
+- Corrected the test assertion to normalize SQLite's returned naive timestamp to UTC before comparison. Fix commit: `caca8b1eb1bffa3081b3454b5c7f7539b650a7f0`. This is a test portability correction; no production writer behavior changed.
+- A new Gate E design document was added: `docs/odds-shadow-integration-gate-e-2026-12-31.md`. It specifies an isolated default-off shadow hook, transaction/error semantics, observability, reconciliation and mandatory tests. Gate E remains blocked until Gate D passes CI.
+- At this update, no completed CI result for the corrected SHA `caca8b1eb1bffa3081b3454b5c7f7539b650a7f0` had yet been observed. Gate D remains open; no tests are claimed passed for that SHA.
+- No runtime integration, schema change, migration application, shared DB write, provider call, backfill, credit spend, main modification, merge, deployment, live activation or Cloudflare work was performed.
