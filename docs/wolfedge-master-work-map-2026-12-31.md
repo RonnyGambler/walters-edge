@@ -212,3 +212,12 @@ Existe una decisión de arquitectura/roadmap de migrar WolfEdge a Cloudflare má
 **Guardrails:** no se modificó main, no hubo merge/deploy, no se cambió infraestructura Cloudflare, no se tocaron datos, schema, migraciones, modelos, calibradores ni stakes.
 
 **Siguiente tramo:** diseñar un contrato de respuesta tipado por categoría y un plan de pruebas offline que exija: fallback solo con datos utilizables, equivalencia cache miss/hit, TTL/version namespace, validación de odds/outcomes/líneas/timestamps y distinción entre calendario sin cuotas y fallo de proveedor. Después de revisar ese diseño, implementar cambios mínimos y tests en staging.
+
+
+## 14. Diseño del contrato de proveedor y pruebas offline (31-12-2026)
+
+Se creó `docs/provider-response-contract-and-offline-test-plan-2026-12-31.md` (commit `a6d183c63c9ede3c5fd5a5d01986ad67e6d09696`).
+
+El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `incomplete`, `invalid` y `error`; define un envelope tipado/versionado; separa calendario de odds; fija invariantes de identidad, bookmaker, outcome, línea y temporalidad; exige equivalencia cache miss/hit; y especifica pruebas offline para fallback, DTO, claves de caché, mercados y contabilidad de créditos.
+
+**Decisión:** no se modificó runtime ni tests en esta fase. La implementación requiere validar compatibilidad con consumidores legacy y empezar con validadores puros y pruebas unitarias, sin llamadas de red ni gasto de créditos.
