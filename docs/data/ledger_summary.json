@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-31T01:56:27Z",
+ "generated": "2026-12-31T02:50:26Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,43 +11,43 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 4966,
-  "pendientes": 4738,
-  "liquidados": 227,
-  "ganadas": 111.0,
+  "registrados": 5039,
+  "pendientes": 4810,
+  "liquidados": 228,
+  "ganadas": 112.0,
   "perdidas": 105.5,
   "nulas": 6,
-  "acierto": 0.5127,
+  "acierto": 0.5149,
   "ic95": [
-   0.4465,
-   0.5785
+   0.4488,
+   0.5805
   ],
-  "unidades": -4.6,
-  "roi_pct": -2.03,
-  "clv_medio_pts": 0.062,
+  "unidades": -3.69,
+  "roi_pct": -1.62,
+  "clv_medio_pts": 0.061,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
-   "registrados": 1086,
-   "pendientes": 975,
-   "liquidados": 111,
-   "ganadas": 55,
+   "registrados": 1102,
+   "pendientes": 990,
+   "liquidados": 112,
+   "ganadas": 56,
    "perdidas": 56,
    "nulas": 0,
-   "acierto": 0.4955,
+   "acierto": 0.5,
    "ic95": [
-    0.4042,
-    0.5871
+    0.4089,
+    0.5911
    ],
-   "unidades": -6.0,
-   "roi_pct": -5.41,
-   "clv_medio_pts": 0.137,
+   "unidades": -5.1,
+   "roi_pct": -4.55,
+   "clv_medio_pts": 0.136,
    "disputados": 0
   },
   "referencia": {
-   "registrados": 3880,
-   "pendientes": 3763,
+   "registrados": 3937,
+   "pendientes": 3820,
    "liquidados": 116,
    "ganadas": 56.0,
    "perdidas": 49.5,
@@ -65,25 +65,25 @@
  },
  "por_deporte": {
   "NBA": {
-   "registrados": 93,
+   "registrados": 94,
    "pendientes": 13,
-   "liquidados": 80,
-   "ganadas": 41,
+   "liquidados": 81,
+   "ganadas": 42,
    "perdidas": 39,
    "nulas": 0,
-   "acierto": 0.5125,
+   "acierto": 0.5185,
    "ic95": [
-    0.4049,
-    0.6189
+    0.4114,
+    0.624
    ],
-   "unidades": -1.73,
-   "roi_pct": -2.16,
-   "clv_medio_pts": 0.163,
+   "unidades": -0.82,
+   "roi_pct": -1.01,
+   "clv_medio_pts": 0.16,
    "disputados": 0
   },
   "NFL": {
-   "registrados": 1007,
-   "pendientes": 976,
+   "registrados": 1022,
+   "pendientes": 991,
    "liquidados": 31,
    "ganadas": 14,
    "perdidas": 17,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 3784,
-   "pendientes": 3737,
+   "registrados": 3841,
+   "pendientes": 3794,
    "liquidados": 47,
    "ganadas": 20,
    "perdidas": 19.0,
@@ -334,25 +334,25 @@
   },
   {
    "registrados": 18,
-   "pendientes": 10,
-   "liquidados": 8,
-   "ganadas": 4,
+   "pendientes": 9,
+   "liquidados": 9,
+   "ganadas": 5,
    "perdidas": 2.5,
    "nulas": 1,
-   "acierto": 0.6154,
+   "acierto": 0.6667,
    "ic95": [
-    0.2729,
-    0.8721
+    0.3301,
+    0.8903
    ],
-   "unidades": 1.14,
-   "roi_pct": 14.2,
+   "unidades": 2.04,
+   "roi_pct": 22.72,
    "clv_medio_pts": 0.0,
    "disputados": 0,
    "fecha": "2026-12-30"
   },
   {
-   "registrados": 16,
-   "pendientes": 16,
+   "registrados": 17,
+   "pendientes": 17,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -369,8 +369,8 @@
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 85,
-   "pendientes": 85,
+   "registrados": 86,
+   "pendientes": 86,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -387,8 +387,8 @@
    "fecha": "2027-01-01"
   },
   {
-   "registrados": 2354,
-   "pendientes": 2354,
+   "registrados": 2381,
+   "pendientes": 2381,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -405,8 +405,8 @@
    "fecha": "2027-01-02"
   },
   {
-   "registrados": 2079,
-   "pendientes": 2079,
+   "registrados": 2112,
+   "pendientes": 2112,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -423,8 +423,8 @@
    "fecha": "2027-01-03"
   },
   {
-   "registrados": 129,
-   "pendientes": 129,
+   "registrados": 132,
+   "pendientes": 132,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
@@ -441,8 +441,8 @@
    "fecha": "2027-01-04"
   },
   {
-   "registrados": 65,
-   "pendientes": 65,
+   "registrados": 73,
+   "pendientes": 73,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,
