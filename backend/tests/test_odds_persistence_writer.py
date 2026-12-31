@@ -94,6 +94,14 @@ class OddsWriterTests(unittest.TestCase):
                 persist_executable_market(session, market)
             self.assertEqual(self.counts(session), (0, 0))
 
+
+    def test_non_string_payload_hash_fails_closed(self):
+        market = self.market(payload=None)
+        with Session(self.engine) as session:
+            with self.assertRaises(OddsPersistenceError):
+                persist_executable_market(session, market)
+            self.assertEqual(self.counts(session), (0, 0))
+
     def test_duplicate_outcome_fails_before_parent_insert(self):
         market = self.market(outcomes=(
             ("home", 2.1, None), ("home", 2.2, None), ("away", 3.2, None),
