@@ -17,7 +17,7 @@ from .. import cache as default_cache
 from ..config import settings
 from ..ingest.base import SourceError
 from ..logs import logj
-from .base import BaseProvider, NormalizedMatch
+from .base import BaseProvider, NormalizedMatch, OddsObservation
 
 
 def _enc(x):
@@ -35,8 +35,12 @@ def _dec(x):
         if set(x) == {"__dt__"}:
             return dt.datetime.fromisoformat(x["__dt__"])
         decoded = {k: _dec(v) for k, v in x.items()}
+        observation_fields = {"provider", "provider_event_id", "bookmaker_key", "bookmaker_title", "market_key", "period", "outcome_key", "outcome_name", "line", "odds_decimal", "observed_at", "received_at", "raw_payload_hash", "normalizer_version"}
+        if set(decoded) == observation_fields:
+            return OddsObservation(**decoded)
         dto_fields = {"ext_id", "league", "home", "away", "kickoff", "markets", "source", "fetched_at"}
-        if set(decoded) == dto_fields:
+        if set(decoded) in (dto_fields, dto_fields | {"observations"}):
+            decoded.setdefault("observations", [])
             return NormalizedMatch(**decoded)
         return decoded
     if isinstance(x, list):
@@ -110,6 +114,28 @@ def _response_status(category: str, data: Any, params: Optional[dict] = None, ma
             return "invalid"
         if not isinstance(item.markets, dict) or not item.markets:
             return "incomplete"
+        if not isinstance(item.observations, list):
+            return "invalid"
+        for observation in item.observations:
+            if not isinstance(observation, OddsObservation):
+                return "invalid"
+            required_text = (observation.provider, observation.provider_event_id, observation.market_key,
+                             observation.period, observation.outcome_key, observation.outcome_name,
+                             observation.raw_payload_hash, observation.normalizer_version)
+            if not all(isinstance(value, str) and value.strip() for value in required_text):
+                return "invalid"
+            if observation.bookmaker_key is not None and (not isinstance(observation.bookmaker_key, str) or not observation.bookmaker_key.strip()):
+                return "invalid"
+            if observation.bookmaker_title is not None and not isinstance(observation.bookmaker_title, str):
+                return "invalid"
+            if not _valid_price(observation.odds_decimal):
+                return "invalid"
+            if not _aware_datetime(observation.observed_at) or not _aware_datetime(observation.received_at):
+                return "invalid"
+            if observation.observed_at > now or observation.received_at > now:
+                return "invalid"
+            if observation.line is not None and not _finite_number(observation.line):
+                return "invalid"
         for name, market in item.markets.items():
             status = _market_status(str(name), market, league or item.league.lower(), max_age_seconds)
             if status != "ok":
