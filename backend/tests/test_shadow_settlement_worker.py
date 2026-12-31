@@ -116,3 +116,74 @@ def test_shadow_settlement_rejects_naive_cutoff():
     finally:
         db.close()
         engine.dispose()
+
+
+@pytest.mark.parametrize("limit", [0, -1, 5001, True, 1.5, "1", None])
+def test_shadow_settlement_rejects_invalid_batch_limit(limit):
+    engine, db = _session()
+    try:
+        with pytest.raises(ValueError, match="limit"):
+            settle_soccer_shadow_predictions(db, limit=limit)
+    finally:
+        db.close()
+        engine.dispose()
+
+
+def test_shadow_settlement_accepts_kickoff_exactly_at_cutoff():
+    engine, db = _session()
+    try:
+        cutoff = dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+        _seed_shadow(db, kickoff=cutoff)
+        assert settle_soccer_shadow_predictions(db, now=cutoff) == 1
+    finally:
+        db.close()
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "home_score,away_score",
+    [
+        (-1, 0),
+        (0, -1),
+        (1.5, 0),
+        (0, 1.5),
+        (True, 0),
+        (0, False),
+    ],
+)
+def test_shadow_settlement_skips_invalid_score_values(home_score, away_score):
+    engine, db = _session()
+    try:
+        _seed_shadow(db, home_score=home_score, away_score=away_score)
+        assert settle_soccer_shadow_predictions(
+            db, now=dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+        ) == 0
+    finally:
+        db.close()
+        engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "sport,market",
+    [
+        ("NBA", "1x2"),
+        ("SOC", "spread"),
+        ("SOC", "total"),
+    ],
+)
+def test_shadow_settlement_only_processes_soccer_1x2(sport, market):
+    engine, db = _session()
+    try:
+        _match, prediction = _seed_shadow(db)
+        prediction.sport = sport
+        prediction.market = market
+        db.commit()
+        assert settle_soccer_shadow_predictions(
+            db, now=dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+        ) == 0
+        db.refresh(prediction)
+        assert prediction.result is None
+        assert prediction.settled_at is None
+    finally:
+        db.close()
+        engine.dispose()
