@@ -146,3 +146,18 @@ El registro debe demostrar que la cuota seleccionada pertenece al mismo evento/m
 ## 11. Estado de la ronda
 
 Diseño documentado en staging/p0-security. No se añadieron modelos ORM, migraciones, tablas, escritores ni wiring runtime. No se modificó Prediction, OddsSnap, Top5, main ni infraestructura. Tests de persistencia todavía no escritos/ejecutados. No hubo provider calls, backfills ni créditos.
+
+
+## 12. Gate B — ORM y contrato relacional implementados (31-12-2026)
+
+**Implementación en staging:**
+- Se añadieron `OddsMarketSnapshot` y `PersistedOddsObservation` a `backend/app/models.py`, registradas en el `Base.metadata` ya importado por `db.init_db` y Alembic.
+- Snapshot: identidad única por provider/event/bookmaker/market/period/observed_at/raw hash/normalizer version; `bookmaker_key` obligatorio; índices de evento/mercado/tiempo y bookmaker/mercado/tiempo.
+- Observation: FK restrictiva al snapshot, fingerprint único por snapshot, unicidad outcome+line_key, precio decimal >1 y línea numérica nullable. `line_key` es obligatorio y representa NULL mediante un sentinel explícito para no depender de diferencias SQL en unicidad de NULL.
+- Se usa Numeric para línea y precio decimal, no Float.
+
+**Pruebas offline escritas:** `backend/tests/test_odds_ledger_models.py` cubre clave idempotente, hash distinto como nuevo snapshot, separación de bookmakers, unicidad de línea NULL, líneas alternativas del mismo outcome y rollback de padre+hijo ante precio inválido.
+
+**Inspección de compatibilidad:** ORM SQLAlchemy 2.0 declarativo; SQLite y PostgreSQL son dialectos contemplados por la aplicación y por las migraciones existentes. Alembic importa `app.models`, por lo que los modelos quedan registrados. La cadena actual incluye revisiones lineales `0001`–`0020`; la revisión `0020` ya implementa triggers append-only PostgreSQL/SQLite para otro ledger, patrón que debe reutilizarse y probarse en Gate C.
+
+**Límites:** no se añadió migración de cuotas, triggers de inmutabilidad, writer, relación con Prediction, backfill ni wiring de ingestión/Top5. El ORM por sí solo no impide UPDATE/DELETE; la inmutabilidad efectiva sigue pendiente de Gate C/D. Las pruebas nuevas están escritas, no ejecutadas ni confirmadas por CI.
