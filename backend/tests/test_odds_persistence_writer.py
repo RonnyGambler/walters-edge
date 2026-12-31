@@ -143,5 +143,34 @@ class OddsWriterTests(unittest.TestCase):
             self.assertEqual(self.counts(session), (1, 3))
 
 
+    def test_received_at_is_not_part_of_snapshot_identity(self):
+        later_received = NOW + dt.timedelta(minutes=5)
+        first_market = self.market()
+        second_market = self.market()
+        second_market = ExecutableMarket(
+            provider=second_market.provider,
+            provider_event_id=second_market.provider_event_id,
+            bookmaker_key=second_market.bookmaker_key,
+            bookmaker_title=second_market.bookmaker_title,
+            market_key=second_market.market_key,
+            period=second_market.period,
+            observed_at=second_market.observed_at,
+            received_at=later_received,
+            raw_payload_hash=second_market.raw_payload_hash,
+            normalizer_version=second_market.normalizer_version,
+            outcomes=second_market.outcomes,
+        )
+        with Session(self.engine) as session:
+            first, created_first = persist_executable_market(session, first_market)
+            session.commit()
+            second, created_second = persist_executable_market(session, second_market)
+            session.commit()
+            self.assertTrue(created_first)
+            self.assertFalse(created_second)
+            self.assertEqual(first.id, second.id)
+            self.assertEqual(second.received_at, NOW)
+            self.assertEqual(self.counts(session), (1, 3))
+
+
 if __name__ == "__main__":
     unittest.main()
