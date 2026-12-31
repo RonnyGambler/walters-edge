@@ -131,9 +131,6 @@ class Engine(unittest.TestCase):
         self.assertGreater(over_prob(3.0, 2.5), over_prob(1.0, 1.0))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_poisson_result_probabilities_are_symmetric_and_normalized(self):
         home, draw, away = result_probs(8.0, 1.0)
         away_swapped, draw_swapped, home_swapped = result_probs(1.0, 8.0)
@@ -141,3 +138,6 @@ if __name__ == "__main__":
         self.assertAlmostEqual(away, away_swapped, places=8)
         self.assertAlmostEqual(draw, draw_swapped, places=8)
         self.assertAlmostEqual(home + draw + away, 1.0, places=10)
+
+if __name__ == "__main__":
+    unittest.main()
