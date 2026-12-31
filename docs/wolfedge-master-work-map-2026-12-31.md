@@ -3,7 +3,7 @@
 **Repositorio:** `RonnyGambler/walters-edge`  
 **Rama de trabajo:** `staging/p0-security`  
 **PR:** #6 — abierto, draft, no fusionado; GitHub informa `mergeable=false`  
-**HEAD de staging verificado en la última comprobación:** `c9585ae4de72b38cda4839d9d5067a1cc708142e`
+**HEAD de staging verificado al cierre del Gate B:** `6cf59be184b1b316db3ad100735e4b08bf68a95d`
 
 Este documento es el índice de continuidad del trabajo. Debe actualizarse al cerrar cada bloque, cada hallazgo material y cada commit. El estado de CI se registra por SHA exacto; nunca se extrapola desde un commit anterior.
 
