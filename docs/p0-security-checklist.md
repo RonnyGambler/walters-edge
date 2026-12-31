@@ -174,3 +174,11 @@ La corrección solo modifica el test sintético. No se ha alterado el comportami
 - [ ] Diseñar y aprobar persistencia de observaciones de resultado, settlement events y revisiones append-only con provenance.
 
 Las pruebas verifican guardrails existentes en SQLite en memoria; no demuestran provenance completa ni habilitan re-settlement. Sin cambios de runtime, ORM o migración.
+### Follow-up — duplicate fixture sync evidence (31 Dec 2026)
+
+- [x] Tightened `build_soccer_coverage_evidence`: no sync row or missing canonical crosswalk remains `unknown`; more than one sync row for the same fixture is now `failed` under the API-Football-only evidence contract.
+- [x] Added a regression test proving duplicate sync rows fail closed in both affected team-history and league-baseline domains.
+- [ ] Confirm CI on the resulting code/test HEAD before treating this guard as validated.
+- [ ] Before any DB reader is wired, enforce the same provider/entity namespace in its query and return a consistent read-only snapshot; this pure builder cannot determine whether duplicate rows are legitimate across different providers.
+
+No ORM/schema, migration, provider call, backfill, DB reader, scheduler, endpoint, UI or live-model wiring was changed.
