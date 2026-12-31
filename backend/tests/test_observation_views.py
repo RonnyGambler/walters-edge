@@ -37,6 +37,20 @@ class ExecutableObservationViewTests(unittest.TestCase):
         self.assertEqual(markets[0].bookmaker_key, "book-a")
         self.assertEqual({item[0] for item in markets[0].outcomes}, {"home", "draw", "away"})
 
+
+    def test_provider_team_names_require_explicit_fixture_mapping(self):
+        rows = [
+            obs("home", 1.8, outcome_name="Arsenal FC"),
+            obs("draw", 3.4, outcome_name="Draw"),
+            obs("away", 4.5, outcome_name="Chelsea FC"),
+        ]
+        self.assertEqual(build_executable_markets(rows), [])
+        markets = build_executable_markets(
+            rows, home_name="Arsenal FC", away_name="Chelsea FC"
+        )
+        self.assertEqual(len(markets), 1)
+        self.assertEqual({item[0] for item in markets[0].outcomes}, {"home", "draw", "away"})
+
     def test_draw_from_another_book_does_not_complete_h2h(self):
         rows = [obs("home", 1.8), obs("away", 4.5), obs("draw", 3.4, book="book-b")]
         self.assertEqual(build_executable_markets(rows), [])
