@@ -378,3 +378,22 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - `backend/tests/test_odds_ledger_models.py`: helper de fingerprint corregido para usar SHA256 de 64 caracteres.
 
 **Guardrail:** migración escrita, no ejecutada sobre bases de datos reales. Tests escritos, no ejecutados ni confirmados por CI. No se creó writer ni se conectó ingestion; no se modificó Top5/Prediction/OddsSnap. La inmutabilidad sólo existirá en una base que haya aplicado 0021 correctamente. No hacer backfill ni llamadas a proveedores.
+
+
+
+## 23. Gate D — escritor transaccional append-only (31-12-2026)
+
+**Baseline:** PR #6 confirmó al inicio del bloque HEAD `707e942cbf0c1818843c073f259ea0e383757a4b` en `staging/p0-security`; PR abierto/draft/no fusionado/`mergeable=false`. Se revisaron DTO `OddsObservation`, `ExecutableMarket`, modelos ORM, migración 0021 y `SessionLocal/session_scope`. El encabezado de versiones anteriores de este mapa contiene un HEAD histórico; la referencia autoritativa de cada corte es el SHA confirmado en el registro de cierre más reciente.
+
+**Código añadido:**
+- `backend/app/providers/odds/persistence.py`: `persist_executable_market(session, market)`, validación fail-closed, fingerprint SHA-256, inserción snapshot+outcomes bajo SAVEPOINT, idempotencia y recuperación ante conflicto de identidad.
+- `backend/tests/test_odds_persistence_writer.py`: siete pruebas offline escritas para lote atómico, idempotencia, payload distinto, separación de casas, bookmaker desconocido, outcome duplicado y conflicto de contenido.
+- `docs/odds-append-only-persistence-design-2026-12-31.md`: Gate D y límites actualizados.
+
+**Comportamiento/limitaciones:** el escritor no actualiza ni elimina filas; el llamador conserva control de commit/rollback exterior. Si una identidad existente tiene un conjunto de outcomes distinto o incompleto, falla cerrado. No se integró con registry, ingestion, OddsSnap, Prediction o Top5. No se aplicó migración 0021. La carrera concurrente real PostgreSQL y rollback inducido durante inserción de hijos aún requieren pruebas específicas.
+
+**Validación y CI:** pruebas escritas, no ejecutadas. El estado de Actions/status checks debe consultarse para el SHA final; no se extrapola CI de commits anteriores.
+
+**Guardrails:** no se modificó `main`, no hubo merge/deploy, llamadas a proveedores, backfills, gasto de créditos, activación de modelos/stakes ni cambios Cloudflare.
+
+**Siguiente gate:** añadir pruebas de fallo SQL en inserción de hijos y concurrencia real (PostgreSQL opcional), inspeccionar el diff completo y verificar CI del SHA exacto. Después, Gate E sería shadow persistence aislada y sin conectar consumidores.
