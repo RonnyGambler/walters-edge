@@ -7,6 +7,7 @@ Orden por categoría = orden de registro. Un proveedor sin clave se salta sin co
 from __future__ import annotations
 
 import datetime as dt
+import math
 import threading
 import time
 from dataclasses import dataclass
@@ -48,7 +49,6 @@ def _aware_datetime(value: Any) -> bool:
 
 
 def _finite_number(value: Any) -> bool:
-    import math
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
@@ -101,10 +101,8 @@ def _response_status(category: str, data: Any, params: Optional[dict] = None) ->
     for item in data:
         if not all(isinstance(value, str) and value.strip() for value in (item.ext_id, item.league, item.home, item.away)):
             return "invalid"
-        if not _aware_datetime(item.kickoff) or item.kickoff > now:
-            # A future kickoff is normal; only timezone-naive timestamps are invalid.
-            if not _aware_datetime(item.kickoff):
-                return "invalid"
+        if not _aware_datetime(item.kickoff):
+            return "invalid"
         if not _aware_datetime(item.fetched_at) or item.fetched_at > now:
             return "invalid"
         if not isinstance(item.markets, dict) or not item.markets:
