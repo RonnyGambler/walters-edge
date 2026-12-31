@@ -132,7 +132,7 @@ class OddsApi:
                 raw_hash = hashlib.sha256(raw_fragment.encode("utf-8")).hexdigest()
                 market_name = {"spreads": "spread", "h2h": "h2h", "totals": "totals"}[key]
                 for outcome in outcomes:
-                    if not isinstance(outcome, dict) or not isinstance(outcome.get("name"), str) or not valid_price(outcome):
+                    if not isinstance(outcome, dict) or not isinstance(outcome.get("name"), str) or not isinstance(outcome.get("price"), (int, float)) or isinstance(outcome.get("price"), bool) or not math.isfinite(float(outcome.get("price"))) or float(outcome.get("price")) <= 1.0:
                         continue
                     point = outcome.get("point")
                     line_value = float(point) if isinstance(point, (int, float)) and not isinstance(point, bool) and math.isfinite(float(point)) else None
@@ -144,7 +144,7 @@ class OddsApi:
                         "bookmaker_key": bookmaker_key,
                         "bookmaker_title": bookmaker_title,
                         "market_key": market_name,
-                        "period": "full_game",
+                        "period": "provider_default",
                         "outcome_key": normalized_outcome,
                         "outcome_name": outcome_name,
                         "line": line_value,
