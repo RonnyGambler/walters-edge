@@ -135,6 +135,14 @@ La ruta versionada `backend/app/engine/pipeline.py::Data.rating` añade controle
 
 **Acción:** antes de sustituir el productor actual, definir un contrato canónico de rating con cutoff estricto, ventana/temporada explícitas, número y cobertura de partidos, tratamiento de localía neutral, shrinkage, orden determinista, versión de algoritmo/configuración y provenance de resultados. Mantener snapshots inmutables o una reconstrucción determinista por cutoff. SOC y NBA compartirán el contrato y los controles, pero conservarán escalas, features y estimadores propios. No activar el nuevo productor hasta comparar ambos en pruebas sintéticas y validar temporalmente los labels.
 
+### F-11 — Consumidores de ratings no comparten un gate de frescura (P1)
+
+La inspección de consumidores encontró tres comportamientos distintos: el motor versionado `Data.rating` exige rating del mismo deporte, `as_of` anterior al kickoff, antigüedad máxima de siete días y al menos cinco partidos previos; el resumen de equipo en `views.team_brief` expone el último rating sin mostrar su timestamp ni frescura; y `api/top5.py::build_candidates` comprueba principalmente que exista un `RatingRec` para ambos equipos al construir el campo de datos faltantes, sin validar allí su edad o versión. La tarea diaria `recalculate_ratings_and_top5` recalcula ratings y luego ejecuta el pipeline versionado y Top 5.
+
+**Impacto:** el payload explicativo y la etiqueta de completitud pueden dar una impresión de rating vigente aunque esas vistas no apliquen el mismo contrato temporal del motor. La predicción versionada sí tiene un control más estricto, pero las proyecciones de equipo y el indicador de datos faltantes no están alineados.
+
+**Acción:** un único lector/validador de rating debe devolver valor, versión, cutoff, edad y suficiencia de muestra. Las vistas deben mostrar procedencia/frescura o abstenerse de mostrarlo; Top 5 debe derivar su estado de completitud del mismo contrato, no de mera existencia de fila. No introducir gates nuevos en producción hasta acordar el contrato y cubrir sus casos con pruebas.
+
 ## 4. Evaluación por dimensión
 
 | Dimensión | Valoración | Motivo |
@@ -173,7 +181,7 @@ No combinar automáticamente un ajuste contextual con el modelo si no demuestra 
 - Añadir pruebas de paridad de payload para frontend y backend.
 
 ### P0 — Contrato de ratings (nuevo gate)
-- Trazar todos los productores y consumidores de `RatingRec` y confirmar el flujo ejecutado por cada tarea.
+- Trazar todos los productores y consumidores de `RatingRec` y confirmar el flujo ejecutado por cada tarea.\n- Unificar el gate de frescura/suficiencia entre motor, vistas y Top 5.
 - Especificar snapshots/versiones de rating reproducibles por cutoff; no reutilizar un rating recalculado hoy como si fuera histórico.
 - Mantener SOC/NBA aislados por deporte, con contratos compartidos de provenance y temporalidad.
 - Comparar el productor legacy y el candidato con fixtures sintéticos deterministas; no cambiar el productor operativo hasta superar los gates.
@@ -208,3 +216,7 @@ No se ejecutó backtest con datos reales, no se descargaron históricos, no se l
 ## Revisión adicional del productor de ratings (31 Dec 2026)
 
 La inspección directa de `recompute_ratings`, `WaltersEngine.power_ratings`, `RatingRec` y `Data.rating` confirma F-10. El helper `ratings_asof` corregido no es el productor operativo; el productor actual es el solver iterativo legacy. El nuevo contrato debe resolver primero la reproducibilidad histórica y la versionación, no limitarse a sustituir el algoritmo numérico. No se modificó código de predicción, modelo ORM, esquema, migraciones ni tareas; este commit solo amplía la auditoría.
+
+## Consumidores y cadencia de ratings (31 Dec 2026)
+
+La tarea `recalculate_ratings_and_top5` ejecuta `ingest_results`, liquidación, `recompute_ratings`, pipeline versionado `run_all` y generación de Top 5. Se verificaron consumidores en `views.team_brief` y `api/top5.py::build_candidates`; sus controles de frescura/explicación no son equivalentes a `engine.pipeline.Data.rating`. Esto amplía F-10 con F-11. Solo se modificó esta auditoría documental; no se cambió la ejecución de tareas ni el comportamiento de la página.
