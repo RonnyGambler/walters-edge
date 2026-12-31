@@ -433,3 +433,18 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - A new Gate E design document was added: `docs/odds-shadow-integration-gate-e-2026-12-31.md`. It specifies an isolated default-off shadow hook, transaction/error semantics, observability, reconciliation and mandatory tests. Gate E remains blocked until Gate D passes CI.
 - At this update, no completed CI result for the corrected SHA `caca8b1eb1bffa3081b3454b5c7f7539b650a7f0` had yet been observed. Gate D remains open; no tests are claimed passed for that SHA.
 - No runtime integration, schema change, migration application, shared DB write, provider call, backfill, credit spend, main modification, merge, deployment, live activation or Cloudflare work was performed.
+
+
+## 25. Gate D validado y Gate E — primer adaptador shadow (31-12-2026)
+
+**Gate D — CI:** workflow `Backend P0 tests` #1224 / run `53016824882` terminó `success` en SHA `caca8b1eb1bffa3081b3454b5c7f7539b650a7f0`. Se completaron PostgreSQL initialization, dependency installation, Alembic migrations, ledger validation y backend/ledger tests (incluida la prueba de concurrencia PostgreSQL). Esto valida Gate D en ese SHA exacto; no implica que el HEAD posterior esté validado.
+
+**Gate E — cambios añadidos en staging:**
+- `backend/app/config/settings.py`: bandera `odds_shadow_persistence_enabled=False`.
+- `backend/app/providers/odds/shadow_persistence.py`: helper opt-in `persist_normalized_match_shadow`; construye mercados solo mediante `build_executable_markets`, usa SAVEPOINT por mercado, no hace commit, no llama proveedores y no modifica `NormalizedMatch.markets`.
+- `backend/tests/test_odds_shadow_persistence.py`: cuatro tests escritos (flag-off, complete same-book snapshot, idempotencia y fallo DB aislado).
+- Contadores: observations seen, executable markets, snapshots created/idempotent, unassigned observations y persistence errors; logs sin etiquetas métricas de alta cardinalidad.
+
+**Límite importante:** el helper no está conectado a ProviderRegistry ni a la ruta de ingestión; no se ejecutó con datos reales. La bandera permanece default-off. No hay escrituras en DB compartida, migración aplicada, llamada a proveedor, backfill ni gasto de créditos. No se tocó Prediction/OddsSnap/Top5/Combinada, main, ni Cloudflare; no merge/deploy.
+
+**Estado de pruebas:** cuatro pruebas nuevas escritas; ejecución CI para el SHA final pendiente de observar. Gate E no está cerrado. Próximo paso: verificar Actions para el SHA más reciente, corregir fallos de tests, y solo después evaluar si la ruta de aplicación tiene un Session y un lifecycle seguros para una invocación shadow controlada; no conectar el hook a ingestión todavía.
