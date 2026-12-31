@@ -121,3 +121,6 @@ Tests offline añadidos:
 **Límites conocidos:** no hay persistencia append-only; el historial sigue limitado a la respuesta/cache vigente. No se ha añadido identificador de snapshot separado del hash; no hay validación de agrupación de mercado ejecutable ni resolución de reglas/periodo. Los campos legacy agregados siguen potencialmente mezclando casas. Top5 y Prediction continúan consumiendo OddsSnap agregado. No se afirma que haya una cuota ejecutable.
 
 **Validación:** cambios de código y tests comprometidos, pero no ejecutados localmente. Esperar CI para el SHA exacto antes de declarar tests aprobados. Sin schema/migraciones, provider calls, backfills, gasto de créditos, modelos, stakes, main, merge, deploy o Cloudflare.
+
+
+La suite offline inicial quedó ampliada a **7 casos nuevos**: cuatro en `test_odds_observations.py` y tres en `test_v2.py` (round-trip de cache, compatibilidad DTO histórico y rechazo de timestamp futuro). Son pruebas escritas, todavía no ejecutadas en CI.
