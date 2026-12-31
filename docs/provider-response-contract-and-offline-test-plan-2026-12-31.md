@@ -164,3 +164,5 @@ Se añadió `OddsObservation` y `NormalizedMatch.observations` opcional. TheOdds
 Tests offline nuevos cubren separación de books/outcomes, líneas de spread/totals, hash/timestamps, construcción tipada y cache round-trip. Pendiente ejecutar CI del SHA final.
 
 La extensión no cambia la autoridad de Top5/Prediction: OddsSnap y selección siguen usando agregados legacy. No se ha construido aún un mercado ejecutable por bookmaker, ni persistencia append-only o enlace exacto a predicción. No considerar resuelto el riesgo de mezclar casas en consumidores legacy.
+
+La cobertura añadida comprende 7 tests offline escritos, incluidos cache round-trip, compatibilidad de DTO legacy y rechazo de timestamps futuros. No se declaran aprobados hasta CI del SHA exacto.
