@@ -80,7 +80,7 @@ class OddsObservationTests(unittest.TestCase):
         ])
         rows = OddsApi._normalize(raw)["observations"]
         self.assertEqual({r["line"] for r in rows}, {2.5})
-        self.assertEqual({r["period"] for r in rows}, {"full_game"})
+        self.assertEqual({r["period"] for r in rows}, {"provider_default"})
         self.assertEqual({r["outcome_key"] for r in rows}, {"over", "under"})
 
     def test_adapter_builds_typed_observations(self):
