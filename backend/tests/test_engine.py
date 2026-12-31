@@ -133,3 +133,11 @@ class Engine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_poisson_result_probabilities_are_symmetric_and_normalized(self):
+        home, draw, away = result_probs(8.0, 1.0)
+        away_swapped, draw_swapped, home_swapped = result_probs(1.0, 8.0)
+        self.assertAlmostEqual(home, home_swapped, places=8)
+        self.assertAlmostEqual(away, away_swapped, places=8)
+        self.assertAlmostEqual(draw, draw_swapped, places=8)
+        self.assertAlmostEqual(home + draw + away, 1.0, places=10)
