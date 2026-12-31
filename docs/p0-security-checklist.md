@@ -419,3 +419,17 @@ La nota 4/10 del informe es una valoración de madurez técnica y coherencia aud
 - [ ] No habilitar NBA collector ni acciones automáticas de modelo/stake hasta cerrar sus gates.
 
 Detalle: `docs/p2-shadow-observability-readiness.md`. Auditoría estática y propuesta documental; sin collector/evaluator run, DB real, provider, backfill, schema, endpoint, scheduler, alert, calibration, stake, UI, deployment o merge.
+
+
+### CI follow-up — fórmula, ratings y distribución Poisson (31 Dec 2026)
+
+- [x] Workflow #1178 (run `52994597835`) pasó sobre test SHA `9567aae78f2ead317794e05f42025fd01cc09fe0`.
+- [x] Workflow #1179 (run `52994603738`) pasó sobre code/test SHA `cf76991b2e807d63a856986fdc4fef1e7773d0f1`: **834 passed, 1 warning, 7 subtests passed**. PostgreSQL initialization, migrations, ledger validation y suite backend/ledger completadas.
+- [x] Verificado que las dos regresiones nuevas están realmente dentro de las suites ejecutadas; no quedaron anidadas bajo `if __name__ == "__main__"`.
+- [x] La corrección Poisson quedó cubierta por el test de simetría, conservación de masa y normalización.
+- [x] La agregación semanal de `ratings_asof` quedó cubierta por test sintético.
+- [ ] Aclaración de integración: el helper `walters_core.ratings_asof` no es actualmente el productor de `RatingRec`; `backend/app/pipeline.py::recompute_ratings` usa `WaltersEngine.power_ratings`. La corrección del helper no cambia todavía la ruta operativa de ratings.
+- [ ] Unificar y validar el contrato de generación de ratings SOC/NBA antes de cambiar la fuente operativa.
+- [ ] Repetir CI si se modifica código/test después del SHA `cf76991b2e807d63e7ecf4b1b` (los commits posteriores de auditoría/checklist son documentación).
+
+CI #1179 valida el SHA de código/tests indicado, no los commits documentales posteriores. No se ejecutaron backtests reales ni se activaron modelos o calibraciones.
