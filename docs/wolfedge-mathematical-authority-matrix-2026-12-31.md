@@ -170,3 +170,58 @@ La inspección de `backend/app/engine/pipeline.py` localizó la ruta versionada 
 
 La ruta shadow SOC usa `record_shadow_prediction` en `backend/app/engine/shadow_predictions.py`, que valida temporalidad, identidad de motor y snapshots y persiste `ShadowPrediction` inmutable/idempotente por `(match_id, market, engine_version)`. Es un contrato de auditoría distinto, no evidencia de que Top5 consuma actualmente esa fila.
 
+
+
+## 12. Trazabilidad ampliada — API, selector y persistencia (31-12-2026)
+
+### A13 — Top5 sí bloquea predicciones viejas, pero no garantiza frescura de la cuota asociada (P1)
+Inspección de `backend/app/api/top5.py`:
+- `_prediction_is_current` exige `Prediction.units > 0`, `updated_at < kickoff` y edad de la predicción dentro de `settings.odds_stale_minutes`.
+- `build_candidates` carga las filas `OddsSnap` del partido y calcula `age_minutes` con el máximo de antigüedad entre odds y otras fuentes. Ese valor alimenta el score de confianza.
+- No hay en `build_candidates` un gate separado que exija que la `OddsSnap` seleccionada exista, sea pregame y esté dentro de su propia ventana máxima antes de construir el candidato. El selector solo exige `Candidate.odds is not None`.
+
+**Corrección de precisión respecto a A9:** existe gate duro de frescura para `Prediction.updated_at`; el hueco confirmado es la falta de gate duro independiente para el snapshot de cuota. No describirlo como ausencia de todo gate de frescura.
+
+### A14 — El precio elegido no cubre el outcome draw y no valida compatibilidad de línea (P1)
+- `_price(o, side)` devuelve `price_home` para home/over/yes y `price_away` para cualquier otro lado. No devuelve `price_draw` para `draw`.
+- En `build_candidates`, la línea se adjunta únicamente cuando `p.market == "totals"`; no se compara la línea de `Prediction.detail` o `ModelPrediction.line` con la línea de la cuota actual.
+- El modelo `OddsSnap` contiene un único registro mutable por `(match_id, market)`, sin identidad de book ni historial append-only de snapshots.
+
+**Impacto:** no se debe interpretar el precio mostrado como prueba de que el edge fue calculado con ese mismo precio/línea. El caso draw requiere contrato 1X2 de tres outcomes, no fallback a away.
+
+### A15 — Top5 y Combinada comparten el pool de candidatos legacy (P1)
+`backend/app/api/combo.py` construye candidatos mediante `build_candidates` y los pasa a `Top5Selector.select`; `backend/app/engine/combo.py::legs_from_pool` transforma el pool a legs usando cuota, probabilidad, edge y delta del Candidate. La Combinada, por tanto, hereda los mismos riesgos de procedencia y frescura de odds del Top5; no es una ruta independiente que valide snapshots.
+
+### A16 — El selector tiene abstención parcial, pero el orden de selección puede dejar huecos (P1)
+`Top5Selector.select` filtra primero por Delta, ventana, cuota presente, edge, calibración, completitud y confianza. Luego prioriza Delta ≥ 1.5, permite un tercer candidato del mismo deporte y finalmente añade Delta < 1.5 con advertencia. Calcula unidades después de construir `chosen`; si un candidato elegido no alcanza `min_units`, se descarta sin volver a llenar el hueco con el siguiente candidato elegible.
+
+**Impacto:** abstenerse de completar cinco sí es posible, pero el selector no implementa todavía una optimización global que vuelva a recorrer el pool después del filtro de unidades. Debe probarse el resultado esperado y documentarse la política de ranking/abstención.
+
+### A17 — ShadowPrediction tiene un writer inmutable separado, pero no es fuente de Top5 (P2)
+`backend/app/engine/shadow_predictions.py::record_shadow_prediction` valida cutoff/predicted_at pregame, snapshots no vacíos y números finitos; persiste idempotentemente por `(match_id, market, engine_version)` y rechaza retries con contenido distinto. La API Top5 inspeccionada sigue leyendo `Prediction`, no `ShadowPrediction`.
+
+**Impacto:** el writer shadow es una base de trazabilidad valiosa; no equivale a integración operativa ni autoriza presentar sus resultados como picks calibrados.
+
+### A18 — La ruta versionada valida odds/stake, pero el contrato de persistencia no cierra identidad de mercado (P1)
+`backend/app/engine/pipeline.py::validate_prediction_for_storage` valida probabilidades finitas/rango, cuota > 1, stake/units coincidentes, límites, calibración, completitud y edge schedule. `process` invalida odds ausentes, timestamps ausentes, futuros o más antiguos que `settings.odds_stale_minutes` antes de evaluar.
+
+**Impacto:** son guardrails importantes en el writer; no resuelven la identidad persistida de book/snapshot ni la unión posterior de Top5 entre Prediction y OddsSnap mutable. La corrección debe preservar esos guardrails y añadir trazabilidad, no reemplazarlos.
+
+## 13. Lectores confirmados y prioridades
+| Consumidor | Fuente | Campos consumidos | Observación |
+|---|---|---|---|
+| `api/top5.py::build_candidates` | Prediction + OddsSnap | side, delta, units, model_prob, implied_prob, edge, detail, odds actuales | Join lógico por match/market; no snapshot ID |
+| `api/combo.py` | `build_candidates` + Top5Selector | pool validado del Top5 | Hereda la misma procedencia |
+| `engine/combo.py::legs_from_pool` | Candidate | odds, model_prob, edge, delta, confidence | No reconstruye no-vig ni settlement |
+| `views.py::pred_dict` | Prediction | market, side, tip, delta, units, edge, model/market prob, reasoning/detail | Serializa campos persistidos; no debe recalcularlos |
+| UI `docs/js/ui.js` | payload Top5 | edge, confidence score, units | Presenta magnitudes recibidas; revisar todo el frontend legacy antes de retirar cálculos duplicados |
+| Walk-forward/calibration scripts | ModelPrediction | p_raw/result y fechas | Evaluación separada de Prediction visible; validar selección de filas/versiones antes de interpretar métricas |
+
+## 14. Decisiones técnicas inmediatas (sin migración todavía)
+1. Contrato de odds: snapshot identificable e inmutable, con provider/book, market/outcome, línea y timestamps; si el proveedor solo entrega consenso, registrarlo explícitamente como consenso y no inventar book.
+2. La predicción debe guardar referencia al snapshot exacto (o un hash/clave de observación verificable), odds usadas, línea y cutoff que generaron edge.
+3. Top5/Combo deben rechazar precio ausente, inválido, post-kickoff, futuro o stale de forma independiente de la edad de Prediction.
+4. Para 1X2, exigir tres precios/outcomes y no mapear draw a away. Mantener mercados no soportados en abstención.
+5. Después de definir el contrato, añadir tests unitarios para mismatch de línea, odds stale, draw, timestamps, retry/idempotencia y no-fill después de stake filter; solo entonces plantear migración incremental.
+
+**Límites de esta inspección:** revisión estática de los archivos indicados. No se ejecutaron tests ni CI en este paso; no se modificó runtime, esquema, migraciones, calibración, stakes ni datos. La rama de trabajo continúa siendo `staging/p0-security`.
