@@ -369,3 +369,21 @@ This is a pure in-memory contract only. It does not read/write the database, cal
 - [ ] No llamar endpoints ni consumir cuota deportiva hasta que se apruebe el presupuesto/credenciales y el test controlado.
 
 Ver `docs/p1-soccer-nba-provider-result-contract-research.md`. La investigación es documental; no se hizo ninguna llamada a API-Football/API-Sports ni se descargó dato deportivo.
+
+### Webflow — WolfEdge read-only site audit (31 Dec 2026)
+
+- [x] Located the connected Webflow site “WolfEdge” and inspected its saved site metadata and five pages.
+- [x] Ran saved-page SEO audit: 7 findings (Style guide missing title/description; missing JSON-LD on all five pages).
+- [x] Ran Home accessibility audit: 14 duplicate-ID findings in repeated component paths; component-level investigation required before changing any IDs.
+- [x] Ran site asset alt-text audit: 39/39 assets flagged missing alt text.
+- [x] Ran invalid CSS audit: zero findings.
+- [x] Ran saved-site script diagnostics: zero findings; this is not a load-time/Core Web Vitals/Lighthouse measurement.
+- [x] Inspected Home, Methodology, About and Legal Disclaimer component trees; documented placeholder fixtures/odds/analyst names, unverified prices/testimonial and incomplete legal page structure.
+- [x] Documented recommendation to keep Webflow as marketing/docs CMS and the custom WolfEdge app/backend as source of truth for data, models, settlement and authenticated product functions.
+- [ ] Reconcile demo placeholders and product claims against approved actual functionality before public release.
+- [ ] Complete and review the Legal Disclaimer before public publication.
+- [ ] Resolve duplicate IDs after component-level inspection; classify assets and add accurate alt text or mark decorative.
+- [ ] Decide Style guide indexing; add accurate page-specific structured data only where appropriate.
+- [ ] Inspect published pages/assets/fonts and run real performance measurements after an actual preview/live URL is available.
+
+Details: `docs/webflow-wolfedge-site-audit.md`. Read-only audit only. No Webflow content/settings/assets/domain/analytics/publish changes; no GitHub main/merge/deploy or model/provider changes.
