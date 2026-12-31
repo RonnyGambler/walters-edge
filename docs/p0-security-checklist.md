@@ -326,3 +326,5 @@ Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificaci√
 - NBA deterministic team ordering is not venue evidence; point MAE/RMSE must not be presented as home/away winner or market evaluation.
 - Existing feature availability controls remain useful; these findings do not invalidate them, but label lineage is a separate unresolved gate.
 - Next: approve market-specific label semantics and as-of views, then design read-only evidence query and synthetic tests. No runtime changes, migration, provider calls, backfill, live model or deployment.
+
+- Follow-up review of `soccer_xg_data.py` and `nba_efficiency_data.py` confirmed that both feature readers enforce pre-cutoff availability (SOC via `TeamStat.updated_at`; NBA via latest version with `observed_at < cutoff`). The unresolved asymmetry is primarily target-label lineage: mutable/current result labels versus historical as-of features. Details and correction are in `docs/p1-soccer-nba-temporal-label-audit.md`.
