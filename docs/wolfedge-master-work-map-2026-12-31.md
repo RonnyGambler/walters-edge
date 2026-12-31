@@ -459,3 +459,13 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 - Añadido `backend/tests/test_odds_cache_observation_roundtrip.py` (2 tests escritos): cache hit conserva DTO tipado, observaciones tipadas, igualdad de observaciones y agrupación ejecutable respecto a respuesta fresca; DTO legacy sin `observations` sigue decodificando con lista vacía.
 - Commit de tests `556be7db740dfdca9c16c77183b1cefedc78d23f`; CI #1230 / run `53018140395` está encolado. No declarar las pruebas de paridad ejecutadas hasta confirmar resultado.
 - No se modificó runtime en este tramo; no se conectó shadow al Registry/ingestión; flag sigue default-off; no se consultaron proveedores ni se tocaron DB compartidas.
+
+
+## 27. Gate E — ciclo transaccional y aislamiento por mercado; Gate F — crosswalk (31-12-2026)
+
+- Gate E amplió `backend/tests/test_odds_shadow_persistence.py` con dos regresiones: rollback externo elimina snapshot+observaciones; un fallo forzado en Book A no impide persistir Book B y no deja filas parciales de A.
+- CI **#1231 / run 53018722712** completó `success` en SHA `351b17250a71b1171e848ebc6096a1f0f6bbbfe5`. PostgreSQL initialization, Alembic migrations, ledger validation y backend/ledger tests (incluida concurrencia PostgreSQL) finalizaron correctamente. Gate E cuenta ahora con seis pruebas offline de adaptador validadas por CI; el helper sigue aislado y default-off.
+- Auditoría del flujo de identidad encontró que `ingest_odds()` usa el ID del proveedor como `Match.ext_id` al crear, pero `find_match()` puede reconciliar por equipos y kickoff ±14h; resultados Soccer pueden después adjuntar `fixture_id` de API-Football sin reemplazar el `ext_id` original. `Match.ext_id` no es, por tanto, una crosswalk universal ni demostrablemente namespaced por proveedor. No es seguro enlazar snapshots con Match mediante fuzzy matching o asumir igualdad de IDs.
+- Nuevo diseño: `docs/odds-provider-event-match-crosswalk-gate-f-2026-12-31.md` (commit `a1120bc4e31e8aec6fa88615f04792b45a19b664`). Propone tabla de crosswalk provider/event→Match con identidad namespaced, evidencia de resolución, FK restrictiva, resolución fail-closed y secuencia F1–F6. Es diseño solamente: no se añadió ORM/migración/runtime ni se hicieron llamadas o backfills.
+- Siguiente trabajo: inventariar para Soccer y NBA la procedencia real de IDs de evento y equipos, correcciones/reschedules y rutas de creación de Match; luego crear resolver puro offline. Migración y shadow mapping quedan bloqueados hasta que la evidencia de identidad sea demostrable.
+- Guardrails: no se modificó `main`; PR #6 continúa draft/abierto/no fusionado/no mergeable; no deployment, proveedor, backfill, crédito, activación de modelos/stakes ni Cloudflare.
