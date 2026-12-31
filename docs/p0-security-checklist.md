@@ -292,3 +292,17 @@ Detalle: `docs/multisport-reintegration-readiness.md`. Auditoría estática; sin
 - [ ] Cualquier cambio runtime/tests debe quedar validado por CI sobre su SHA exacto.
 
 Detalle: `docs/p1-soccer-nba-next-implementation-gates.md`. Auditoría estática; no se ejecutaron evaluadores, DB, proveedores, backfills ni migraciones. Sin schema/runtime/stakes/model activation/deployment/merge/main changes.
+
+
+### P1 SOC/NBA — matriz de pruebas sintéticas de evidencia (31 Dec 2026)
+
+- [x] Convertidos los gaps de labels/evidencia en una matriz de escenarios SOC y NBA sin proveedores ni datos reales: finality, resultados incompletos, correcciones tardías, conflictos, identidad revocada y retries.
+- [x] Separadas correcciones de box score NBA de correcciones de resultado; el venue permanece evidencia independiente y no inferible por orden de equipos.
+- [x] Definidos invariantes original-as-known/latest-approved y pruebas de leakage para lectores as-of.
+- [x] Definida matriz de equivalencia SQLite/PostgreSQL para timestamps, JSON null, idempotencia, locks y namespace uniqueness.
+- [ ] Aprobar reglas de mercado SOC 1X2 (regulación/ET/penaltis/awarded) y NBA (final/overtime/box score vs resultado).
+- [ ] Aprobar proveedores, namespaces, published_at/captured_at, licencia/retención y precedencia/conflict resolution.
+- [ ] Implementar tests sintéticos con TDD y reader read-only únicamente después de cerrar esas decisiones.
+- [ ] No implementar writer/migración hasta aprobar dominio, tests, constraints y rollback.
+
+Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificación documental; sin runtime/schema/migraciones, consultas DB, proveedor, backfill, gasto, modelo live ni deployment.
