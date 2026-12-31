@@ -316,3 +316,13 @@ Detalle: `docs/p1-soccer-nba-result-evidence-test-matrix.md`. Solo especificaciÃ
 - Keeps SOC 1X2 regulation/extra-time/penalty/awarded rules and NBA final/overtime/box-score/venue rules open for domain approval; no provider precedence is assumed.
 - No ORM, schema, migration, runtime reader/writer, endpoint, scheduler, provider call, backfill, real data, live model, stake, deployment, merge, or main-branch change.
 - Next gate: review and approve the domain decisions before designing a read-only evidence reader and implementing synthetic tests. Any implementation remains on `staging/p0-security` and must pass CI on its exact code SHA.
+
+## 31 Dec 2026 â€” SOC/NBA temporal label audit
+
+- Added `docs/p1-soccer-nba-temporal-label-audit.md` after static review of SOC walk-forward, SOC shadow evaluation, NBA walk-forward and their existing tests.
+- SOC walk-forward currently uses mutable `Match.home_score/away_score` labels; NBA walk-forward selects the latest currently stored observation per provider game/team before applying the target window. Neither provides historical label reconstruction by `known_at`.
+- SOC shadow evaluation checks forecast timestamp ordering but does not validate evidence provenance/finality/market semantics of the outcome label.
+- Evaluator naive-datetime normalization differs from strict timezone-aware reader/ingestion contracts; define one boundary contract and isolate SQLite normalization in persistence adapters.
+- NBA deterministic team ordering is not venue evidence; point MAE/RMSE must not be presented as home/away winner or market evaluation.
+- Existing feature availability controls remain useful; these findings do not invalidate them, but label lineage is a separate unresolved gate.
+- Next: approve market-specific label semantics and as-of views, then design read-only evidence query and synthetic tests. No runtime changes, migration, provider calls, backfill, live model or deployment.
