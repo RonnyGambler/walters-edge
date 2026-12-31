@@ -158,3 +158,15 @@ Este contrato no debe imponerse con migración hasta localizar todos los writers
 2. Auditar `OddsSnap` normalización/provider mapping: si `price_home/away` son comparables, cómo se elige book y cómo se determina línea/selección.
 3. Inspeccionar todas las lecturas de Prediction y OddsSnap en API, UI, combo, calibración y ledger.
 4. Auditar liquidación: `settle_predictions` actual contempla totals, spread y h2h con win/loss/push; verificar líneas asiáticas, void y mercados de tres resultados antes de ampliar mercados.
+
+
+## 11. Aclaración del writer versionado (inspección posterior)
+La inspección de `backend/app/engine/pipeline.py` localizó la ruta versionada descrita por el comentario de `pipeline.py::_save_pred`:
+- `run_pipeline/process` prepara y evalúa fixtures; el persistidor de la clase `Data` guarda `ModelPrediction` con `engine_version = cal.production_engine_version(sport)`, odds, probabilidades, edge, stake, flags y línea seleccionada.
+- El mismo módulo llama a `P._save_pred(...)` sin pasar `m`, lo que escribe la fila `Prediction` visible sin invocar el logger legacy `_log_model_pred`.
+- La ruta legacy `backend/app/pipeline.py::_save_pred(..., m=...)` evita reemplazar una fila `ModelPrediction` que ya tenga `engine_version`; si no existe fila versionada, registra una fila legacy con `engine_version=None`.
+
+**Conclusión refinada:** hay dos writers identificables, con una protección explícita para evitar que el legacy reemplace el registro versionado. Sin embargo, ambos convergen en la tabla `Prediction` de unicidad `(match_id, market)`; hace falta comprobar orden/orquestación, carrera entre writers y sincronía entre las filas `Prediction` y `ModelPrediction`. El registro versionado no elimina el problema A8: `Prediction` sigue sin enlazar explícitamente el snapshot de cuota consumido por Top5.
+
+La ruta shadow SOC usa `record_shadow_prediction` en `backend/app/engine/shadow_predictions.py`, que valida temporalidad, identidad de motor y snapshots y persiste `ShadowPrediction` inmutable/idempotente por `(match_id, market, engine_version)`. Es un contrato de auditoría distinto, no evidencia de que Top5 consuma actualmente esa fila.
+
