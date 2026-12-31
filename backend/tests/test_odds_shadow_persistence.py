@@ -73,7 +73,7 @@ class OddsShadowPersistenceTests:
             assert result.observations_seen == 4
             assert result.markets_executable == 1
             assert result.snapshots_created == 1
-            assert result.markets_rejected == 1
+            assert result.observations_unassigned == 1
             assert self.counts(session) == (1, 3)
             session.commit()
         assert item.markets == before
