@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     top5_hours: int = 36
     top5_interval_hours: int = 2
     soccer_shadow_interval_hours: int = Field(default=2, gt=0)  # SOC shadow collection cadence, independent of UI Top 5
+    odds_shadow_persistence_enabled: bool = False  # append-only bookmaker ledger; opt-in only, no consumer wiring
 
     # --- Autenticación (v6.1) ---
     jwt_secret: str = "CAMBIA-ESTO-por-un-secreto-largo-y-aleatorio"   # openssl rand -hex 32
