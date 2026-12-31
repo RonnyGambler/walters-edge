@@ -191,6 +191,14 @@ Se añadió `backend/app/providers/odds/persistence.py` con `persist_executable_
 - Calcula fingerprint SHA-256 determinista por identidad + outcome + línea + precio.
 - No actualiza ni elimina historia y deja commit/rollback de la transacción exterior al llamador.
 
-**Pruebas escritas:** `backend/tests/test_odds_persistence_writer.py` cubre lote padre+hijos, repetición idempotente, hash nuevo, separación de bookmakers, bookmaker desconocido, outcome duplicado y conflicto con observaciones diferentes. Son siete pruebas; no se han ejecutado localmente ni existe CI confirmado para estos commits.
+**Pruebas iniciales:** `backend/tests/test_odds_persistence_writer.py` cubría siete escenarios, sin ejecución.
 
-**Límites:** no se conectó el writer al registry, a ingestión, a OddsSnap, Prediction ni Top5. No se ejecutó la migración 0021 en ninguna base de datos. La prueba de concurrencia real entre sesiones/PostgreSQL y la verificación de rollback inducido por fallo SQL durante inserción de hijos quedan pendientes; el manejo de conflicto está implementado pero aún no validado bajo carrera real.
+### 14.1. Verificación adicional Gate D (31-12-2026)
+
+Se reforzó la validación del hash para rechazar tipos no string antes de medir su longitud. Se añadieron dos pruebas SQLite: rechazo de hash no textual y fallo SQL forzado en inserción de hijos mediante trigger, comprobando que el SAVEPOINT revierte también el snapshot padre. El archivo offline contiene ahora nueve pruebas.
+
+Se añadió `backend/tests/test_odds_persistence_postgres.py`: prueba de concurrencia con dos sesiones/hilos intentando persistir la misma identidad. Crea un schema PostgreSQL temporal, verifica que ambas llamadas obtienen el mismo snapshot y que queda un solo padre con tres hijos, y elimina el schema al terminar. Requiere PostgreSQL; no ejecuta migraciones ni escribe en tablas compartidas de la aplicación.
+
+**Estado de validación:** 9 pruebas SQLite escritas + 1 prueba de integración PostgreSQL escrita. No ejecutadas en este entorno; no hay workflow ni status check confirmado para el SHA final. La prueba concurrente debe ejecutarse en CI con PostgreSQL para validar de verdad el camino de colisión.
+
+**Límites restantes:** el writer sigue aislado y no está conectado al registry, ingestion, OddsSnap, Prediction ni Top5. La migración 0021 no se aplicó a ninguna base compartida. No se ha demostrado concurrencia real ni rollback en ejecución hasta que se ejecuten las pruebas.
