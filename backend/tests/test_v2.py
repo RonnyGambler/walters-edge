@@ -8,7 +8,7 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
-from app.providers.base import BaseProvider, NormalizedMatch                                      # noqa: E402
+from app.providers.base import BaseProvider, NormalizedMatch  # noqa: E402
 from app.providers.registry import ProviderRegistry
 from app.config.settings import settings                              # noqa: E402
 
