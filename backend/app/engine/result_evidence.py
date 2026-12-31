@@ -64,6 +64,7 @@ class ResultObservation:
             char not in "0123456789abcdefABCDEF" for char in self.payload_hash
         ):
             raise ValueError("payload_hash must be a 64-character SHA-256 hex digest")
+        object.__setattr__(self, "payload_hash", self.payload_hash.lower())
 
         if not isinstance(self.normalized_result, tuple) or not self.normalized_result:
             raise ValueError("normalized_result must be a non-empty immutable tuple")
@@ -73,8 +74,9 @@ class ResultObservation:
             if not isinstance(pair, tuple) or len(pair) != 2:
                 raise ValueError("normalized_result entries must be key/value pairs")
             key, value = pair
-            if not isinstance(key, str) or not key.strip() or key in seen:
+            if not isinstance(key, str) or not key.strip() or key.strip() in seen:
                 raise ValueError("normalized_result keys must be unique non-empty strings")
+            key = key.strip()
             if isinstance(value, bool) or not isinstance(value, (str, int, float)):
                 raise ValueError("normalized_result values must be scalar strings or numbers")
             if isinstance(value, float) and not math.isfinite(value):
@@ -142,9 +144,17 @@ def resolve_result_observations(
         version_groups.setdefault(key, []).append(row)
 
     for rows in version_groups.values():
-        hashes = {row.payload_hash for row in rows}
-        normalized = {row.normalized_result for row in rows}
-        if len(hashes) > 1 or len(normalized) > 1:
+        signatures = {
+            (
+                row.payload_hash,
+                row.status,
+                row.normalized_result,
+                row.provider_published_at,
+                row.event_effective_at,
+            )
+            for row in rows
+        }
+        if len(signatures) > 1:
             return ResultResolution(
                 "conflict", tuple(sorted(rows, key=lambda r: (_namespace(r), r.payload_hash))),
                 None, "same_namespace_version_has_conflicting_payload",
