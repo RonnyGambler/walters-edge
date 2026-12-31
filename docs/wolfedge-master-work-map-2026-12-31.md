@@ -306,3 +306,14 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Próximo paso:** terminar inventario de serializadores y consumidores; implementar DTO y normalizador puro offline con tests de no mezcla de books/outcomes/líneas/snapshots y compatibilidad cache miss/hit/DTO histórico. Solo después evaluar persistencia.
 
 **Verificación y guardrails:** PR #6 HEAD auditado `61d681a...`, abierto/draft/no fusionado/mergeable=false. Cero runs push/pull_request y cero status checks para ese SHA; tests no ejecutados. No main, merge, deploy, provider calls, backfills, créditos, schema, modelos, stakes ni Cloudflare fueron tocados.
+
+
+## 18. DTO de observaciones de cuotas — implementación inicial (31-12-2026)
+
+**Implementado en staging:** `OddsObservation` inmutable; `NormalizedMatch.observations` aditivo y default vacío; extracción outcome-level en `OddsApi._normalize`; conversión tipada en `TheOddsApi.normalize`; round-trip anidado en ProviderRegistry/cache; validación de precio y timestamps. Cada observación preserva provider/event, bookmaker key/title, market, outcome, line, decimal odds, observed_at, received_at, raw hash y normalizer version. Periodo se marca `provider_default` y no se infiere.
+
+**Tests añadidos:** `backend/tests/test_odds_observations.py` (books/outcomes, spread/totals lines, hash/timestamps y DTO) y prueba de round-trip cache en `backend/tests/test_v2.py`.
+
+**No implementado:** persistencia append-only, snapshot ID independiente, vista de consenso/ejecutable, enlace a Prediction/Top5, settlement, ni migración. El runtime tradicional sigue consumiendo los mercados agregados de OddsSnap; por tanto el defecto de ejecutabilidad del agregado legacy no queda resuelto por completo. No se cambió el comportamiento de selección/stake.
+
+**Validación:** cambios estáticos comprometidos; no se han ejecutado tests localmente. El resultado CI para el SHA final debe verificarse. No hubo llamadas a proveedor, gasto, backfill, schema, main, merge, deploy o Cloudflare.
