@@ -225,3 +225,59 @@ Inspección de `backend/app/api/top5.py`:
 5. Después de definir el contrato, añadir tests unitarios para mismatch de línea, odds stale, draw, timestamps, retry/idempotencia y no-fill después de stake filter; solo entonces plantear migración incremental.
 
 **Límites de esta inspección:** revisión estática de los archivos indicados. No se ejecutaron tests ni CI en este paso; no se modificó runtime, esquema, migraciones, calibración, stakes ni datos. La rama de trabajo continúa siendo `staging/p0-security`.
+
+
+## 15. Auditoría de normalización, persistencia y liquidación (31-12-2026)
+
+### A19 — Normalizador colapsa múltiples casas en una fila sin conservar identidad de book (P1)
+En `backend/app/ingest/odds_api.py::OddsApi._normalize`, los mercados se recorren por bookmaker, pero la salida agrega filas de distintas casas. Para h2h selecciona máximos independientes de home/away/draw; esos precios pueden proceder de casas diferentes y formar una combinación sintética que ninguna casa ofrece. Para spreads/totals usa la mediana de línea y promedia precios solo de filas exactamente iguales a esa línea. El output conserva `n_books`, no los IDs/nombres de las casas ni observaciones individuales.
+
+**Impacto:** un precio promedio o una combinación de mejores precios multi-book no puede atribuirse a una casa concreta. No usarlo para afirmar que una apuesta estaba disponible a ese precio. Separar consensus/fair-market de executable best-price y preservar el book por outcome.
+
+### A20 — Timestamp agregado usa la observación más antigua del conjunto (P1)
+El normalizador asigna `fetched_at=min(row[3])` para los rows usados en cada mercado. Esto es conservador para freshness, pero no indica qué timestamp corresponde a cada outcome/book. Al persistirse en un único `OddsSnap.fetched_at`, se pierde la temporalidad por observación.
+
+### A21 — OddsSnap es un estado mutable, no un historial de snapshots (P1)
+`backend/app/models.py::OddsSnap` tiene unique constraint `(match_id, market)`; `upsert_odds` actualiza esa fila in-place y solo evita retroceder si llega una respuesta con timestamp anterior. No conserva versión anterior, book, outcome identity ni un ID referenciable por Prediction. La protección contra respuestas retrasadas es útil, pero no es trazabilidad histórica.
+
+### A22 — Writer versionado de proveedor solo solicita spreads en The Odds API (P1)
+`backend/app/providers/odds/the_odds_api.py::fetch` consulta `markets=spreads` y una región (EU para ligas no NBA, US para NBA). El adaptador normaliza esos resultados, mientras `OddsApi.upcoming` del flujo legacy puede pedir h2h, spreads y totals. Son superficies de ingestión con alcance distinto; no asumir que todos los mercados están presentes ni que el mismo contrato se usa en cada ruta.
+
+### A23 — El ledger público de Python es spread-only y usa cuota supuesta (P1)
+`scripts/ledger.py` declara `ODDS_ASSUMED=1.909`, construye la evaluación con esa cuota para ambos lados y registra `market='spread'`. La liquidación implementa spread con quarter-lines y push; no es liquidación universal de h2h, 1X2, totals o BTTS. La propia fuente de línea puede ser ESPN/Odds API/estimada, pero el precio se declara supuesto.
+
+**Impacto:** resultados de este ledger no deben mezclarse con resultados de apuestas ejecutables a cuota real. Las unidades monetarias derivadas usan la cuota asumida, no el retorno realmente disponible. La CLV calculada allí es cambio de línea del spread, no CLV de precio/cuota.
+
+### A24 — Liquidación del ledger resuelve discrepancia por marcador, pero la identidad del fixture depende de matching de nombres/fecha (P2)
+`finals_for` compara equipos con `same()` (normalización textual y coincidencia por último token) y fecha dentro de 36 horas; consulta varias fuentes y marca disputado si los marcadores discrepan. Esto es una salvaguarda positiva, pero no usa fixture ID canónico en todas las fuentes y puede necesitar revisión en equipos con nombres similares, sedes neutrales o partidos reprogramados.
+
+### A25 — Ledger v2 es un segundo registro de sellos, no settlement completo independiente (P2)
+`scripts/ledger_v2.js` consume entradas de ledger Python, sella decisiones pregame usando `docs/top5.js`, y su cabecera declara límite de handicap; no reemplaza el ledger Python ni aporta cuotas históricas verificadas. Sus tests prueban idempotencia y resumen, pero la base de entrada conserva limitaciones del ledger v1.
+
+## 16. Contrato canónico de mercado — borrador verificable
+
+### Identidad mínima de observación
+Cada observación debe poder reconstruirse con: `provider`, `bookmaker_id` (o `consensus_id` explícito), `event_id` canónico, `market_type`, `period`, `participant/outcome`, `line` y convención/signo, `odds_decimal`, `observed_at`, `received_at`, `timezone`, `raw_payload_hash`, `normalizer_version`. No inventar bookmaker si el feed entrega consenso.
+
+### Semántica por mercado
+| Mercado | Outcomes | Línea | Settlement requerido |
+|---|---|---|---|
+| Soccer 1X2 | home, draw, away | null | 3-way: victoria local/empate/visitante; empate no se asigna a away |
+| Soccer totals | over, under | goles | entero: push; cuarto: half-win/half-loss; medio: win/loss |
+| Soccer Asian handicap | home, away | línea firmada por lado | split quarter-line, push y medias liquidaciones |
+| NBA spread | home, away | margen/puntos, convención documentada | win/loss/push; revisar OT y reglas book |
+| NBA total | over, under | puntos | win/loss/push; OT según mercado/book |
+| Moneyline | home/away; draw solo en 3-way | null | distinguir 2-way de 3-way; NBA moneyline 2-way no admite draw |
+
+### Invariantes de aceptación
+- La predicción referencia exactamente la observación o consensus snapshot que alimentó sus probabilidades y edge.
+- La línea de Prediction, Odds y settlement coincide en unidad, periodo, signo y reglas.
+- Todas las odds decimales son finitas y mayores que 1; timestamps timezone-aware, no futuros, pregame y dentro del TTL.
+- Para 1X2 se requieren tres outcomes coherentes o el mercado queda no disponible; nunca inferir draw desde away.
+- Precio ejecutable y consenso de mercado se representan como tipos distintos; no mezclar best-price multi-book con fair probability sin metodología explícita.
+- Settlement se basa en fixture/event ID y reglas de mercado/versiones; discrepancias quedan disputadas y no cuentan como ganadas/perdidas.
+- CLV compara misma casa (si aplica), mercado, outcome, línea y precio en timestamps definidos; line movement y price CLV son métricas distintas.
+
+**Próximo paso técnico:** localizar las funciones de transformación de `NormalizedMatch` en registry/cache y añadir tests aislados al normalizador: bookmaker mismatch, línea divergente, draw ausente, timestamp inválido/futuro, odds inválidas, y preservación de identidad. No cambiar el schema todavía; primero aprobar el contrato y demostrar compatibilidad.
+
+**Límites:** inspección estática de los archivos y tests existentes; no se ejecutaron tests ni se consumieron proveedores/créditos. Sin cambios runtime, schema, migraciones ni datos.
