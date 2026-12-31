@@ -1,0 +1,67 @@
+{
+  "fixture_set": "wolfedge-team-identity-f3a4-synthetic-v1",
+  "evidence_class": "synthetic_contract_test_only",
+  "warning": "These records are invented test vectors. They do not assert real provider-to-Team mappings.",
+  "cases": [
+    {
+      "sport": "SOC",
+      "provider": "api_football",
+      "provider_team_id": "33",
+      "canonical_team_id": 201,
+      "canonical_sport": "SOC",
+      "display_aliases": ["Manchester United", "Man United", "Man Utd"],
+      "games": [
+        {"provider_game_id": "soc-synthetic-001", "venue_role": "home", "evidence_ref": "synthetic://soc/001"},
+        {"provider_game_id": "soc-synthetic-002", "venue_role": "away", "evidence_ref": "synthetic://soc/002"}
+      ]
+    },
+    {
+      "sport": "SOC",
+      "provider": "api_football",
+      "provider_team_id": "40",
+      "canonical_team_id": 202,
+      "canonical_sport": "SOC",
+      "display_aliases": ["Liverpool", "Liverpool FC"],
+      "games": [
+        {"provider_game_id": "soc-synthetic-001", "venue_role": "away", "evidence_ref": "synthetic://soc/001"},
+        {"provider_game_id": "soc-synthetic-003", "venue_role": "home", "evidence_ref": "synthetic://soc/003"}
+      ]
+    },
+    {
+      "sport": "NBA",
+      "provider": "api_sports",
+      "provider_team_id": "161",
+      "canonical_team_id": 301,
+      "canonical_sport": "NBA",
+      "display_aliases": ["Boston Celtics", "Celtics"],
+      "games": [
+        {"provider_game_id": "nba-synthetic-001", "venue_role": "home", "evidence_ref": "synthetic://nba/001"},
+        {"provider_game_id": "nba-synthetic-002", "venue_role": "away", "evidence_ref": "synthetic://nba/002"}
+      ]
+    },
+    {
+      "sport": "NBA",
+      "provider": "api_sports",
+      "provider_team_id": "162",
+      "canonical_team_id": 302,
+      "canonical_sport": "NBA",
+      "display_aliases": ["Miami Heat", "Heat"],
+      "games": [
+        {"provider_game_id": "nba-synthetic-001", "venue_role": "away", "evidence_ref": "synthetic://nba/001"},
+        {"provider_game_id": "nba-synthetic-003", "venue_role": "home", "evidence_ref": "synthetic://nba/003"}
+      ]
+    }
+  ],
+  "non_resolvable_examples": [
+    {
+      "sport": "NBA",
+      "provider": "the_odds_api",
+      "provider_event_id": "odds-event-synthetic-001",
+      "home_team_name": "Boston Celtics",
+      "away_team_name": "Miami Heat",
+      "provider_team_ids": null,
+      "expected": "insufficient",
+      "reason": "Event ID and display names do not provide provider team identity."
+    }
+  ]
+}
