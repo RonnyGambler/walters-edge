@@ -8,7 +8,7 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import SourceError                                          # noqa: E402
-from app.providers.base import BaseProvider                                      # noqa: E402
+from app.providers.base import BaseProvider, NormalizedMatch                                      # noqa: E402
 from app.providers.registry import ProviderRegistry
 from app.config.settings import settings                              # noqa: E402
 
@@ -39,7 +39,12 @@ class MemStore:
 
 class Fake(BaseProvider):
     def __init__(self, name, fail=False, data=None):
-        self.name, self.category, self.fail, self.data = name, "odds", fail, data or [{"kickoff": NOW, "v": name}]
+        self.name, self.category, self.fail = name, "odds", fail
+        self.data = data if data is not None else [NormalizedMatch(
+            ext_id=name, league="x", home="Home", away="Away", kickoff=NOW,
+            markets={"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9}},
+            source=name, fetched_at=NOW,
+        )]
         self.calls = 0
 
     def fetch(self, **_):
@@ -83,7 +88,8 @@ class RegistryTests(unittest.TestCase):
         self.reg(Fake("a"), store=st).call("odds", league="x")                 # llena la caché
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st).call("odds", league="x")
         self.assertTrue(r.cached)
-        self.assertEqual(r.data[0]["kickoff"], NOW)
+        self.assertIsInstance(r.data[0], NormalizedMatch)
+        self.assertEqual(r.data[0].kickoff, NOW)
 
     def test_stale_cache_older_than_category_ttl_is_rejected(self):
         st = MemStore()
@@ -97,13 +103,57 @@ class RegistryTests(unittest.TestCase):
     def test_cache_within_category_ttl_is_allowed(self):
         st = MemStore()
         key = "prov:odds:hours=48,league=x"
-        st.d[key] = {"provider": "a", "at": 1000, "data": [{"v": "recent"}]}
+        st.d[key] = {"provider": "a", "at": 1000, "data": [{
+            "ext_id": "a", "league": "x", "home": "Home", "away": "Away",
+            "kickoff": {"__dt__": NOW.isoformat()},
+            "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9}},
+            "source": "a", "fetched_at": {"__dt__": NOW.isoformat()},
+        }]}
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
         with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds - 1):
             result = r.call("odds", league="x", hours=48)
         self.assertTrue(result.cached)
-        self.assertEqual(result.data[0]["v"], "recent")
+        self.assertIsInstance(result.data[0], NormalizedMatch)
+        self.assertEqual(result.data[0].source, "a")
         self.assertEqual(result.stale_seconds, settings.ttl_odds - 1)
+
+    def test_empty_primary_falls_back_to_secondary(self):
+        empty = Fake("empty", data=[])
+        secondary = Fake("secondary")
+        result = self.reg(empty, secondary).call("odds", league="x")
+        self.assertEqual(result.provider, "secondary")
+        self.assertEqual(empty.calls, 1)
+        self.assertEqual(secondary.calls, 1)
+
+    def test_incomplete_primary_falls_back_and_is_not_cached(self):
+        incomplete = NormalizedMatch(
+            ext_id="event", league="x", home="Home", away="Away", kickoff=NOW,
+            markets={}, source="incomplete", fetched_at=NOW,
+        )
+        primary = Fake("primary", data=[incomplete])
+        secondary = Fake("secondary")
+        store = MemStore()
+        result = self.reg(primary, secondary, store=store).call("odds", league="x")
+        self.assertEqual(result.provider, "secondary")
+        self.assertEqual(primary.calls, 1)
+        self.assertEqual(secondary.calls, 1)
+        self.assertEqual(store.status["primary"], False)
+        self.assertEqual(store.d["prov:odds:league=x"]["provider"], "secondary")
+
+    def test_fresh_incomplete_cache_is_rejected(self):
+        store = MemStore()
+        key = "prov:odds:league=x"
+        store.d[key] = {
+            "provider": "old", "at": 1000,
+            "data": [{"ext_id": "event", "league": "x", "home": "H", "away": "A",
+                      "kickoff": {"__dt__": NOW.isoformat()}, "markets": {},
+                      "source": "old", "fetched_at": {"__dt__": NOW.isoformat()}}],
+        }
+        secondary = Fake("secondary")
+        with patch("app.providers.registry.time.time", return_value=1001):
+            result = self.reg(secondary, store=store).call("odds", league="x")
+        self.assertEqual(result.provider, "secondary")
+        self.assertFalse(result.cached)
 
     def test_error_without_cache(self):
         with self.assertRaises(SourceError):
