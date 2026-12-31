@@ -319,3 +319,18 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Validación:** cambios estáticos comprometidos; no se han ejecutado tests localmente. El resultado CI para el SHA final debe verificarse. No hubo llamadas a proveedor, gasto, backfill, schema, main, merge, deploy o Cloudflare.
 
 **Cobertura de regresión añadida:** 7 tests offline escritos (4 para normalización bookmaker/outcome/line/hash/timestamps y DTO tipado; 3 para cache round-trip, DTO legacy y timestamp futuro). No ejecutados aún.
+
+
+## 19. Agrupación ejecutable vs consenso — helper puro (31-12-2026)
+
+**Implementado en staging:**
+- `backend/app/providers/odds/observation_views.py`: `ExecutableMarket`, `ConsensusMarketView`, `build_executable_markets` y `legacy_consensus_view`.
+- Identidad de grupo incluye provider/event/bookmaker/market/period/raw hash/observed_at/received_at/normalizer version.
+- Reglas completas same-book/same-snapshot para 1X2, spread y totals; bookmaker desconocido, grupo incompleto, duplicados, línea no compatible y timestamp/hash distinto no forman precio ejecutable.
+- Los agregados legacy quedan explícitamente tipados como `legacy_consensus`, `executable=False`.
+
+**Pruebas escritas:** `backend/tests/test_observation_views.py`, 8 casos offline. Junto con la etapa DTO previa, se han escrito 15 pruebas nuevas en total (7 DTO/cache + 8 grouping). No se han ejecutado localmente ni hay resultado CI confirmado para el HEAD actual.
+
+**No tocado:** Top5, Prediction, OddsSnap, pipeline, ORM/schema/migraciones, main, merge, deploy, proveedores, backfills, créditos, activación de modelos/stakes o infraestructura Cloudflare. El helper aún no se integra en runtime ni persiste observaciones; no se declara resuelto el consumo de cuotas legacy.
+
+**Siguiente gate:** revisar diff/contrato y probar helper en CI; luego diseñar persistencia append-only e identidad exacta de snapshot antes de conectar cualquier Candidate/Prediction/Top5.
