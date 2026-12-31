@@ -95,3 +95,11 @@ Estos controles son valiosos, pero no resuelven la procedencia temporal de los l
 ## No realizado
 
 No se modificó código, ORM, schema, migraciones, predicciones, modelos activos, proveedor, datos, scheduler, endpoint ni despliegue. No se ejecutó backfill ni evaluación con datos reales. No se afirma rendimiento, edge ni rentabilidad.
+
+## Aclaración adicional tras revisar los lectores de features
+
+La auditoría distingue ahora explícitamente feature-side y target-side:
+
+- **SOC features:** `load_verified_team_xg` y `load_verified_league_xg` filtran kickoff/fecha y `TeamStat.updated_at < cutoff`; verifican pares, score reconciliation, proveedor legacy API-Football y consistencia de venue/opponent. Es un control as-of útil para features, aunque sus labels siguen dependiendo de Match mutable.
+- **NBA features:** `load_nba_team_efficiency` y `load_nba_league_efficiency` rankean versiones conocidas antes del cutoff (`observed_at < cutoff`) y luego aplican game_date/status; esto protege las features contra correcciones futuras. En contraste, `evaluate_nba_walk_forward` selecciona la última versión actual para los targets sin cutoff histórico.
+- Por tanto, el hallazgo no es que los lectores de features filtren mal; el gap principal es la asimetría entre features históricas as-of y etiquetas históricas latest-current. El contrato de resultados debe cerrar esa asimetría sin debilitar los filtros existentes.
