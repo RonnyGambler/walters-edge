@@ -165,3 +165,24 @@ Existe una decisión de arquitectura/roadmap de migrar WolfEdge a Cloudflare má
 **Próximo tramo:** inspeccionar normalizadores de Odds API/API-Football, settlement, serializers y todos los consumidores UI/ledger; después redactar ejemplos válidos/ inválidos del contrato por spread, total, moneyline y 1X2. La migración futura a Cloudflare sigue siendo roadmap y no se inicia en esta fase.
 
 **Pruebas:** no ejecutadas en esta ronda. CI debe verificarse contra el SHA exacto de la rama; los cambios de esta ronda son documentación solamente.
+
+
+## 12. Ejecución — normalización de cuotas y liquidación (31-12-2026)
+
+**Matriz ampliada:** secciones 15–16; hallazgos A19–A25 y borrador del contrato canónico.
+
+**Resultados de auditoría:**
+- La normalización mezcla bookmakers: h2h toma máximos por outcome potencialmente de casas diferentes; spreads/totals agregan precios de filas de la línea mediana. No se preserva identidad por casa/outcome.
+- Timestamp agregado usa la observación más antigua, conservador pero insuficiente para reconstruir la temporalidad de cada selección.
+- OddsSnap se actualiza in-place con unique (match_id, market); no hay historial referenciable por Prediction.
+- El proveedor v2 TheOddsApi solicita spreads solamente; el flujo legacy puede pedir h2h/spreads/totals. No asumir paridad de cobertura.
+- Ledger Python es spread-only, usa cuota supuesta 1.909 y liquida quarter-lines; no constituye evidencia de retorno real ni CLV de precio.
+- Ledger v2 sella decisiones sobre el ledger Python y mantiene límite declarado de handicap.
+
+**Decisión:** distinguir explícitamente precio ejecutable, consenso y precio supuesto. No modificar esquema ni runtime hasta definir identidad de snapshot y probar normalizadores/settlement.
+
+**Contrato propuesto:** provider/book o consensus_id, event_id, market/period/outcome, línea/signo, cuota decimal, observed_at/received_at, raw hash y versión de normalizador; reglas de liquidación específicas por mercado.
+
+**Siguiente tramo:** inspeccionar registry, cache y conversiones de NormalizedMatch; revisar tests del normalizador y diseñar pruebas de invariantes antes de cualquier migración. Mantener SOC/NBA prioritarios y los demás deportes en roadmap. Cloudflare sigue como migración futura.
+
+**Verificación:** cambios solo documentales; no se ejecutaron tests/CI, no se llamaron proveedores ni se consumieron créditos.
