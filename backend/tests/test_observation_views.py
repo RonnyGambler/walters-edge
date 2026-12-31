@@ -2,6 +2,8 @@
 import datetime as dt
 import unittest
 
+import tests._shims  # noqa: F401,E402
+
 from app.providers.base import OddsObservation
 from app.providers.odds.observation_views import (
     build_executable_markets,
