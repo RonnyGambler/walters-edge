@@ -289,3 +289,20 @@ El diseño introduce seis estados explícitos: `ok`, `empty`, `unsupported`, `in
 **Verificación:** se inspeccionaron los archivos en el SHA de staging. Se intentó clonar para ejecutar `python -m unittest tests.test_v2`, pero la resolución de `github.com` falló en el entorno; no se ejecutaron pruebas. La semántica de la caché de fallback fue revisada para propagar params y TTL. Falta comprobar CI contra el SHA final.
 
 **Riesgos pendientes:** bookmaker identity y outcomes por bookmaker no existen en el DTO agregado; aún no se puede probar que los precios home/away/draw pertenezcan al mismo book/snapshot. Tampoco se valida settlement, periodos, selección/market IDs, consistencia de líneas alternativas o calibración. El validador actual es un gate estructural de cuotas, no una certificación de precio ejecutable ni una autoridad de liquidación.
+
+
+## 17. Preservación de observaciones de cuotas por bookmaker (31-12-2026)
+
+**Baseline de código auditado:** `61d681acf3af8335e237e7662e02372d5cf9edfd`.
+
+**Hallazgo:** `OddsApi._normalize` agrega observaciones por mercado y pierde bookmaker/outcome-level identity. Spread/totals promedian filas de la línea mediana; H2H toma máximos independientes por outcome, potencialmente de casas distintas. `NormalizedMatch`, caché y `OddsSnap` conservan únicamente datos agregados. El precio agregado no puede presentarse como ejecutable ni enlazarse de forma inequívoca a una Prediction.
+
+**Consumidores revisados:** `NormalizedMatch`, registry/cache, adaptadores TheOddsApi y OddsApiIo, `pipeline.ingest_odds`, `OddsSnap`, views y Top5 API. Se confirmó que cambiar el shape legacy sería disruptivo.
+
+**Artefacto:** `docs/odds-observation-preservation-design-2026-12-31.md` (commit `2873b2b61d9a15d68092b051d3425178a9b8a4bc`). El plan de contrato se amplió en commit `972dbd874816532980858bf93e5d185fff19d520`.
+
+**Decisión:** diseño aditivo propuesto: lista opcional de observaciones inmutables en NormalizedMatch, conservando los mercados agregados legacy; separar ConsensusMarketView de ExecutableQuote; agrupar outcomes solo si comparten bookmaker, mercado, periodo, línea y snapshot. No modificar runtime/schema/ORM todavía. Persistencia append-only, enlace exacto Prediction→observation y migración requieren diseño y pruebas independientes.
+
+**Próximo paso:** terminar inventario de serializadores y consumidores; implementar DTO y normalizador puro offline con tests de no mezcla de books/outcomes/líneas/snapshots y compatibilidad cache miss/hit/DTO histórico. Solo después evaluar persistencia.
+
+**Verificación y guardrails:** PR #6 HEAD auditado `61d681a...`, abierto/draft/no fusionado/mergeable=false. Cero runs push/pull_request y cero status checks para ese SHA; tests no ejecutados. No main, merge, deploy, provider calls, backfills, créditos, schema, modelos, stakes ni Cloudflare fueron tocados.
