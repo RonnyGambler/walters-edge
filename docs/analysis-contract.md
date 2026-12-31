@@ -261,3 +261,15 @@ The SOC writer stores `home_team_fixture_ids` and `away_team_fixture_ids` in `Sh
 
 
 The pure composition entry point `build_soccer_analysis_evidence` now assembles the independent identity and coverage results while preserving their separate status fields. It performs no database I/O and does not open, commit or roll back a transaction. A future reader must supply the rows from one consistent read-only database snapshot; no reader has been wired yet because mutable sync rows and multi-query transaction isolation must be handled explicitly rather than implied.
+
+### 31 Dec 2026 — duplicate sync-state ambiguity guard
+
+`build_soccer_coverage_evidence` now distinguishes a missing sync-state row from an ambiguous duplicate:
+
+- No matching row, or no verified canonical fixture crosswalk: `unknown`.
+- Exactly one matching row with verified provider, Match binding and as-of timestamps: classify by its recorded state.
+- More than one matching row for a fixture in the API-Football-only input set: `failed`.
+
+This rule is intentionally fail-closed. The future read-only DB reader must filter by the exact provider/entity namespace before calling the pure builder and must supply rows from one consistent database snapshot. The helper cannot decide whether multiple rows from different providers are legitimate; those must not be mixed into this API-Football evidence input.
+
+A regression test covers the duplicate-row case. CI run #1160 is pending; no passing result is claimed yet.
