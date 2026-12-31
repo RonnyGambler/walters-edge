@@ -204,3 +204,21 @@ def test_shadow_settlement_uses_persisted_integer_score_representation():
     finally:
         db.close()
         engine.dispose()
+
+
+
+def test_shadow_settlement_skips_soccer_prediction_linked_to_non_soccer_match():
+    engine, db = _session()
+    try:
+        match, prediction = _seed_shadow(db)
+        match.sport = "NBA"
+        db.commit()
+        assert prediction.sport == "SOC"
+        assert settle_soccer_shadow_predictions(
+            db, now=dt.datetime(2026, 12, 30, 12, tzinfo=UTC)
+        ) == 0
+        db.refresh(prediction)
+        assert prediction.result is None
+    finally:
+        db.close()
+        engine.dispose()
