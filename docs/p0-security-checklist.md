@@ -276,3 +276,19 @@ Detalle: `docs/nba-fixture-mapping-and-venue-contract.md`. Diseño documental; s
 - [ ] Para cada deporte, completar identidad, fuentes/licencia/cobertura, contratos as-of, labels, motor específico, tests y evaluación rolling-origin antes de shadow collection.
 
 Detalle: `docs/multisport-reintegration-readiness.md`. Auditoría estática; sin runtime, modelos, proveedores, créditos, backfills, schema, UI o deployment changes.
+
+
+### P1 SOC/NBA — auditoría de gates de implementación (31 Dec 2026)
+
+- [x] Inspeccionados SOC walk-forward, SOC shadow evaluator, SOC shadow generator y tests; confirmados guards de identidad y features pre-kickoff.
+- [x] Inspeccionados NBA walk-forward, efficiency readers, as-of reader y tests; confirmada selección de última versión conocida antes del cutoff para features.
+- [x] Registrado que SOC labels siguen procediendo de Match actual y NBA targets de la última observación almacenada; falta lineage completo de ResultObservation/SettlementEvent/Revision.
+- [x] Registrado que ambos walk-forward aceptan datetime naive como UTC, mientras el NBA history reader exige timezone-aware; contrato público pendiente de unificación.
+- [x] Separados gaps SOC (rolling-origin, universo elegible/cobertura y baseline) y NBA (crosswalk fixture, venue, label policy, folds y baseline).
+- [x] Definida secuencia de pruebas sintéticas de corrección tardía, conflictos de fuente, identidad revocada y leakage deliberado.
+- [ ] Aprobar política de labels/fuentes y contrato de evidencia SOC/NBA antes de reader/writer o migración.
+- [ ] Unificar y probar el contrato de timestamps públicos sin romper normalización de timestamps recuperados desde SQLite.
+- [ ] Implementar tests sintéticos y reader read-only; solo después conectar los evaluadores rolling-origin.
+- [ ] Cualquier cambio runtime/tests debe quedar validado por CI sobre su SHA exacto.
+
+Detalle: `docs/p1-soccer-nba-next-implementation-gates.md`. Auditoría estática; no se ejecutaron evaluadores, DB, proveedores, backfills ni migraciones. Sin schema/runtime/stakes/model activation/deployment/merge/main changes.
