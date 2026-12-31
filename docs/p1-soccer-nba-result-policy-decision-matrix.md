@@ -84,8 +84,8 @@ Cada evaluación debe declarar qué vista usa. Los reportes basados en distintas
 | Concurrencia SOC | `test_shadow_settlement_postgres.py`: `SKIP LOCKED`, retry después de liberar lock | Dos workers compitiendo por mismo settlement event/revision y unique idempotency key |
 | Evaluación SOC | `test_soccer_shadow_evaluation.py`: vector de probabilidades, Brier/log loss, split cronológico por fecha, temporalidad de features/prediction/settlement, mínimo OOS descriptivo | Labels as-of, evidencia/finality, correcciones, cobertura del universo elegible, rolling-origin y baseline |
 | Evidencia/features SOC | `test_soccer_analysis_evidence.py` y `test_soccer_analysis_reader.py` | Enlazar labels a evidencia de resultado sin usar Match mutable |
-| Reader NBA | `test_soccer_analysis_reader_postgres.py` no cubre NBA; reader NBA tiene contrato separado | Tests específicos de resultado NBA, identidad/crosswalk, overtime, conflicto y revisión |
-| Evaluación NBA | Suite de walk-forward existente (verificar nombres exactos antes de extender) | Target original-as-known, as-of label, venue separado, corrección de box score vs resultado |
+| Reader NBA | La suite visible de tests relacionados no contiene un archivo dedicado a evidencia de resultados NBA; los tests de reader SOC cubren otro dominio | Tests específicos de resultado NBA, identidad/crosswalk, overtime, conflicto y revisión |
+| Evaluación NBA | `nba_walkforward.py` implementa evaluación de puntos; no he verificado todavía el nombre ni el alcance de su suite de tests | Target original-as-known, as-of label, venue separado, corrección de box score vs resultado |
 | Storage | Tests PostgreSQL ya cubren migraciones y locks generales; settlement SOC tiene integración | Equivalencia de constraints/JSON/time, idempotencia de observaciones y lineage de revisiones |
 
 No se marca como cubierto ningún caso que solo esté descrito en una especificación.
