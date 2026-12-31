@@ -97,6 +97,33 @@ def resolve_provider_event(
     if any(not isinstance(row, CanonicalMatchEvidence) for row in rows):
         return Resolution("rejected", None, None, "invalid_candidate_record")
 
+    # Validate the complete candidate set before matching. Silently skipping a
+    # malformed row could turn an incomplete/contradictory inventory into a
+    # false unique match.
+    seen_match_ids = set()
+    for row in rows:
+        if (
+            not _valid_id(row.match_id)
+            or not _valid_text(row.sport)
+            or not _valid_text(row.league)
+            or not _aware(row.kickoff)
+            or not _valid_id(row.home_team_id)
+            or not _valid_id(row.away_team_id)
+            or row.home_team_id == row.away_team_id
+            or not isinstance(row.neutral, bool)
+        ):
+            return Resolution("rejected", None, None, "invalid_candidate_evidence")
+        if row.match_id in seen_match_ids:
+            return Resolution("ambiguous", None, None, "duplicate_canonical_match_candidate")
+        seen_match_ids.add(row.match_id)
+        if (row.exact_provider is None) != (row.exact_provider_event_id is None):
+            return Resolution("rejected", None, None, "incomplete_exact_provider_event_identity")
+        if row.exact_provider is not None and (
+            not _valid_text(row.exact_provider)
+            or not _valid_text(row.exact_provider_event_id)
+        ):
+            return Resolution("rejected", None, None, "invalid_exact_provider_event_identity")
+
     exact = [
         row for row in rows
         if row.exact_provider == event.provider
