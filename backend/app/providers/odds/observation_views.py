@@ -5,6 +5,7 @@ Legacy NormalizedMatch.markets are consensus aggregates, never executable quotes
 from __future__ import annotations
 
 import datetime as dt
+import math
 from dataclasses import dataclass
 from typing import Optional
 
@@ -76,7 +77,22 @@ def build_executable_markets(
     for row in observations:
         market = _canonical_market(row.market_key)
         outcome = _canonical_outcome(row.outcome_key) or _canonical_outcome(row.outcome_name)
-        if market is None or outcome is None or not row.bookmaker_key:
+        valid_time = all(
+            isinstance(value, dt.datetime) and value.tzinfo is not None and value.utcoffset() is not None
+            for value in (row.observed_at, row.received_at)
+        )
+        valid_price = (
+            isinstance(row.odds_decimal, (int, float))
+            and not isinstance(row.odds_decimal, bool)
+            and math.isfinite(float(row.odds_decimal))
+            and float(row.odds_decimal) > 1.0
+        )
+        valid_line = row.line is None or (
+            isinstance(row.line, (int, float))
+            and not isinstance(row.line, bool)
+            and math.isfinite(float(row.line))
+        )
+        if market is None or outcome is None or not row.bookmaker_key or not valid_time or not valid_price or not valid_line:
             continue
         key = (
             row.provider, row.provider_event_id, row.bookmaker_key, market,
