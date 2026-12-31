@@ -281,3 +281,38 @@ Cada observación debe poder reconstruirse con: `provider`, `bookmaker_id` (o `c
 **Próximo paso técnico:** localizar las funciones de transformación de `NormalizedMatch` en registry/cache y añadir tests aislados al normalizador: bookmaker mismatch, línea divergente, draw ausente, timestamp inválido/futuro, odds inválidas, y preservación de identidad. No cambiar el schema todavía; primero aprobar el contrato y demostrar compatibilidad.
 
 **Límites:** inspección estática de los archivos y tests existentes; no se ejecutaron tests ni se consumieron proveedores/créditos. Sin cambios runtime, schema, migraciones ni datos.
+
+
+## 17. Auditoría del registry, caché y NormalizedMatch (31-12-2026)
+
+### A26 — El fallback de odds-api.io puede devolver calendario vacío como éxito (P1)
+`backend/app/providers/odds/odds_api_io.py::fetch/normalize` solo consulta /events y construye NormalizedMatch con markets={}. El propio módulo documenta que el esquema de /odds no está verificado y que aún no se obtienen cuotas. Sin embargo, el proveedor está registrado inmediatamente después de TheOddsApi en providers/__init__.py. ProviderRegistry.call considera exitosa cualquier respuesta normalizada sin validar que tenga mercados utilizables y la guarda en caché.
+
+**Impacto:** si falla el primario, el secundario puede devolver eventos sin precios y detener el fallback/cachear un resultado vacío durante el TTL. Esto no es respaldo funcional de cuotas. El pipeline puede ignorar esos eventos sin generar una excepción que active otro proveedor.
+
+### A27 — El hit de caché pierde el tipo NormalizedMatch (P1)
+ProviderRegistry._plain serializa NormalizedMatch como dict; _enc/_dec restauran datetimes, pero call devuelve el contenido decodificado directamente. Por tanto, el primer resultado del proveedor puede contener instancias NormalizedMatch, mientras el hit posterior contiene dicts. El consumidor backend/app/engine/pipeline.py trata los eventos como mappings, por lo que la ruta actual puede tolerarlo, pero el contrato de CallResult.data no es estable ni conserva el tipo declarado por la capa base.
+
+**Impacto:** consumidores que dependan de atributos/métodos de NormalizedMatch pueden comportarse distinto entre cache miss y hit. Formalizar un DTO serializado o reconstruir el tipo al leer caché y probar paridad de ambos caminos.
+
+### A28 — El registry no valida semántica de respuesta antes de marcar provider_ok (P1)
+ProviderRegistry.call acepta cualquier retorno de p.get, incluyendo lista vacía o eventos sin mercados, marca la fuente como saludable y escribe la respuesta en caché. No existe validación genérica de completitud por categoría/mercado ni una política que diferencie no events, unsupported, no odds y provider failure.
+
+**Impacto:** el fallback solo se activa ante excepción, no ante respuesta estructuralmente válida pero inútil para la tarea. Definir validadores por categoría y requisitos mínimos específicos de Soccer/NBA sin convertir una ausencia legítima de eventos en error.
+
+### A29 — Clave de caché no incluye versión de normalizador ni contrato (P2)
+ProviderRegistry._key construye la clave con categoría y str() de parámetros ordenados. No incorpora versión de normalizador, contrato de datos ni configuración de proveedores. La entrada conserva el nombre del proveedor en el payload, pero una actualización del normalizador o del orden/alcance de proveedores puede reutilizar datos previamente normalizados hasta expirar TTL. Además, la codificación por concatenación de k=value no escapa separadores en valores.
+
+**Impacto:** riesgo de colisión/compatibilidad y de servir objetos producidos por una versión antigua bajo el contrato nuevo. Usar serialización canónica y namespace/version explícitos; no purgar ni reescribir caché en esta auditoría.
+
+### A30 — El test de registry cubre orden y TTL, pero no contrato de odds (P1)
+backend/tests/test_v2.py::RegistryTests cubre proveedor primario, fallback ante excepción, cache hit, roundtrip datetime, TTL y proveedor sin clave. backend/app/engine/test_pipeline.py cubre uso del registry, región/mercado solicitado por TheOddsApi, antigüedad y línea de spread en un fixture simulado. No se observaron pruebas de: secundario sin mercados que se declara éxito; cache miss/hit con equivalencia de tipo; líneas/outcomes divergentes entre casas; bookmaker identity; invalid odds; timestamp futuro/naive; 1X2 sin draw; ni separación consenso/precio ejecutable.
+
+**Impacto:** la suite existente prueba mecánica general de fallback y algunos casos del pipeline, pero no cierra invariantes semánticos del contrato canónico. Las pruebas nuevas deben ser offline, con fixtures sintéticos controlados, sin llamar APIs ni consumir créditos.
+
+### A31 — El proveedor primario tiene side effect de consumo de crédito antes de confirmar respuesta (P2)
+TheOddsApi.fetch llama a _spend(1) antes de ejecutar la petición HTTP de odds. La contabilidad puede registrar gasto incluso si la petición falla o devuelve error, según la semántica de spend_odds_credits; el flujo requiere revisar esa función y el contrato real de facturación antes de interpretar el ledger de créditos como consumo confirmado.
+
+**Impacto:** no modificar el contador sin verificar semántica; distinguir créditos estimados/reservados de consumo confirmado por respuesta del proveedor.
+
+**Decisión de esta ronda:** solo auditoría estática y documentación. No modificar registry, proveedores, cache, DTO ni tests runtime. No se ejecutaron tests ni se llamaron proveedores. El siguiente paso es diseñar validación de respuesta por categoría y pruebas offline de equivalencia cache miss/hit, fallback útil y mercados/outcomes, antes de tocar runtime.
