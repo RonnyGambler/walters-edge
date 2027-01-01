@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T02:54:06Z",
+ "generated": "2027-01-01T03:52:14Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -9,7 +9,7 @@
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
  "sellados": 6531,
- "nuevos_en_esta_ejecucion": 1,
+ "nuevos_en_esta_ejecucion": 0,
  "pendientes_apostaria": 562,
  "apostaria": {
   "liquidados": 11,
@@ -29,19 +29,19 @@
   "clv_fresco_n": 2
  },
  "no_apostaria": {
-  "liquidados": 84,
-  "ganadas": 43.5,
+  "liquidados": 85,
+  "ganadas": 44.5,
   "perdidas": 37,
-  "acierto": 0.5404,
+  "acierto": 0.546,
   "ic95": [
-   0.4322,
-   0.6449
+   0.4383,
+   0.6496
   ],
   "unidades_apostadas": 0,
   "pnl_unidades": 0,
   "roi_pct": null,
-  "clv_medio_pts": -0.036,
-  "clv_n": 84,
+  "clv_medio_pts": -0.035,
+  "clv_n": 85,
   "clv_fresco_pts": -0.232,
   "clv_fresco_n": 28
  },
