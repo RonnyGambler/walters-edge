@@ -27,13 +27,13 @@ This is deliberately incremental. Other pipeline functions still own commits, an
 
 ## Regression coverage
 
-Updated the three task-level lifecycle tests to assert rollback instead of the previously characterized partial durability:
+Updated three task-level lifecycle tests to assert rollback instead of the previously characterized partial durability, and added a direct deferred-odds rollback test:
 
 1. Bootstrap: result rows and teams are absent after ratings stage failure.
 2. Prematch: fixture/team identity rows are absent after team-stat stage failure; odds and fixture ingestion are both deferred.
-3. Daily ratings: result rows are absent after settlement stage failure.
+3. Daily ratings: result rows are absent after settlement stage failure.\n4. Odds ingestion: `ingest_odds(commit=False)` writes a fake NBA event in SQLite, then an escaping caller exception rolls back its match and teams.
 
-Existing direct-call tests still exercise default `commit=True` behavior for `ingest_results()` and `attach_fixtures()`, preserving standalone compatibility. Existing failure-before-commit tests continue to verify rollback.
+Existing direct-call tests still exercise default `commit=True` behavior for `ingest_results()` and `attach_fixtures()`, preserving standalone compatibility. The new odds test exercises the deferred-commit path; the existing pipeline suite covers the normal ingestion behavior. Existing failure-before-commit tests continue to verify rollback.
 
 ## Files and commits
 
@@ -43,7 +43,7 @@ Existing direct-call tests still exercise default `commit=True` behavior for `in
 
 ## Validation
 
-- Exact test SHA: `d33201b1092b1fe8291be11d3a78318aca7eb51a`
-- GitHub Actions workflow #1282, run `53154638413`: in progress at document authoring time.
+- Exact test SHA: `030e5ba9b7080654481d2d9a9bc547707229d087`
+- GitHub Actions workflow #1282, run `53154638413`: launched for the preceding test commit; exact latest test SHA workflow lookup still pending.
 - No CI pass is claimed until the run completes for this exact SHA.
 - No schema/migration changes, provider calls, API credits, backfills, shared database writes, Cloudflare changes, merges, or deployments.
