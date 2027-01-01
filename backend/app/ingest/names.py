@@ -53,15 +53,36 @@ def _squad_suffix(value: str) -> Optional[str]:
 
 
 def best_match(name: str, candidates: Iterable[str], threshold: float = 0.72) -> Optional[str]:
-    """Match normalized labels and explicit aliases; abstain on squad variants."""
+    """Match normalized labels and explicit aliases; abstain on ambiguity or squad variants."""
     cn = clean(name)
+    # Materialize once: callers may provide a generator, and the candidate set
+    # is inspected in several passes before fuzzy matching.
+    candidate_names = list(dict.fromkeys(candidates))
+
+    # A normalized exact match is authoritative only when it identifies one
+    # distinct stored label. Noise-token removal can make different labels
+    # normalize identically (for example, "Manchester City" and "Manchester
+    # City FC"), so returning the first DB row would be nondeterministic.
+    exact = [c for c in candidate_names if cn == clean(c)]
+    if len(exact) == 1:
+        return exact[0]
+    if len(exact) > 1:
+        return None
+
+    # Explicit aliases are lower priority than an exact normalized label, and
+    # are also required to identify a single distinct canonical candidate.
+    aliases = [
+        c for c in candidate_names
+        if frozenset((cn, clean(c))) in _SOCCER_EXPLICIT_ALIASES
+    ]
+    if len(aliases) == 1:
+        return aliases[0]
+    if len(aliases) > 1:
+        return None
+
     best, score, tied = None, 0.0, False
-    for c in candidates:
+    for c in candidate_names:
         cc = clean(c)
-        if cn == cc:
-            return c
-        if frozenset((cn, cc)) in _SOCCER_EXPLICIT_ALIASES:
-            return c
         left_suffix, right_suffix = _squad_suffix(cn), _squad_suffix(cc)
         if left_suffix != right_suffix and (left_suffix is not None or right_suffix is not None):
             continue

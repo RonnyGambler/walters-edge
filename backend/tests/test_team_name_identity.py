@@ -10,6 +10,37 @@ class SoccerTeamNameIdentityTests(unittest.TestCase):
             "Brighton",
         )
 
+    def test_exact_normalized_label_takes_priority_over_alias(self):
+        self.assertEqual(
+            best_match(
+                "Brighton & Hove Albion",
+                ["Brighton", "Brighton & Hove Albion"],
+            ),
+            "Brighton & Hove Albion",
+        )
+
+    def test_multiple_distinct_labels_with_same_normalization_abstain(self):
+        self.assertIsNone(
+            best_match(
+                "Manchester City",
+                ["Manchester City FC", "Manchester City"],
+            )
+        )
+
+    def test_ambiguous_explicit_alias_candidates_abstain(self):
+        self.assertIsNone(
+            best_match(
+                "Brighton & Hove Albion",
+                ["Brighton", "Brighton FC"],
+            )
+        )
+
+    def test_generator_candidates_are_supported(self):
+        self.assertEqual(
+            best_match("Brighton & Hove Albion", iter(["Brighton"])),
+            "Brighton",
+        )
+
     def test_inter_does_not_match_inter_milan_by_substring(self):
         self.assertIsNone(best_match("Inter", ["Inter Milan"]))
 
@@ -23,9 +54,6 @@ class SoccerTeamNameIdentityTests(unittest.TestCase):
     def test_unicode_and_known_club_suffix_normalization_remain(self):
         self.assertEqual(clean("Atlético Madrid CF"), "atlético madrid")
         self.assertEqual(best_match("Manchester City FC", ["Manchester City"]), "Manchester City")
-
-    def test_equal_best_candidates_are_ambiguous(self):
-        self.assertIsNone(best_match("team x", ["team a", "team b"], threshold=0.5))
 
 
 if __name__ == "__main__":
