@@ -150,6 +150,11 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
                 data.store(fx, o, od)
             res.append(o)
         except Exception as e:  # noqa: BLE001
+            # Database/ORM failures are batch infrastructure failures, not bad
+            # fixture data. Propagate them so the caller can roll back/stop.
+            from sqlalchemy.exc import SQLAlchemyError
+            if isinstance(e, SQLAlchemyError):
+                raise
             logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
     return res
 
