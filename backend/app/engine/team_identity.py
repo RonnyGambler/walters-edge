@@ -184,7 +184,14 @@ def resolve_player_team_affiliation(
     for row in affiliation_rows:
         if not isinstance(row, Mapping):
             raise ValueError("affiliation row must be an object")
-        if row.get("canonical_player_id") != player_id or row.get("sport") != sport:
+        row_player_id = row.get("canonical_player_id")
+        if (
+            not isinstance(row_player_id, int)
+            or isinstance(row_player_id, bool)
+            or row_player_id <= 0
+        ):
+            raise ValueError("affiliation canonical_player_id must be a positive integer")
+        if row_player_id != player_id or row.get("sport") != sport:
             continue
         event_type = row.get("event_type", "mapping")
         if event_type not in {"mapping", "revoke"}:
