@@ -791,3 +791,78 @@ def test_page_worker_rejects_noncanonical_cursor_before_provider_call():
         db.refresh(state)
         assert state.cursor == "page:2junk;total:2"
     engine.dispose()
+
+
+def test_historical_team_adopts_explicit_soccer_alias_without_duplicate():
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        existing = Team(sport="SOC", name="Brighton Hove Albion", short="BHA")
+        db.add(existing)
+        db.commit()
+
+        resolved = _team(db, "Brighton", 88)
+        assert resolved.id == existing.id
+        assert resolved.api_id == 88
+        assert len(db.scalars(select(Team).where(Team.sport == "SOC")).all()) == 1
+    engine.dispose()
+
+
+def test_historical_team_rejects_normalized_name_collision_without_new_mapping():
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        db.add_all([
+            Team(sport="SOC", name="Manchester City", short="MC"),
+            Team(sport="SOC", name="Manchester City FC", short="MCFC"),
+        ])
+        db.commit()
+
+        with pytest.raises(ValueError, match="ambiguous team identity"):
+            _team(db, "Manchester City", 777)
+
+        assert db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 777)) is None
+        assert len(db.scalars(select(Team).where(Team.sport == "SOC")).all()) == 2
+    engine.dispose()
+
+
+def test_historical_team_does_not_fuzzy_bind_provider_id():
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        existing = Team(sport="SOC", name="Arsenal", short="ARS")
+        db.add(existing)
+        db.commit()
+
+        created = _team(db, "Arsenall", 778)
+        assert created.id != existing.id
+        assert created.api_id == 778
+        assert len(db.scalars(select(Team).where(Team.sport == "SOC")).all()) == 2
+    engine.dispose()
+
+
+def test_historical_team_rejects_ambiguous_label_even_when_provider_id_is_mapped():
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        db.add_all([
+            Team(sport="SOC", name="Manchester City", short="MC"),
+            Team(sport="SOC", name="Manchester City FC", short="MCFC"),
+            Team(sport="SOC", name="Mapped Club", short="MAPPED", api_id=779),
+        ])
+        db.commit()
+
+        with pytest.raises(ValueError, match="ambiguous team identity"):
+            _team(db, "Manchester City", 779)
+
+        mapped = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 779))
+        assert mapped.name == "Mapped Club"
+    engine.dispose()
