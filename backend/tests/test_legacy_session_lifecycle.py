@@ -218,3 +218,67 @@ def test_bootstrap_task_guard_cannot_undo_ingest_results_internal_commit(
         assert verify.scalar(select(Team).where(Team.name == "Results Home")) is not None
         assert verify.scalar(select(Team).where(Team.name == "Results Away")) is not None
     assert any(name == "task:bootstrap" and ok is False for name, ok, _ in task_failures)
+
+
+def test_prematch_task_preserves_fixture_commit_when_later_stats_stage_fails(
+    sqlite_session_factory, monkeypatch
+):
+    from app import tasks
+
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(pipeline, "ingest_odds", lambda *args, **kwargs: 0)
+    monkeypatch.setattr(pipeline, "upcoming_matches", lambda *args, **kwargs: [])
+    monkeypatch.setattr(
+        pipeline,
+        "refresh_team_stats",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("team stats stage failed")),
+    )
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    task_failures = []
+    monkeypatch.setattr(
+        tasks.cache,
+        "mark_source",
+        lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
+    )
+
+    # The real attach_fixtures() commits before refresh_team_stats() fails.
+    tasks.refresh_prematch_odds()
+
+    with Session(sqlite_session_factory) as verify:
+        home = verify.scalar(select(Team).where(Team.name == "Lifecycle Home"))
+        away = verify.scalar(select(Team).where(Team.name == "Lifecycle Away"))
+        assert home is not None and home.api_id == 9101
+        assert away is not None and away.api_id == 9102
+    assert any(name == "task:prematch_odds" and ok is False for name, ok, _ in task_failures)
+
+
+def test_daily_ratings_task_preserves_result_commit_when_settlement_fails(
+    sqlite_session_factory, monkeypatch
+):
+    from app import tasks
+
+    monkeypatch.setattr(pipeline, "OddsApi", FakeOddsApi)
+    monkeypatch.setattr(pipeline, "ApiFootball", FakeResultsApiFootball)
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        pipeline,
+        "settle_predictions",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("settlement stage failed")),
+    )
+    task_failures = []
+    monkeypatch.setattr(
+        tasks.cache,
+        "mark_source",
+        lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
+    )
+
+    # ingest_results() commits internally before the daily task reaches settlement.
+    tasks.recalculate_ratings_and_top5()
+
+    with Session(sqlite_session_factory) as verify:
+        match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
+        assert match is not None
+        assert match.status == "final"
+        assert match.home_score == 2
+        assert match.away_score == 1
+    assert any(name == "task:ratings_top5" and ok is False for name, ok, _ in task_failures)
