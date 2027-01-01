@@ -222,7 +222,7 @@ def refresh_team_stats(db: Session, matches: list, *, commit: bool = True) -> No
         db.commit()
 
 
-def refresh_weather(db: Session, matches: list) -> None:
+def refresh_weather(db: Session, matches: list, *, commit: bool = True) -> None:
     om = OpenMeteo()      # geocodificación y huso; el pronóstico va por el registro (Open-Meteo -> OpenWeatherMap -> caché)
     for m in matches:
         if not SPORT_CFG[m.sport]["outdoor"]:
@@ -249,10 +249,11 @@ def refresh_weather(db: Session, matches: list) -> None:
                 cache.mark_source("weather", False, f"caché de {weather_result.stale_seconds}s; proveedor no disponible")
         except SourceError as e:
             cache.mark_source("open_meteo", False, str(e))
-    db.commit()
+    if commit:
+        db.commit()
 
 
-def refresh_injuries(db: Session) -> None:
+def refresh_injuries(db: Session, *, commit: bool = True) -> None:
     """Lesiones por deporte vía registro. `injuries_status:{deporte}` dice qué proveedor respondió (lo usa el Top 5)."""
     for sport in ("NFL", "NBA", "MLB", "SOC"):
         try:
@@ -300,10 +301,11 @@ def refresh_injuries(db: Session) -> None:
                                                      "at": source_at.isoformat()}, 24 * 3600)
         cache.mark_source(f"injuries:{sport}", not res.cached,
                           f"{len(rows)} registros vía {res.provider}" + (f" (caché {res.stale_seconds}s; proveedor no disponible)" if res.cached else ""))
-    db.commit()
+    if commit:
+        db.commit()
 
 
-def refresh_news(db: Session, matches: list, max_teams: int = 20) -> None:
+def refresh_news(db: Session, matches: list, max_teams: int = 20, *, commit: bool = True) -> None:
     teams = list({t for m in matches for t in (m.home_id, m.away_id)})[:max_teams]
     for tid in teams:
         team = db.get(Team, tid)
@@ -318,7 +320,8 @@ def refresh_news(db: Session, matches: list, max_teams: int = 20) -> None:
             for it in items[:20]:
                 db.add(NewsItem(team_id=tid, title=it["title"][:300], url=it.get("url"), source=it["source"][:40]))
         cache.set_json(f"news_pts:{tid}", sentiment_points([i["title"] for i in items]), 4 * 3600)   # 0 si no hubo noticias
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def recompute_ratings(db: Session) -> None:
