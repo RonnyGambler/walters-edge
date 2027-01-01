@@ -120,7 +120,8 @@ def collect_soccer_shadow():
 def regenerate_top5():
     """Cada 2 h: regenera el Top 5 (hoy y mañana), guarda versión en top5_history y avisa por Redis -> WebSocket."""
     with session_scope() as db:
-        r = top5.generate_and_store(db)
+        r = top5.generate_and_store(db, commit=False)
+    top5.publish_top5_updates(r)
     cache.mark_source("task:top5", True, f"{sum(len(x['picks']) for x in r)} picks")
 
 
@@ -136,8 +137,9 @@ def recalculate_ratings_and_top5():
         hfa_by_sport = pipeline.recompute_ratings(db, commit=False)
         from .engine.pipeline import run_all
         run_all(db)
-        r = top5.generate_and_store(db)
+        r = top5.generate_and_store(db, commit=False)
     pipeline.publish_rating_hfa(hfa_by_sport)
+    top5.publish_top5_updates(r)
     logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r], shadow_settled=shadow_settled)
 
 
@@ -157,5 +159,5 @@ def regenerate_combo():
     import datetime as dt
     from .api import combo
     with session_scope() as db:
-        combo.store_combo(db, dt.datetime.now(dt.timezone.utc).date().isoformat())
+        combo.store_combo(db, dt.datetime.now(dt.timezone.utc).date().isoformat(), commit=False)
     cache.mark_source("task:combo", True)
