@@ -10,6 +10,7 @@ Read-only audit of `backend/app/pipeline.py::recompute_ratings`, its known task 
 - It writes `hfa:{sport}` to the application cache inside the function, then calls `db.commit()`.
 - The daily `recalculate_ratings_and_top5()` task calls it after result ingestion/settlement and before `run_all(db)` and Top 5 generation.
 - `bootstrap()` calls it after result ingestion and before leaving its database session.
+- `session_scope()` commits on normal exit and rolls back on exception. The internal ratings commit is therefore an explicit intermediate transaction boundary in both tasks, not merely a redundant duplicate of the context-manager commit.
 - The HFA cache is not enlisted in the SQLAlchemy transaction. A naive `commit=False` conversion would allow cache state to advance even if the caller later rolled back the database transaction.
 
 ## Decision
@@ -21,7 +22,7 @@ A safe future refactor must choose and test one of these patterns:
 2. Use a durable after-commit/outbox mechanism with retry/reconciliation; or
 3. Explicitly invalidate cache on rollback and prove readers safely fall back to committed database state.
 
-The chosen design must preserve current legacy behavior, avoid publishing uncommitted values, and include SQL rollback plus cache-publication regression tests. It must also account for partial per-sport processing and cache write failures.
+The chosen design must preserve current legacy behavior and the intended intermediate commit boundary, avoid publishing uncommitted values, and include SQL rollback plus cache-publication regression tests. It must also account for partial per-sport processing and cache write failures.
 
 ## Verification and boundaries
 
