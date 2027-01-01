@@ -248,7 +248,7 @@ class OpenMeteoTypedClientTests(unittest.TestCase):
         class NoopClient:
             pass
         data = Data(object(), clients={"af": NoopClient(), "od": NoopClient(), "om": BrokenWeather()})
-        self.assertIsNone(data.weather({"city": "London", "kickoff": __import__("datetime").datetime.datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)}))
+        self.assertIsNone(data.weather({"city": "London", "kickoff": dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc)}))
 
     def test_weather_pipeline_does_not_hide_unexpected_bugs(self):
         class BrokenWeather:
@@ -258,7 +258,7 @@ class OpenMeteoTypedClientTests(unittest.TestCase):
             pass
         data = Data(object(), clients={"af": NoopClient(), "od": NoopClient(), "om": BrokenWeather()})
         with self.assertRaisesRegex(RuntimeError, "adapter bug"):
-            data.weather({"city": "London", "kickoff": __import__("datetime").datetime.datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)})
+            data.weather({"city": "London", "kickoff": dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc)})
 
 
 if __name__ == "__main__":
