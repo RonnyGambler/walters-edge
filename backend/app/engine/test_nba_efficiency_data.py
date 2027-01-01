@@ -79,8 +79,9 @@ def test_later_correction_does_not_leak_into_earlier_cutoff():
 def test_team_loader_reports_normalizer_versions_from_both_paired_rows():
     with Session(_db()) as db:
         _game(db, 702)
-        # The latest opponent-side version uses a different normalizer.
-        _row(db, 702, "B", "A", days_ago=10, observed_days_ago=8,
+        # The opponent-side row carries a distinct normalizer version in
+        # the same provider observation batch as the home-side row.
+        _row(db, 702, "B", "A", days_ago=10, observed_days_ago=9,
              version="normalizer-v2")
         db.flush()
 
