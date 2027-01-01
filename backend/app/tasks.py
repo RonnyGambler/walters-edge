@@ -74,7 +74,7 @@ def refresh_prematch_odds():
 @_guard("injuries")
 def refresh_injuries():
     with session_scope() as db:
-        pipeline.refresh_injuries(db)
+        pipeline.refresh_injuries(db, commit=False)
         _decide(db)
     cache.mark_source("task:injuries", True)
 
@@ -82,7 +82,7 @@ def refresh_injuries():
 @_guard("news")
 def refresh_news():
     with session_scope() as db:
-        pipeline.refresh_news(db, pipeline.upcoming_matches(db))
+        pipeline.refresh_news(db, pipeline.upcoming_matches(db), commit=False)
         _decide(db)
     cache.mark_source("task:news", True)
 
@@ -90,7 +90,7 @@ def refresh_news():
 @_guard("weather")
 def refresh_weather():
     with session_scope() as db:
-        pipeline.refresh_weather(db, pipeline.upcoming_matches(db, 7 * 24))
+        pipeline.refresh_weather(db, pipeline.upcoming_matches(db, 7 * 24), commit=False)
         _decide(db)
     cache.mark_source("task:weather", True)
 
