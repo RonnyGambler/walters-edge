@@ -8,7 +8,7 @@ import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están ins
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
 from app.ingest.base import (HttpClient, SourceError, ProviderTransportError, ProviderResponseError, ProviderUnavailable, ProviderConfigurationError)  # noqa: E402
-from app.engine.pipeline import run_pipeline  # noqa: E402
+import app.engine.pipeline as pipeline  # noqa: E402
 from app.providers.base import BaseProvider, NormalizedMatch, OddsObservation  # noqa: E402
 from app.providers.registry import ProviderRegistry, _dec
 from app.config.settings import settings                              # noqa: E402
@@ -367,15 +367,13 @@ class RegistryTests(unittest.TestCase):
                 client.get("/test")
 
     def test_run_pipeline_propagates_provider_unavailable(self):
-        class UnavailableData:
+        class FixtureData:
             def fixtures(self, day, sport):
                 return [{"id": 7, "sport": sport}]
 
-            def odds(self, fixture):
-                raise ProviderUnavailable("odds unavailable")
-
-        with self.assertRaises(ProviderUnavailable):
-            run_pipeline("2027-01-02", "SOC", data=UnavailableData(), params={})
+        with patch("app.engine.pipeline.process", side_effect=ProviderUnavailable("odds unavailable")):
+            with self.assertRaisesRegex(ProviderUnavailable, "odds unavailable"):
+                pipeline.run_pipeline("2027-01-02", "SOC", data=FixtureData(), params={})
 
 
 class Top5Tests(unittest.TestCase):
