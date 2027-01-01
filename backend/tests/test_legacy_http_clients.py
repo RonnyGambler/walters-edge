@@ -1,0 +1,123 @@
+"""Typed failure contract for legacy API-Football HTTP client (no network or credits)."""
+import asyncio
+import unittest
+
+import tests._shims  # noqa: F401
+
+from app.engine.competition_resolver import resolve
+from app.ingest.base import (
+    ProviderConfigurationError,
+    ProviderResponseError,
+    ProviderTransportError,
+    ProviderUnavailable,
+)
+from app.providers.http_clients import ApiFootballClient
+
+
+class FakeResponse:
+    def __init__(self, status_code=200, payload=None, text=""):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = text
+        self.headers = {}
+
+    def json(self):
+        if isinstance(self._payload, Exception):
+            raise self._payload
+        return self._payload
+
+
+class FakeAsyncClient:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = 0
+
+    async def get(self, *args, **kwargs):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.response
+
+
+class ApiFootballTypedClientTests(unittest.TestCase):
+    def make_client(self, response=None, *, error=None, key="test-key", cache=None, budget=True):
+        store = cache if cache is not None else {}
+        def get_cache(k):
+            return store.get(k)
+        def set_cache(k, value, ttl=0):
+            store[k] = value
+        http = FakeAsyncClient(response=response, error=error)
+        client = ApiFootballClient(cache=(get_cache, set_cache), client=http, key=key)
+        client.spend = lambda **kwargs: budget
+        return client, http, store
+
+    def test_valid_empty_fixture_list_is_not_a_provider_failure(self):
+        client, http, _ = self.make_client(FakeResponse(payload={"response": []}))
+        result = asyncio.run(client.fixtures("2027-01-01"))
+        self.assertEqual(result["data"], [])
+        self.assertEqual(http.calls, 1)
+
+    def test_missing_key_is_configuration_error_without_request(self):
+        client, http, _ = self.make_client(key="")
+        with self.assertRaises(ProviderConfigurationError):
+            asyncio.run(client.fixtures("2027-01-01"))
+        self.assertEqual(http.calls, 0)
+
+    def test_exhausted_budget_is_unavailable_not_empty(self):
+        client, http, _ = self.make_client(budget=False)
+        with self.assertRaises(ProviderUnavailable):
+            asyncio.run(client.fixtures("2027-01-01"))
+        self.assertEqual(http.calls, 0)
+
+    def test_transport_error_is_typed(self):
+        import httpx
+        request = httpx.Request("GET", "https://example.invalid/fixtures")
+        client, http, _ = self.make_client(error=httpx.ConnectError("offline", request=request))
+        with self.assertRaises(ProviderTransportError):
+            asyncio.run(client.fixtures("2027-01-01"))
+        self.assertEqual(http.calls, 1)
+
+    def test_http_429_is_transport_error(self):
+        client, _, _ = self.make_client(FakeResponse(status_code=429, text="rate limited"))
+        with self.assertRaises(ProviderTransportError):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_http_401_is_response_error(self):
+        client, _, _ = self.make_client(FakeResponse(status_code=401, text="unauthorized"))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_invalid_json_is_response_error(self):
+        client, _, _ = self.make_client(FakeResponse(payload=ValueError("bad json")))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_api_error_payload_is_response_error(self):
+        client, _, _ = self.make_client(FakeResponse(payload={"errors": {"token": "invalid"}}))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_missing_response_list_is_response_error(self):
+        client, _, _ = self.make_client(FakeResponse(payload={"response": None}))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_cache_write_failure_propagates(self):
+        def broken_set(*args, **kwargs):
+            raise RuntimeError("cache write failed")
+        http = FakeAsyncClient(response=FakeResponse(payload={"response": []}))
+        client = ApiFootballClient(cache=(lambda key: None, broken_set), client=http, key="test-key")
+        client.spend = lambda **kwargs: True
+        with self.assertRaisesRegex(RuntimeError, "cache write failed"):
+            asyncio.run(client.fixtures("2027-01-01"))
+
+    def test_competition_resolver_does_not_cache_provider_failure_as_negative(self):
+        def fail_fetch(path, params):
+            raise ProviderUnavailable("API-Football unavailable")
+        with self.assertRaises(ProviderUnavailable):
+            resolve("fa_cup", fail_fetch)
+
+
+if __name__ == "__main__":
+    unittest.main()
