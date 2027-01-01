@@ -106,6 +106,8 @@ class Base:
                 await c.aclose()
         if response.status_code == 429 or response.status_code >= 500:
             raise ProviderTransportError(f"{self.name}: HTTP {response.status_code}")
+        if response.status_code in (401, 403):
+            raise ProviderConfigurationError(f"{self.name}: credentials rejected (HTTP {response.status_code})")
         if response.status_code >= 400:
             raise ProviderResponseError(f"{self.name}: HTTP {response.status_code}: {response.text[:120]}")
         try:
