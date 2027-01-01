@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T04:57:07Z",
+ "generated": "2027-01-01T05:56:13Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,8 +11,8 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 6688,
-  "pendientes": 6432,
+  "registrados": 6691,
+  "pendientes": 6435,
   "liquidados": 255,
   "ganadas": 123.5,
   "perdidas": 119.5,
@@ -46,8 +46,8 @@
    "disputados": 0
   },
   "referencia": {
-   "registrados": 5303,
-   "pendientes": 5174,
+   "registrados": 5306,
+   "pendientes": 5177,
    "liquidados": 128,
    "ganadas": 62.5,
    "perdidas": 54.5,
@@ -116,8 +116,8 @@
    "disputados": 0
   },
   "SOC": {
-   "registrados": 5143,
-   "pendientes": 5096,
+   "registrados": 5146,
+   "pendientes": 5099,
    "liquidados": 47,
    "ganadas": 20,
    "perdidas": 19.0,
@@ -475,6 +475,24 @@
    "clv_medio_pts": null,
    "disputados": 0,
    "fecha": "2027-01-06"
+  },
+  {
+   "registrados": 3,
+   "pendientes": 3,
+   "liquidados": 0,
+   "ganadas": 0,
+   "perdidas": 0,
+   "nulas": 0,
+   "acierto": null,
+   "ic95": [
+    null,
+    null
+   ],
+   "unidades": 0,
+   "roi_pct": null,
+   "clv_medio_pts": null,
+   "disputados": 0,
+   "fecha": "2027-01-07"
   }
  ],
  "meses": [
