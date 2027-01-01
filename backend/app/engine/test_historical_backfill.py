@@ -845,3 +845,24 @@ def test_historical_team_does_not_fuzzy_bind_provider_id():
         assert created.api_id == 778
         assert len(db.scalars(select(Team).where(Team.sport == "SOC")).all()) == 2
     engine.dispose()
+
+
+def test_historical_team_rejects_ambiguous_label_even_when_provider_id_is_mapped():
+    from app.engine.historical_backfill import _team
+    from app.models import Team
+
+    engine = _db()
+    with Session(engine) as db:
+        db.add_all([
+            Team(sport="SOC", name="Manchester City", short="MC"),
+            Team(sport="SOC", name="Manchester City FC", short="MCFC"),
+            Team(sport="SOC", name="Mapped Club", short="MAPPED", api_id=779),
+        ])
+        db.commit()
+
+        with pytest.raises(ValueError, match="ambiguous team identity"):
+            _team(db, "Manchester City", 779)
+
+        mapped = db.scalar(select(Team).where(Team.sport == "SOC", Team.api_id == 779))
+        assert mapped.name == "Mapped Club"
+    engine.dispose()
