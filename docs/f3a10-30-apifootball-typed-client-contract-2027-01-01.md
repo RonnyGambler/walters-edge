@@ -55,3 +55,8 @@ La ejecución `53182552245` sobre el SHA de pruebas `8744ac89aed7a52a8bae56a1942
 La rama ya contiene el camino tipado de `TheOddsApiClient.sports()`: falta de clave, presupuesto agotado, transporte, credenciales rechazadas y catálogo inválido se distinguen; una lista vacía explícita permanece válida. `Data._events()` propaga la indisponibilidad del catálogo de copas. Se añadieron pruebas offline para estos casos y para el consumidor, sin llamadas reales ni créditos.
 
 También se verificó que `OpenMeteoClient.geocode()` y `at()` usan `get_typed()`; el consumidor `Data.weather()` captura solo `SourceError` y degrada a contexto ausente, no a temperatura cero. Se añadieron pruebas para geocodificación vacía, payload inválido, fallo de transporte, forecast sin temperatura, degradación opcional y propagación de bugs inesperados. La implementación no añade peso al modelo ni convierte ausencia de clima en una señal.
+
+
+## Corrección F3a.10.32 — validación estricta de geocoding y tests
+
+El primer CI del seguimiento (#1332, SHA `6ea297c321085675b51ce016e2b746fed0f6cb90`) terminó con 1085 pruebas aprobadas y tres fallidas. Dos fallos eran referencias de fecha incorrectas en los tests del consumidor; se corrigieron para usar el alias `datetime as dt` ya importado. El tercero reveló que `results: {}` se convertía silenciosamente en lista vacía mediante `or []`. Ahora solo se usa lista vacía cuando el campo está ausente; un valor presente con forma incorrecta se rechaza como `ProviderResponseError`. No se altera la semántica de una lista vacía válida. La corrección es offline y no consume API ni créditos.
