@@ -278,3 +278,36 @@ def test_daily_ratings_task_rolls_back_results_when_settlement_fails(
         assert match.home_score == 2
         assert match.away_score == 1
     assert any(name == "task:ratings_top5" and ok is False for name, ok, _ in task_failures)
+
+def test_ingest_odds_deferred_commit_rolls_back_with_caller(
+    sqlite_session_factory, monkeypatch
+):
+    from types import SimpleNamespace
+
+    def fake_registry_call(name, *, league, hours):
+        assert name == "odds"
+        rows = []
+        if league == "nba":
+            rows = [{
+                "ext_id": "odds-deferred-001",
+                "home": "Deferred Home",
+                "away": "Deferred Away",
+                "kickoff": dt.datetime(2027, 1, 4, 1, tzinfo=dt.timezone.utc),
+                "markets": {
+                    "h2h": {"price_home": 1.9, "price_away": 1.9},
+                },
+            }]
+        return SimpleNamespace(data=rows, provider="fake", cached=False, stale_seconds=0)
+
+    monkeypatch.setattr(pipeline.registry, "call", fake_registry_call)
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="abort deferred odds transaction"):
+        with db_module.session_scope() as db:
+            assert pipeline.ingest_odds(db, hours=72, commit=False) == 1
+            raise RuntimeError("abort deferred odds transaction")
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Match).where(Match.ext_id == "odds-deferred-001")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Deferred Home")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Deferred Away")) is None
