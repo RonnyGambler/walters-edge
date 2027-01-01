@@ -64,7 +64,7 @@ def refresh_prematch_odds():
         n = pipeline.ingest_odds(db, hours=72, commit=False)
         pipeline.attach_fixtures(db, commit=False)
         ms = pipeline.upcoming_matches(db, 48)
-        pipeline.refresh_team_stats(db, ms)
+        pipeline.refresh_team_stats(db, ms, commit=False)
         _decide(db)
     cache.mark_source("task:prematch_odds", True, f"{n} eventos")
     cache.set_json("last_odds_refresh", {"at": pipeline.now().isoformat(), "events": n}, 86400)
@@ -130,7 +130,7 @@ def recalculate_ratings_and_top5():
     t0 = time.monotonic()
     with session_scope() as db:
         pipeline.ingest_results(db, commit=False)
-        pipeline.settle_predictions(db)
+        pipeline.settle_predictions(db, commit=False)
         from .engine.shadow_settlement import settle_soccer_shadow_predictions
         shadow_settled = settle_soccer_shadow_predictions(db)
         pipeline.recompute_ratings(db)
