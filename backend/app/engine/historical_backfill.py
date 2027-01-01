@@ -18,8 +18,10 @@ FINAL_STATUSES = {"FT", "AET", "PEN"}
 
 
 def _team(db: Session, name: str, api_id: int) -> Team:
-    # The provider ID is the canonical identity. Never attach a fixture to a
-    # same-name local team that is already mapped to a different provider ID.
+    # The provider ID is authoritative, but the incoming label must not
+    # contradict or ambiguously identify another canonical Soccer team.
+    from ..ingest.names import resolve_team_name
+
     provider_matches = db.scalars(
         select(Team).where(Team.sport == "SOC", Team.api_id == api_id).limit(2)
     ).all()
@@ -28,11 +30,21 @@ def _team(db: Session, name: str, api_id: int) -> Team:
             f"ambiguous team identity for API-Football ID {api_id}: "
             "multiple SOC teams are mapped to the same provider ID"
         )
+
+    names = db.scalars(select(Team.name).where(Team.sport == "SOC")).all()
+    matched_name, status = resolve_team_name(name, names, threshold=1.0)
+    if status == "ambiguous":
+        raise ValueError(
+            f"ambiguous team identity for API-Football team {name!r}; "
+            "refusing to create or attach a canonical team"
+        )
+    name_match = (
+        db.scalar(select(Team).where(Team.sport == "SOC", Team.name == matched_name))
+        if status == "matched" else None
+    )
+
     if provider_matches:
         team = provider_matches[0]
-        name_match = db.scalar(
-            select(Team).where(Team.sport == "SOC", Team.name == name)
-        )
         if name_match is not None and name_match.id != team.id:
             raise ValueError(
                 f"team identity conflict for {name!r}: name belongs to team "
@@ -40,33 +52,20 @@ def _team(db: Session, name: str, api_id: int) -> Team:
             )
         return team
 
-    # When the provider ID is not mapped yet, adopt only an exact normalized
-    # name or an explicitly approved alias. Fuzzy similarity is not sufficient
-    # evidence to bind an authoritative provider ID to a canonical team.
-    names = db.scalars(select(Team.name).where(Team.sport == "SOC")).all()
-    from ..ingest.names import resolve_team_name
-    matched_name, status = resolve_team_name(name, names, threshold=1.0)
-    if status == "ambiguous":
-        raise ValueError(
-            f"ambiguous team identity for API-Football team {name!r}; "
-            "refusing to create or attach a canonical team"
-        )
-    team = (
-        db.scalar(select(Team).where(Team.sport == "SOC", Team.name == matched_name))
-        if status == "matched" else None
-    )
-    if team is None:
+    if name_match is None:
         team = Team(sport="SOC", name=name, short=name, api_id=api_id)
         db.add(team)
         db.flush()
-    elif team.api_id is None:
-        team.api_id = api_id
-    elif team.api_id != api_id:
+        return team
+
+    if name_match.api_id is None:
+        name_match.api_id = api_id
+    elif name_match.api_id != api_id:
         raise ValueError(
             f"team identity conflict for {name!r}: stored API-Football ID "
-            f"{team.api_id}, received {api_id}"
+            f"{name_match.api_id}, received {api_id}"
         )
-    return team
+    return name_match
 
 
 def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
