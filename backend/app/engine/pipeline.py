@@ -147,7 +147,8 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
             with transaction:
                 o, od = process(fx, data, params)
                 o["fx"] = fx
-                data.store(fx, o, od)            res.append(o)
+                data.store(fx, o, od)
+            res.append(o)
         except Exception as e:  # noqa: BLE001
             logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
     return res
@@ -300,7 +301,8 @@ class Data:
             return None
         recent = self.db.scalars(
             select(Match.id).where(
-                Match.sport == fx["sport"],                or_(Match.home_id == tid, Match.away_id == tid),
+                Match.sport == fx["sport"],
+                or_(Match.home_id == tid, Match.away_id == tid),
                 Match.status == "final",
                 Match.kickoff >= kickoff - dt.timedelta(days=420),
                 Match.kickoff < kickoff,
