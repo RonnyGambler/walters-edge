@@ -1,7 +1,5 @@
 """Regression coverage for fixture-scoped savepoints in Soccer live sync."""
 
-import datetime as dt
-
 import tests._shims  # noqa: F401
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
