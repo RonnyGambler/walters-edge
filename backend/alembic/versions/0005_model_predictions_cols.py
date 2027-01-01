@@ -7,7 +7,10 @@ down_revision = "0004"
 
 
 def upgrade():
-    cols = {c["name"] for c in sa.inspect(op.get_bind()).get_columns("model_predictions")}
+    insp = sa.inspect(op.get_bind())
+    if "model_predictions" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("model_predictions")}
     if "sport" not in cols:
         op.add_column("model_predictions", sa.Column("sport", sa.String(4), nullable=True))
     if "league" not in cols:
@@ -15,5 +18,11 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_column("model_predictions", "league")
-    op.drop_column("model_predictions", "sport")
+    insp = sa.inspect(op.get_bind())
+    if "model_predictions" not in insp.get_table_names():
+        return
+    cols = {c["name"] for c in insp.get_columns("model_predictions")}
+    if "league" in cols:
+        op.drop_column("model_predictions", "league")
+    if "sport" in cols:
+        op.drop_column("model_predictions", "sport")
