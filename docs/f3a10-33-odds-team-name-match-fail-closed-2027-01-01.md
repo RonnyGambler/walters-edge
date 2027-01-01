@@ -2,7 +2,7 @@
 
 **Date:** 2027-01-01  
 **Branch:** `staging/p0-security`  
-**Status:** implementation and regression tests submitted in PR #16; CI pending.
+**Status:** PR #16 merged into `staging/p0-security` (merge commit `56aa29ee177e40d660bcd681a850212eb1caad20`); CI #1352 passed for head `dd40cee9a393cac84f3ad57c16eb5b0e14b44f3d`.
 
 ## Finding
 
@@ -27,4 +27,4 @@ No ORM, schema, migration, provider, database, backfill, collector, model, calib
 2. Keep Soccer's API-Football fixture identity scoped to API-Football; do not treat numeric `Match.fixture_id` as globally unique.
 3. Keep NBA provider game/team IDs namespaced as text; do not infer a Match mapping from names, date, or arena.
 4. Approve provider namespace, lifecycle/review/revocation, venue evidence, license, retention and source precedence before persistence or live mapping.
-5. Build a read-only crosswalk reader with explicit verified/unresolved/conflict/unknown coverage states and as-of semantics before connecting collectors or evaluators.
+5. Define and test a pure read-only crosswalk resolution contract with explicit verified/unresolved/conflict/unknown states and as-of semantics. Persistence and integration remain gated on provider governance approval (tracked in PR #17).
