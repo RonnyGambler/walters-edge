@@ -10,7 +10,37 @@ from ..logs import logj
 
 
 class SourceError(Exception):
-    """Una fuente de datos no respondió o devolvió algo inválido."""
+    """Base compatible para fallos conocidos de fuentes de datos."""
+
+    recoverable = True
+
+
+class ProviderTransportError(SourceError):
+    """Fallo transitorio de red o upstream (timeout, conexión, 429 o 5xx)."""
+
+
+class ProviderResponseError(SourceError):
+    """Respuesta HTTP/JSON o payload externo inválido."""
+
+
+class ProviderUnavailable(SourceError):
+    """No existe proveedor/caché utilizable para completar la consulta."""
+
+    recoverable = False
+
+
+class ProviderConfigurationError(SourceError):
+    """Configuración del proveedor inválida; no repetir ni hacer failover."""
+
+    recoverable = False
+
+
+class ProviderAdapterError(SourceError):
+    """Fallo esperado explícito del adaptador; recuperable solo si se declara."""
+
+    def __init__(self, message: str, *, recoverable: bool = False):
+        super().__init__(message)
+        self.recoverable = bool(recoverable)
 
 
 class HttpClient:
@@ -35,17 +65,25 @@ class HttpClient:
             try:
                 r = httpx.get(url, params=params, headers=self.headers, timeout=self.timeout)
                 self.last_headers = dict(r.headers)
-                if r.status_code == 429 or r.status_code >= 500:
-                    raise SourceError(f"HTTP {r.status_code}")
-                if r.status_code >= 400:
-                    raise SourceError(f"HTTP {r.status_code}: {r.text[:120]}")
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_err = exc
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+
+            if r.status_code == 429 or r.status_code >= 500:
+                last_err = ProviderTransportError(f"HTTP {r.status_code}")
+                if attempt < self.retries:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                break
+            if r.status_code >= 400:
+                raise ProviderResponseError(f"HTTP {r.status_code}: {r.text[:120]}")
+            try:
                 return r.json()
-            except SourceError as e:
-                last_err = e
-                if "HTTP 4" in str(e) and "HTTP 429" not in str(e):
-                    break                                   # un 4xx no mejora reintentando
-            except Exception as e:  # noqa: BLE001
-                last_err = e
-            time.sleep(1.5 * (attempt + 1))
+            except ValueError as exc:
+                raise ProviderResponseError(f"invalid JSON response: {exc}") from exc
+
         logj("warn", "http_failed", url=url, error=str(last_err))
-        raise SourceError(str(last_err))
+        raise ProviderTransportError(str(last_err)) from last_err
