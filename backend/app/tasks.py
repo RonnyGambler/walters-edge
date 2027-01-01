@@ -133,10 +133,11 @@ def recalculate_ratings_and_top5():
         pipeline.settle_predictions(db, commit=False)
         from .engine.shadow_settlement import settle_soccer_shadow_predictions
         shadow_settled = settle_soccer_shadow_predictions(db)
-        pipeline.recompute_ratings(db)
+        hfa_by_sport = pipeline.recompute_ratings(db, commit=False)
         from .engine.pipeline import run_all
         run_all(db)
         r = top5.generate_and_store(db)
+    pipeline.publish_rating_hfa(hfa_by_sport)
     logj("info", "ratings_top5_done", seconds=round(time.monotonic() - t0, 2), picks=[len(x["picks"]) for x in r], shadow_settled=shadow_settled)
 
 
@@ -144,7 +145,8 @@ def recalculate_ratings_and_top5():
 def bootstrap():
     with session_scope() as db:
         pipeline.ingest_results(db, bootstrap=True, commit=False)
-        pipeline.recompute_ratings(db)
+        hfa_by_sport = pipeline.recompute_ratings(db, commit=False)
+    pipeline.publish_rating_hfa(hfa_by_sport)
     refresh_prematch_odds()
     refresh_injuries()
     regenerate_top5()
