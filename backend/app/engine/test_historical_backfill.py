@@ -799,7 +799,7 @@ def test_historical_team_adopts_explicit_soccer_alias_without_duplicate():
 
     engine = _db()
     with Session(engine) as db:
-        existing = Team(sport="SOC", name="Brighton and Hove Albion", short="BHA")
+        existing = Team(sport="SOC", name="Brighton Hove Albion", short="BHA")
         db.add(existing)
         db.commit()
 
