@@ -50,12 +50,7 @@ behaviour was changed.
 
 ## CI and boundaries
 
-The previous workflow #1300 failed in
-`test_run_all_keeps_prior_batch_commit_when_later_batch_fails` because of the
-duplicate test fixture insert described above. Its migration and ledger
-validation steps passed; the backend test step failed. The corrected test and
-the F3a.10.23 regression are committed for a fresh workflow run. CI is pending
-until that exact test commit is checked.
+The previous workflow #1300 failed because the batch-checkpoint test inserted a duplicate prediction identity. After that correction, workflow #1302 exposed two test issues: SQLite's SAVEPOINT test had not explicitly opened its outer DBAPI transaction, and an older SOC savepoint test still expected the now-removed round-cache write. Both expectations are corrected: the rollback test explicitly issues BEGIN, and the legacy savepoint test asserts that no round-cache write occurs. A fresh CI run is required for the resulting exact test SHA.
 
 No provider calls, backfills, paid credits, live model activation, stake
 changes, merges, deployments, main-branch edits, or Cloudflare changes were
