@@ -70,6 +70,32 @@ class RegistryTests(unittest.TestCase):
     def test_primary_ok(self):
         self.assertEqual(self.reg(Fake("a"), Fake("b")).call("odds", league="x").provider, "a")
 
+    def test_registry_cache_write_failure_propagates_without_calling_secondary(self):
+        class BrokenCacheStore(MemStore):
+            def set_json(self, k, v, ttl=0):
+                raise RuntimeError("registry cache unavailable")
+
+        primary, secondary = Fake("primary"), Fake("secondary")
+        registry = self.reg(primary, secondary, store=BrokenCacheStore())
+        with self.assertRaisesRegex(RuntimeError, "registry cache unavailable"):
+            registry.call("odds", league="x")
+        self.assertEqual(primary.calls, 1)
+        self.assertEqual(secondary.calls, 0)
+
+    def test_registry_health_write_failure_propagates_without_calling_secondary(self):
+        class BrokenHealthStore(MemStore):
+            def mark_source(self, name, ok, detail=""):
+                if ok:
+                    raise RuntimeError("provider health store unavailable")
+                super().mark_source(name, ok, detail)
+
+        primary, secondary = Fake("primary"), Fake("secondary")
+        registry = self.reg(primary, secondary, store=BrokenHealthStore())
+        with self.assertRaisesRegex(RuntimeError, "provider health store unavailable"):
+            registry.call("odds", league="x")
+        self.assertEqual(primary.calls, 1)
+        self.assertEqual(secondary.calls, 0)
+
     def test_secondary_when_primary_fails(self):
         r = self.reg(Fake("a", fail=True), Fake("b")).call("odds", league="x")
         self.assertEqual((r.provider, r.cached), ("b", False))
