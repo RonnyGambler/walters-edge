@@ -10,7 +10,8 @@ import tests._shims  # noqa: F401
 
 from app.config import competitions as C                                                      # noqa: E402
 from app.engine import calibration as cal                                                     # noqa: E402
-from app.engine.competition_resolver import pick_league, resolve                              # noqa: E402
+from app.engine.competition_resolver import pick_league, resolve
+from app.ingest.base import ProviderTransportError                              # noqa: E402
 from app.engine.top5 import Candidate, Top5Selector                                           # noqa: E402
 from app.engine.walters import GameContext, TeamState, WaltersEngine                          # noqa: E402
 
