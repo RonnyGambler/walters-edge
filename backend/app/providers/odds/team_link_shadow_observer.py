@@ -16,16 +16,16 @@ from app.providers.odds.api_football_team_link_adapter import (
     ApiFootballSoccerTeamLinkDecision,
     adapt_api_football_soccer_team_link,
 )
-__all__ = [
-    "ApiFootballSoccerTeamLinkObservation",
-    "observe_api_football_soccer_team_link",
-]
-
-
 from app.providers.odds.team_link_decision_events import (
     ProviderTeamLinkDecisionEvent,
     build_provider_team_link_decision_event,
 )
+
+
+__all__ = [
+    "ApiFootballSoccerTeamLinkObservation",
+    "observe_api_football_soccer_team_link",
+]
 
 
 @dataclass(frozen=True)
