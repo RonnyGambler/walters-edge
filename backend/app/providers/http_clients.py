@@ -223,21 +223,53 @@ class OpenMeteoClient(Base):
     name, base = "open_meteo", "https://api.open-meteo.com/v1"
 
     async def geocode(self, city):
-        j = await self.get("/search", {"name": city, "count": 1, "language": "en"}, "geo", url="https://geocoding-api.open-meteo.com/v1/search")
-        r = (j or {}).get("results") or []
-        return self.out({"lat": r[0]["latitude"], "lon": r[0]["longitude"]}) if r else None
+        data = await self.get_typed(
+            "/search", {"name": city, "count": 1, "language": "en"}, "geo",
+            url="https://geocoding-api.open-meteo.com/v1/search",
+        )
+        if not isinstance(data, dict):
+            raise ProviderResponseError("open_meteo: geocoding response must be an object")
+        results = data.get("results") or []
+        if not isinstance(results, list):
+            raise ProviderResponseError("open_meteo: geocoding results must be a list")
+        if not results:
+            return None
+        first = results[0]
+        if not isinstance(first, dict):
+            raise ProviderResponseError("open_meteo: geocoding result must be an object")
+        try:
+            lat, lon = float(first["latitude"]), float(first["longitude"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ProviderResponseError("open_meteo: geocoding coordinates are invalid") from exc
+        return self.out({"lat": lat, "lon": lon})
 
     async def at(self, lat, lon, when):
         d = when.astimezone(dt.timezone.utc)
-        j = await self.get("/forecast", {"latitude": round(lat, 3), "longitude": round(lon, 3), "hourly": "temperature_2m,wind_speed_10m,precipitation",
-                                         "start_date": d.strftime("%Y-%m-%d"), "end_date": d.strftime("%Y-%m-%d"), "timezone": "UTC"}, "weather")
+        data = await self.get_typed(
+            "/forecast",
+            {"latitude": round(lat, 3), "longitude": round(lon, 3),
+             "hourly": "temperature_2m,wind_speed_10m,precipitation",
+             "start_date": d.strftime("%Y-%m-%d"), "end_date": d.strftime("%Y-%m-%d"),
+             "timezone": "UTC"},
+            "weather",
+        )
+        if not isinstance(data, dict) or not isinstance(data.get("hourly"), dict):
+            raise ProviderResponseError("open_meteo: forecast hourly payload is invalid")
+        hourly = data["hourly"]
+        index = d.hour
         try:
-            h = j["hourly"]
-            i = d.hour
-            c = h["temperature_2m"][i]
-            return self.out({"temp_c": c, "temp_f": c * 9 / 5 + 32, "wind": h["wind_speed_10m"][i], "precip": h["precipitation"][i]}) if c is not None else None
-        except (TypeError, KeyError, IndexError):
+            temp = hourly["temperature_2m"][index]
+            wind = hourly["wind_speed_10m"][index]
+            precip = hourly["precipitation"][index]
+        except (KeyError, TypeError, IndexError) as exc:
+            raise ProviderResponseError("open_meteo: forecast hourly arrays are incomplete") from exc
+        if temp is None:
             return None
+        try:
+            temp, wind, precip = float(temp), float(wind), float(precip)
+        except (TypeError, ValueError) as exc:
+            raise ProviderResponseError("open_meteo: forecast values are invalid") from exc
+        return self.out({"temp_c": temp, "temp_f": temp * 9 / 5 + 32, "wind": wind, "precip": precip})
 
 
 # sd del margen final (pts/goles/carreras) por deporte: NBA ~11.5 (spread vs resultado), NFL ~13.5 (clásico), MLB ~4.0 y NHL ~3.0 (carreras/goles), soccer 1.6
