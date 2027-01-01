@@ -2,7 +2,7 @@
 
 Fecha: 2027-01-01  
 Rama: `staging/p0-security`  
-Estado: runtime y pruebas escritos; CI pendiente para el SHA final de pruebas.
+Estado: runtime implementado; primera ejecución CI detectó dos incompatibilidades de pruebas/harness, corregidas en el seguimiento.
 
 ## Cambios
 
@@ -45,3 +45,7 @@ Todas las pruebas usan fake clients/cache y no hacen red ni consumen créditos.
 ## CI previo relacionado
 
 La prueba corregida de F3a.10.28 se aprobó en run `53182356693`, SHA `0b33df292aea242534026d8dc83ce450feef4116`: 1062 passed, 17 warnings, 39 subtests passed. Este resultado valida ese SHA y no sustituye el CI pendiente de F3a.10.30.
+
+## Reconciliación CI inicial y correcciones
+
+La ejecución `53182552245` sobre el SHA de pruebas `8744ac89aed7a52a8bae56a1942e9db79e4dc280` terminó con 1068 pruebas aprobadas y 6 fallidas. Una prueba antigua esperaba que cualquier `RuntimeError` del resolver se convirtiera en lookup negativo; se actualiza para verificar que `ProviderTransportError` se propaga y no se cachea. Las otras cinco fallas procedían de `scripts/ledger.py::load_engine()`, que precreaba `wl_app.config` como namespace package y evitaba ejecutar `config/__init__.py`, haciendo que `from .config import settings` recibiera el submódulo en lugar del objeto Settings. Se corrige el loader para permitir la importación real del paquete de configuración. Ninguna de estas correcciones habilita llamadas de red o gasto.
