@@ -33,9 +33,12 @@ def _row(db, game_id, team, opponent, *, days_ago=10, observed_days_ago=9,
     ))
 
 
-def _game(db, game_id, *, days_ago=10, home_points=110, away_points=100):
-    _row(db, game_id, "A", "B", days_ago=days_ago, points=home_points)
-    _row(db, game_id, "B", "A", days_ago=days_ago, points=away_points)
+def _game(db, game_id, *, days_ago=10, home_points=110, away_points=100,
+          version="v1"):
+    _row(db, game_id, "A", "B", days_ago=days_ago, points=home_points,
+         version=version)
+    _row(db, game_id, "B", "A", days_ago=days_ago, points=away_points,
+         version=version)
 
 
 def test_team_loader_uses_only_paired_final_games_known_before_cutoff():
@@ -76,20 +79,18 @@ def test_later_correction_does_not_leak_into_earlier_cutoff():
         assert result.normalizer_versions == ("v1",)
 
 
-def test_team_loader_reports_normalizer_versions_from_both_paired_rows():
+def test_team_loader_reports_normalizer_version_for_paired_rows():
     with Session(_db()) as db:
-        _game(db, 702)
-        # The opponent-side row carries a distinct normalizer version in
-        # the same provider observation batch as the home-side row.
-        _row(db, 702, "B", "A", days_ago=10, observed_days_ago=9,
-             version="normalizer-v2")
+        # The observation uniqueness key excludes normalizer_version, so a
+        # reciprocal pair at one observed_at must share one version.
+        _game(db, 702, version="normalizer-v2")
         db.flush()
 
         result = load_nba_team_efficiency(
             db, "test-provider", "A", CUTOFF, min_games=1
         )
         assert result is not None
-        assert result.normalizer_versions == ("normalizer-v2", "v1")
+        assert result.normalizer_versions == ("normalizer-v2",)
 
 
 def test_loader_fails_closed_for_unpaired_or_malformed_games():
