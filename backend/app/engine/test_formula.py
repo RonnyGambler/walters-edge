@@ -62,6 +62,17 @@ class T(unittest.TestCase):
         self.assertLess(a2["h"], 0)
         self.assertLessEqual(abs(d2["form"]["h"]), abs(d2["inj"]["h"]))
 
+    def test_ratings_asof_aggregates_all_games_for_team_within_week(self):
+        t = D(2026, 3, 10)
+        games = [
+            {"d": D(2026, 3, 2), "h": "A", "a": "B", "m": 10.0},
+            {"d": D(2026, 3, 5), "h": "A", "a": "C", "m": -10.0},
+        ]
+        ratings, _ = W.ratings_asof(games, t, "NBA")
+        hfa = W.F.hfa * W.sc("NBA")
+        expected_a = 0.1 * (((10.0 - hfa) + (-10.0 - hfa)) / 2)
+        self.assertAlmostEqual(ratings["A"], expected_a)
+
 
 if __name__ == "__main__":
     unittest.main()
