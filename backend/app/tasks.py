@@ -51,7 +51,7 @@ def run_pipeline_job():
 def refresh_live_odds():
     """Cada 5 min: reutiliza el snapshot común de 72 h; el proveedor se refresca como máximo cada 12 h."""
     with session_scope() as db:
-        n = pipeline.ingest_odds(db, hours=72)
+        n = pipeline.ingest_odds(db, hours=72, commit=False)
         _decide(db)
     cache.mark_source("task:live_odds", True, f"{n} eventos")
     cache.set_json("last_odds_refresh", {"at": pipeline.now().isoformat(), "events": n}, 86400)
@@ -61,8 +61,8 @@ def refresh_live_odds():
 def refresh_prematch_odds():
     """Cada 15 min: reutiliza el mismo snapshot de cuotas (72 h) + fixtures + xG + decisión."""
     with session_scope() as db:
-        n = pipeline.ingest_odds(db, hours=72)
-        pipeline.attach_fixtures(db)
+        n = pipeline.ingest_odds(db, hours=72, commit=False)
+        pipeline.attach_fixtures(db, commit=False)
         ms = pipeline.upcoming_matches(db, 48)
         pipeline.refresh_team_stats(db, ms)
         _decide(db)
@@ -129,7 +129,7 @@ def recalculate_ratings_and_top5():
     """00:00 UTC: 1) resultados del día anterior 2) power ratings 3) Top 5 hoy/mañana 4) historial 5) evento WS 6) logs."""
     t0 = time.monotonic()
     with session_scope() as db:
-        pipeline.ingest_results(db)
+        pipeline.ingest_results(db, commit=False)
         pipeline.settle_predictions(db)
         from .engine.shadow_settlement import settle_soccer_shadow_predictions
         shadow_settled = settle_soccer_shadow_predictions(db)
@@ -143,7 +143,7 @@ def recalculate_ratings_and_top5():
 @_guard("bootstrap")
 def bootstrap():
     with session_scope() as db:
-        pipeline.ingest_results(db, bootstrap=True)
+        pipeline.ingest_results(db, bootstrap=True, commit=False)
         pipeline.recompute_ratings(db)
     refresh_prematch_odds()
     refresh_injuries()
