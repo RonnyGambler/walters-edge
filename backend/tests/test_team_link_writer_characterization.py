@@ -11,7 +11,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.engine import pipeline
+from app import pipeline as legacy_pipeline
 from app.engine.historical_backfill import _team, _upsert_fixture
 from app.models import Match, Team
 
@@ -46,7 +46,7 @@ def test_pipeline_link_writer_assigns_missing_legacy_id_and_city():
             db.add(team)
             db.commit()
 
-            pipeline._link_api_team(db, team.id, 7101, "London")
+            legacy_pipeline._link_api_team(db, team.id, 7101, "London")
 
             assert team.api_id == 7101
             assert team.city == "London"
