@@ -7,7 +7,7 @@ from unittest.mock import patch
 import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
-from app.ingest.base import SourceError                                          # noqa: E402
+from app.ingest.base import (SourceError, ProviderTransportError, ProviderResponseError, ProviderUnavailable, ProviderConfigurationError)  # noqa: E402
 from app.providers.base import BaseProvider, NormalizedMatch, OddsObservation  # noqa: E402
 from app.providers.registry import ProviderRegistry, _dec
 from app.config.settings import settings                              # noqa: E402
@@ -282,6 +282,63 @@ class RegistryTests(unittest.TestCase):
         class NoKey(Fake):
             env_key = "rotowire_key"
         self.assertEqual(self.reg(NoKey("a"), Fake("b")).call("odds", league="x").provider, "b")
+
+
+    def test_typed_transport_error_falls_back(self):
+        class TransportFailure(Fake):
+            def fetch(self, **_):
+                self.calls += 1
+                raise ProviderTransportError("upstream timeout")
+
+        primary, secondary = TransportFailure("primary"), Fake("secondary")
+        result = self.reg(primary, secondary).call("odds", league="x")
+        self.assertEqual(result.provider, "secondary")
+        self.assertEqual((primary.calls, secondary.calls), (1, 1))
+
+    def test_typed_response_error_falls_back(self):
+        class InvalidResponse(Fake):
+            def fetch(self, **_):
+                self.calls += 1
+                raise ProviderResponseError("invalid JSON payload")
+
+        primary, secondary = InvalidResponse("primary"), Fake("secondary")
+        self.assertEqual(self.reg(primary, secondary).call("odds", league="x").provider, "secondary")
+        self.assertEqual(secondary.calls, 1)
+
+    def test_unexpected_normalizer_bug_propagates_without_fallback(self):
+        class BrokenNormalizer(Fake):
+            def normalize(self, raw, **_):
+                raise RuntimeError("normalizer regression")
+
+        primary, secondary = BrokenNormalizer("primary"), Fake("secondary")
+        with self.assertRaisesRegex(RuntimeError, "normalizer regression"):
+            self.reg(primary, secondary).call("odds", league="x")
+        self.assertEqual(secondary.calls, 0)
+
+    def test_configuration_error_is_not_retried(self):
+        class BadConfiguration(Fake):
+            def fetch(self, **_):
+                self.calls += 1
+                raise ProviderConfigurationError("invalid provider route")
+
+        primary, secondary = BadConfiguration("primary"), Fake("secondary")
+        with self.assertRaises(ProviderConfigurationError):
+            self.reg(primary, secondary).call("odds", league="x")
+        self.assertEqual((primary.calls, secondary.calls), (1, 0))
+
+    def test_no_provider_returns_typed_unavailable_error(self):
+        with self.assertRaises(ProviderUnavailable):
+            self.reg().call("odds", league="x")
+
+    def test_source_error_catches_all_typed_subclasses(self):
+        for error in (
+            ProviderTransportError("transport"),
+            ProviderResponseError("response"),
+            ProviderUnavailable("unavailable"),
+            ProviderConfigurationError("configuration"),
+        ):
+            with self.subTest(error=type(error).__name__):
+                self.assertIsInstance(error, SourceError)
 
 
 class Top5Tests(unittest.TestCase):
