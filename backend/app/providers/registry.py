@@ -213,16 +213,24 @@ class ProviderRegistry:
                 response_status = _response_status(category, data, params, ttl)
                 if response_status != "ok":
                     raise SourceError(f"{p.name}: respuesta {response_status} para {category}")
-                ms = round((time.monotonic() - t0) * 1000)
-                logj("info", "provider_ok", provider=p.name, category=category, latency_ms=ms, status="ok")
-                self.store.mark_source(p.name, True, f"{ms} ms")
-                self.store.set_json(key, {"provider": p.name, "at": time.time(), "data": _enc(_plain(data))}, max(ttl * 12, 24 * 3600))
-                return CallResult(data, p.name)
-            except Exception as e:  # noqa: BLE001  (cualquier fallo de un proveedor degrada al siguiente)
+            except Exception as e:  # noqa: BLE001  (un fallo del proveedor degrada al siguiente)
+                from sqlalchemy.exc import SQLAlchemyError
+                if isinstance(e, SQLAlchemyError):
+                    raise
                 ms = round((time.monotonic() - t0) * 1000)
                 logj("error", "provider_failed", provider=p.name, category=category, latency_ms=ms, status="error", error=str(e)[:200])
                 self.store.mark_source(p.name, False, str(e)[:200])
                 errors.append(f"{p.name}: {e}")
+                continue
+
+            # Cache/health persistence is infrastructure work, not provider
+            # execution. Failures here must propagate instead of being treated
+            # as a reason to call another external provider.
+            ms = round((time.monotonic() - t0) * 1000)
+            logj("info", "provider_ok", provider=p.name, category=category, latency_ms=ms, status="ok")
+            self.store.mark_source(p.name, True, f"{ms} ms")
+            self.store.set_json(key, {"provider": p.name, "at": time.time(), "data": _enc(_plain(data))}, max(ttl * 12, 24 * 3600))
+            return CallResult(data, p.name)
         hit = self.store.get_json(key)
         if hit:
             age = max(0, int(time.time() - hit["at"]))
