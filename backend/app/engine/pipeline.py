@@ -230,11 +230,9 @@ class Data:
                         "home_goals": goals.get("home"),
                         "away_goals": goals.get("away"),
                     })
-                # Cache only fixtures whose database savepoint completed.
-                cache.set_json(
-                    f"round:{league}:{provider_fixture['id']}",
-                    fixture["league"].get("round"), 7 * 86400,
-                )
+                # Round metadata is persisted only in the canonical fixture row.
+                # The former round:{league}:{fixture_id} cache key has no readers;
+                # publishing it here would escape the caller-owned outer transaction.
             except (KeyError, TypeError, ValueError) as exc:
                 logj(
                     "warning", "soccer_live_fixture_rejected",
