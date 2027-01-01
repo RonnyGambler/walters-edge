@@ -33,7 +33,7 @@ Updated three task-level lifecycle tests to assert rollback instead of the previ
 2. Prematch: fixture/team identity rows are absent after team-stat stage failure; odds and fixture ingestion are both deferred.
 3. Daily ratings: result rows are absent after settlement stage failure.\n4. Odds ingestion: `ingest_odds(commit=False)` writes a fake NBA event in SQLite, then an escaping caller exception rolls back its match and teams.
 
-Existing direct-call tests still exercise default `commit=True` behavior for `ingest_results()` and `attach_fixtures()`, preserving standalone compatibility. The new odds test exercises the deferred-commit path; the existing pipeline suite covers the normal ingestion behavior. Existing failure-before-commit tests continue to verify rollback.
+The lifecycle test file now contains 11 tests. Existing direct-call tests still exercise default `commit=True` behavior for `ingest_results()` and `attach_fixtures()`, preserving standalone compatibility. The new odds test exercises the deferred-commit path; the existing pipeline suite covers the normal ingestion behavior. Existing failure-before-commit tests continue to verify rollback.
 
 ## Files and commits
 
