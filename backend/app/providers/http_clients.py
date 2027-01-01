@@ -188,9 +188,11 @@ class TheOddsApiClient(Base):
 
     async def sports(self):
         if not self.key():
-            return None
-        j = await self.get("/sports", {"apiKey": self.key()}, "sports")
-        return self.out(j) if isinstance(j, list) else None
+            raise ProviderConfigurationError("the_odds_api: API key is not configured")
+        data = await self.get_typed("/sports", {"apiKey": self.key()}, "sports")
+        if not isinstance(data, list):
+            raise ProviderResponseError("the_odds_api: sports catalog must be a list")
+        return self.out(data)
 
     async def spreads(self, sport_key, regions="us"):
         if not self.key():
