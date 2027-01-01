@@ -86,15 +86,19 @@ def find_match(db: Session, league: str, ext_id: str, home: Team, away: Team, ki
 
 def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_name: str, kickoff: dt.datetime, **kw) -> Match:
     sport = LEAGUE_SPORT.get(league, league.upper())
-    home, away = team_for(db, sport, home_name), team_for(db, sport, away_name)
-    m = find_match(db, league, ext_id, home, away, _utc(kickoff))
-    if not m:
-        m = Match(sport=sport, league=league, ext_id=ext_id, home_id=home.id, away_id=away.id, kickoff=_utc(kickoff))
-        db.add(m)
-    m.kickoff = _utc(kickoff)
-    for k, v in kw.items():
-        setattr(m, k, v)
-    db.flush()
+    # Resolve and persist both participants plus the fixture as one unit. If the
+    # second identity is ambiguous, a newly inserted first team must not remain
+    # pending in a caller-owned transaction.
+    with db.begin_nested():
+        home, away = team_for(db, sport, home_name), team_for(db, sport, away_name)
+        m = find_match(db, league, ext_id, home, away, _utc(kickoff))
+        if not m:
+            m = Match(sport=sport, league=league, ext_id=ext_id, home_id=home.id, away_id=away.id, kickoff=_utc(kickoff))
+            db.add(m)
+        m.kickoff = _utc(kickoff)
+        for k, v in kw.items():
+            setattr(m, k, v)
+        db.flush()
     return m
 
 
