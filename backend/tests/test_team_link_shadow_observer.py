@@ -80,8 +80,40 @@ class ApiFootballSoccerTeamLinkShadowObserverTests(unittest.TestCase):
         with self.assertRaises((AttributeError, TypeError)):
             result.event.decision_status = "evidence_verified"
 
+    def test_missing_canonical_team_is_candidate_without_synthetic_id(self):
+        result = self.observe(
+            canonical_team_id=None,
+            source_boundary="historical_backfill._team",
+        )
+        self.assertEqual(result.decision.policy.status, "candidate_only")
+        self.assertIsNone(result.decision.policy.canonical_team_id)
+        self.assertIsNotNone(result.event)
+        self.assertIsNone(result.event.canonical_team_id)
+        self.assertEqual(result.event.source_boundary, "historical_backfill._team")
+        self.assertFalse(result.decision.policy.auto_assign)
+
+    def test_backfill_existing_legacy_id_remains_unknown_without_canonical_id(self):
+        result = self.observe(
+            canonical_team_id=None,
+            existing_api_id=33,
+            source_boundary="historical_backfill._team",
+        )
+        self.assertEqual(result.decision.policy.status, "legacy_unknown")
+        self.assertIsNone(result.event.canonical_team_id)
+
+    def test_backfill_different_existing_id_is_conflict_without_canonical_id(self):
+        result = self.observe(
+            canonical_team_id=None,
+            existing_api_id=32,
+            source_boundary="historical_backfill._team",
+        )
+        self.assertEqual(result.decision.policy.status, "conflict")
+        self.assertIsNone(result.event.canonical_team_id)
+        self.assertEqual(result.event.incoming_provider_team_id, "33")
+        self.assertEqual(result.event.existing_legacy_provider_team_id, "32")
+
     def test_each_reviewed_callsite_is_explicitly_tagged(self):
-        for boundary in ("pipeline.attach_fixtures", "pipeline.ingest_results"):
+        for boundary in ("pipeline.attach_fixtures", "pipeline.ingest_results", "historical_backfill._team"):
             result = self.observe(source_boundary=boundary)
             self.assertIsNotNone(result.event)
             self.assertEqual(result.event.source_boundary, boundary)
