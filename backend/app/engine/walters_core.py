@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 
 from ..config import competitions as C
 from ..providers.http_clients import get_sd
-from .calibration import apply_platt, load_params, logit, no_vig_probs, sigmoid, stake_decision, edge_pct, clip  # noqa: F401
+from .calibration import apply_platt, load_params, logit, no_vig_probs, sigmoid, probability_from_delta, stake_decision, edge_pct, clip  # noqa: F401
 
 # dos sd distintas: RATING_SD para escalar ratings, SD_BY_SPORT para convertir Delta a probabilidad
 RATING_SD = {"NFL": 13.5, "NBA": 12.0, "MLB": 4.4, "SOC": 1.6, "NHL": 2.3}
@@ -74,11 +74,16 @@ def ratings_asof(games, t, sport, cfg=F):
         if sport == "SOC" and g.get("src", "xg") != "xg":
             conf = "low"
     for k in sorted(wk):
-        tg = {}
+        # A team may play multiple games in one ISO week (especially NBA).
+        # Aggregate every game-level rating estimate instead of letting the
+        # last iterated matchup overwrite the team's earlier observations.
+        tg = defaultdict(list)
         for g in wk[k]:
             m = g["m"] - (0 if g.get("n") else hf)
-            tg[g["h"]], tg[g["a"]] = r[g["a"]] + m, r[g["h"]] - m
-        for tm, v in tg.items():
+            tg[g["h"]].append(r[g["a"]] + m)
+            tg[g["a"]].append(r[g["h"]] - m)
+        for tm, estimates in tg.items():
+            v = sum(estimates) / len(estimates)
             r[tm] = cl(cfg.blend * r[tm] + (1 - cfg.blend) * v, cfg.rmax * s)
     return dict(r), conf
 
@@ -181,7 +186,7 @@ def evaluate(m, market, odds, rl=None, rv=None, players=None, params=None, cfg=F
     delta = mf - m["line"]
     side = "home" if delta >= 0 else "away"
     ds = abs(delta)
-    pr = sigmoid(1.702 * ds / get_sd(sp))  # sd: NBA 11.5 / NFL 13.5 / MLB 4.0 / NHL 3.0 / soccer 1.6 (http_clients.SD_BY_SPORT)
+    pr = probability_from_delta(ds, get_sd(sp))  # misma transformación usada por el calibrador walk-forward
     pc, ok = apply_platt(pr, params if params is not None else load_params())
     keys = ("home", "away")
     pi = no_vig_probs([odds[keys[0]], odds[keys[1]]])[0 if side == "home" else 1]
