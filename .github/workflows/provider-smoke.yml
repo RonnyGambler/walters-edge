@@ -1,0 +1,44 @@
+name: Bounded live provider smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      sport_key:
+        description: One supported sport
+        required: true
+        type: choice
+        options:
+          - soccer_epl
+          - basketball_nba
+        default: soccer_epl
+      region:
+        description: Odds region
+        required: true
+        type: choice
+        options:
+          - us
+          - uk
+          - eu
+          - au
+        default: us
+  push:
+    branches: ["main"]
+    paths:
+      - "scripts/provider_smoke.py"
+      - ".github/workflows/provider-smoke.yml"
+permissions:
+  contents: read
+jobs:
+  one-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      ODDS_SPORT_KEY: ${{ inputs.sport_key || 'soccer_epl' }}
+      ODDS_REGION: ${{ inputs.region || 'us' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Make at most one real odds request
+        run: python scripts/provider_smoke.py
