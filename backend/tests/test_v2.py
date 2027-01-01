@@ -7,7 +7,8 @@ from unittest.mock import patch
 import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
 
 from app.engine.top5 import Candidate, Top5Selector, confidence, units_for      # noqa: E402
-from app.ingest.base import (SourceError, ProviderTransportError, ProviderResponseError, ProviderUnavailable, ProviderConfigurationError)  # noqa: E402
+from app.ingest.base import (HttpClient, SourceError, ProviderTransportError, ProviderResponseError, ProviderUnavailable, ProviderConfigurationError)  # noqa: E402
+from app.engine.pipeline import run_pipeline  # noqa: E402
 from app.providers.base import BaseProvider, NormalizedMatch, OddsObservation  # noqa: E402
 from app.providers.registry import ProviderRegistry, _dec
 from app.config.settings import settings                              # noqa: E402
@@ -339,6 +340,42 @@ class RegistryTests(unittest.TestCase):
         ):
             with self.subTest(error=type(error).__name__):
                 self.assertIsInstance(error, SourceError)
+
+
+    def test_http_client_maps_server_errors_to_transport_error(self):
+        class Response:
+            status_code = 503
+            headers = {}
+            text = "upstream unavailable"
+
+        with patch("app.ingest.base.httpx.get", return_value=Response()):
+            client = HttpClient("https://example.invalid", retries=0)
+            with self.assertRaises(ProviderTransportError):
+                client.get("/test")
+
+    def test_http_client_maps_invalid_json_to_response_error(self):
+        class Response:
+            status_code = 200
+            headers = {}
+
+            def json(self):
+                raise ValueError("malformed JSON")
+
+        with patch("app.ingest.base.httpx.get", return_value=Response()):
+            client = HttpClient("https://example.invalid", retries=0)
+            with self.assertRaises(ProviderResponseError):
+                client.get("/test")
+
+    def test_run_pipeline_propagates_provider_unavailable(self):
+        class UnavailableData:
+            def fixtures(self, day, sport):
+                return [{"id": 7, "sport": sport}]
+
+            def odds(self, fixture):
+                raise ProviderUnavailable("odds unavailable")
+
+        with self.assertRaises(ProviderUnavailable):
+            run_pipeline("2027-01-02", "SOC", data=UnavailableData(), params={})
 
 
 class Top5Tests(unittest.TestCase):
