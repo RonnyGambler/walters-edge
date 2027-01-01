@@ -60,6 +60,13 @@ class IdentityCrosswalkContractTests(unittest.TestCase):
         future = row(valid_from=NOW + dt.timedelta(seconds=1))
         self.assertEqual(self.resolve([revoked, expired, future]).status, "unknown")
 
+    def test_active_revocation_suppresses_older_verified_mapping(self):
+        revoked = row(status="revoked", internal_id=None,
+                      valid_from=dt.datetime(2026, 12, 31, tzinfo=UTC))
+        result = self.resolve([row(), revoked])
+        self.assertEqual(result.status, "unknown")
+        self.assertIsNone(result.internal_id)
+
     def test_valid_to_is_exclusive(self):
         result = self.resolve([row(valid_to=NOW)])
         self.assertEqual(result.status, "unknown")
