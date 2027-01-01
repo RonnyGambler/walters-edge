@@ -167,8 +167,20 @@ def latest(db: Session, date_str: str) -> Optional[Top5History]:
     return db.scalar(select(Top5History).where(Top5History.date == date_str).order_by(Top5History.id.desc()).limit(1))
 
 
-def generate_and_store(db: Session, days: int = 2) -> list:
-    """Job de regeneración (cada 2 h y a las 00:00 UTC): hoy y mañana -> top5_history + evento en Redis."""
+def publish_top5_updates(payloads: list) -> None:
+    """Publish WebSocket notifications only after the owning DB transaction commits."""
+    for payload in payloads:
+        cache.publish("top5_updates", json.dumps({"date": payload["date"], "version": payload["version"]}))
+        logj("info", "top5_generated", date=payload["date"], version=payload["version"],
+             candidates=payload["n_candidates"], picks=len(payload["picks"]))
+
+
+def generate_and_store(db: Session, days: int = 2, *, commit: bool = True) -> list:
+    """Store daily Top 5 versions; commit=True preserves legacy per-day commits.
+
+    With commit=False, the caller owns the transaction and must publish the
+    returned updates with publish_top5_updates only after its transaction exits.
+    """
     t0, out = time.monotonic(), []
     today = dt.datetime.now(dt.timezone.utc).date()
     for i in range(days):
@@ -177,12 +189,13 @@ def generate_and_store(db: Session, days: int = 2) -> list:
         prev = latest(db, ds)
         row = Top5History(date=ds, version=(prev.version + 1) if prev else 1, n_candidates=payload["n_candidates"], payload=payload)
         db.add(row)
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
         payload["version"] = row.version
         out.append(payload)
-        cache.publish("top5_updates", json.dumps({"date": ds, "version": row.version}))
-        logj("info", "top5_generated", date=ds, version=row.version, candidates=payload["n_candidates"],
-             picks=len(payload["picks"]), seconds=round(time.monotonic() - t0, 2))
+        if commit:
+            publish_top5_updates([payload])
     return out
 
 
