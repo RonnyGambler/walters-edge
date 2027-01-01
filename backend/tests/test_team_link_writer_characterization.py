@@ -189,3 +189,30 @@ def test_upsert_fixture_rejects_same_provider_team_id_before_writes():
             assert db.scalar(select(Match)) is None
     finally:
         engine.dispose()
+
+
+def test_upsert_fixture_requires_caller_rollback_after_late_team_conflict():
+    engine = make_db()
+    try:
+        with Session(engine) as db:
+            conflict = Team(sport="SOC", name="Away Club", short="Away", api_id=7998)
+            db.add(conflict)
+            db.commit()
+
+            with pytest.raises(ValueError, match="team identity conflict"):
+                _upsert_fixture(
+                    db,
+                    "epl",
+                    fixture(home="New Home Club", away="Away Club"),
+                )
+
+            # _upsert_fixture does not own the transaction. Its first team
+            # insert is still pending until the caller rolls back.
+            assert db.scalar(select(Team).where(Team.name == "New Home Club")) is not None
+            assert db.scalar(select(Match).where(Match.ext_id == "af-88001")) is None
+
+            db.rollback()
+            assert db.scalar(select(Team).where(Team.name == "New Home Club")) is None
+            assert db.scalar(select(Team).where(Team.name == "Away Club")).api_id == 7998
+    finally:
+        engine.dispose()
