@@ -6,6 +6,8 @@ unit of work without adding, dirtying, deleting, or flushing ORM state.
 """
 import tests._shims  # noqa: F401
 
+import datetime as dt
+
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
@@ -44,7 +46,7 @@ def test_existing_legacy_team_observation_does_not_dirty_or_flush_orm_state():
                 incoming_api_id=3301,
                 existing_api_id=team.api_id,
                 source_boundary="pipeline.attach_fixtures",
-                observed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                observed_at=dt.datetime.now(dt.timezone.utc),
             )
 
             assert result.decision.policy.status == "legacy_unknown"
