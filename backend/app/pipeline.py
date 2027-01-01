@@ -91,7 +91,7 @@ def upsert_odds(db: Session, match_id: int, market: str, vals: dict, fetched_at:
 
 
 # ------------------------------------------------------------------ EXTRAER
-def ingest_odds(db: Session, hours: int | None = None) -> int:
+def ingest_odds(db: Session, hours: int | None = None, *, commit: bool = True) -> int:
     """Cuotas vía registro (primario -> respaldo -> caché). `hours` limita la ventana (p. ej. 2 h para 'en vivo')."""
     n = 0
     for league in ODDS_PRIORITY_LEAGUES:
@@ -111,11 +111,12 @@ def ingest_odds(db: Session, hours: int | None = None) -> int:
                 upsert_odds(db, m.id, market, odds_values, fetched_at=market_fetched_at or ev.get("fetched_at"))
             n += 1
         cache.mark_source(f"odds:{league}", True, f"{len(res.data)} eventos vía {res.provider}" + (f" (snapshot en caché {res.stale_seconds}s)" if res.cached else ""))
-    db.commit()
+    if commit:
+        db.commit()
     return n
 
 
-def ingest_results(db: Session, bootstrap: bool = False) -> None:
+def ingest_results(db: Session, bootstrap: bool = False, *, commit: bool = True) -> None:
     """Resultados finales: Odds API (3 días), API-Football (fútbol) y API-Sports (histórico NFL/NBA/MLB si es arranque)."""
     odds = OddsApi()
     # Los resultados de fútbol se obtienen por API-Football; reservamos Odds API scores para NBA.
@@ -152,7 +153,8 @@ def ingest_results(db: Session, bootstrap: bool = False) -> None:
                 cache.mark_source(f"history:{sport}", True)
             except SourceError as e:
                 cache.mark_source(f"history:{sport}", False, str(e))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def _link_api_team(db: Session, team_id: int, api_id, city) -> None:
@@ -165,7 +167,7 @@ def _link_api_team(db: Session, team_id: int, api_id, city) -> None:
         t.city = city
 
 
-def attach_fixtures(db: Session) -> None:
+def attach_fixtures(db: Session, *, commit: bool = True) -> None:
     """Fútbol: enlaza partidos próximos con su fixture de API-Football (ids de equipo, ciudad del estadio)."""
     af, today = ApiFootball(), dt.date.today()
     for league in ("epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"):
@@ -180,7 +182,8 @@ def attach_fixtures(db: Session) -> None:
             cache.mark_source(f"fixtures:{league}", True)
         except SourceError as e:
             cache.mark_source(f"fixtures:{league}", False, str(e))
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def refresh_team_stats(db: Session, matches: list) -> None:
