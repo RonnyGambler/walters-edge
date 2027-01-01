@@ -6,7 +6,7 @@ import re
 import unicodedata
 
 from ..config import competitions as C, settings
-from ..ingest.base import ProviderUnavailable
+from ..ingest.base import ProviderUnavailable, SourceError
 from ..ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from ..logs import logj
 from . import walters_core as W
@@ -332,14 +332,20 @@ class Data:
         return True
 
     def weather(self, fx):
-        lat, lon = fx.get("lat"), fx.get("lon")
-        if lat is None and fx.get("city"):
-            g = run(self.om.geocode(fx["city"]))
-            lat, lon = (g["data"]["lat"], g["data"]["lon"]) if g else (None, None)
-        if lat is None:
+        """Weather is optional context: typed source failures degrade to missing, never zero."""
+        try:
+            lat, lon = fx.get("lat"), fx.get("lon")
+            if lat is None and fx.get("city"):
+                g = run(self.om.geocode(fx["city"]))
+                lat, lon = (g["data"]["lat"], g["data"]["lon"]) if g else (None, None)
+            if lat is None:
+                return None
+            w = run(self.om.at(lat, lon, fx["kickoff"]))
+            return w["data"] if w else None
+        except SourceError:
+            # Explicit optional-weather policy. Unexpected bugs and persistence
+            # failures are not SourceError and continue to propagate.
             return None
-        w = run(self.om.at(lat, lon, fx["kickoff"]))
-        return w["data"] if w else None
 
     def rest(self, fx):
         from ..pipeline import previous_match
