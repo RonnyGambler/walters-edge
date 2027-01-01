@@ -153,3 +153,41 @@ def test_live_soccer_sync_rejects_invalid_provider_team_identity(monkeypatch):
         assert db.scalars(select(Match)).all() == []
         assert db.scalars(select(Team)).all() == []
     engine.dispose()
+
+
+def test_run_all_commits_once_per_sport_day_batch_even_when_empty(monkeypatch):
+    from unittest.mock import Mock, call
+
+    db = Mock()
+    batches = []
+    monkeypatch.setattr(pipeline.W, "ORDER", ["SOC", "NBA"])
+    monkeypatch.setattr(
+        pipeline, "run_pipeline",
+        lambda day, sport, db=None: batches.append((day, sport)) or [],
+    )
+
+    result = pipeline.run_all(db, days=(0, 1))
+
+    assert result == 0
+    assert [sport for _, sport in batches] == ["SOC", "NBA", "SOC", "NBA"]
+    assert db.commit.call_count == 4
+
+
+def test_run_all_stops_at_failed_batch_commit_without_claiming_later_batches(monkeypatch):
+    from unittest.mock import Mock
+
+    db = Mock()
+    db.commit.side_effect = [None, RuntimeError("batch commit failed")]
+    batches = []
+    monkeypatch.setattr(pipeline.W, "ORDER", ["SOC", "NBA", "NFL"])
+    monkeypatch.setattr(
+        pipeline, "run_pipeline",
+        lambda day, sport, db=None: batches.append((day, sport)) or [],
+    )
+
+    import pytest
+    with pytest.raises(RuntimeError, match="batch commit failed"):
+        pipeline.run_all(db, days=(0, 1))
+
+    assert [sport for _, sport in batches] == ["SOC", "NBA"]
+    assert db.commit.call_count == 2
