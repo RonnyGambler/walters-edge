@@ -96,3 +96,9 @@ Cobertura añadida en `backend/tests/test_v2.py`:
 Se conservan las pruebas existentes de propagación de fallos de persistencia cache/health y fallback legacy.
 
 No se ejecutaron proveedores reales ni se consumieron créditos. No se modificaron stakes, calibración, frontend, migraciones, Cloudflare, main ni despliegues.
+
+
+### Corrección posterior al primer CI
+El primer CI del commit de pruebas `374cf3af5f4ace2cf581d1a39bd75d3791672518` detectó que el test de propagación terminal no activaba el punto real de consulta de proveedor; el fake `Data` no participaba en `process()`. Resultado: 1 fallo y 1061 pruebas aprobadas.
+Se corrigió el test para inyectar `ProviderUnavailable` en `app.engine.pipeline.process`, verificando directamente el límite de propagación de `run_pipeline()`. No se alteró el runtime para acomodar un test incorrecto.
+Nuevo commit de pruebas: `0b33df292aea242534026d8dc83ce450feef4116`. CI de este SHA pendiente.
