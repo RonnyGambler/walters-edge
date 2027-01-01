@@ -229,7 +229,7 @@ class OpenMeteoClient(Base):
         )
         if not isinstance(data, dict):
             raise ProviderResponseError("open_meteo: geocoding response must be an object")
-        results = data.get("results") or []
+        results = data.get("results", [])
         if not isinstance(results, list):
             raise ProviderResponseError("open_meteo: geocoding results must be a list")
         if not results:
