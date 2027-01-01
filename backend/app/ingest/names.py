@@ -52,33 +52,25 @@ def _squad_suffix(value: str) -> Optional[str]:
     return None
 
 
-def best_match(name: str, candidates: Iterable[str], threshold: float = 0.72) -> Optional[str]:
-    """Match normalized labels and explicit aliases; abstain on ambiguity or squad variants."""
+def resolve_team_name(name: str, candidates: Iterable[str], threshold: float = 0.72) -> tuple[Optional[str], str]:
+    """Return (candidate, status): matched, ambiguous, or unmatched."""
     cn = clean(name)
-    # Materialize once: callers may provide a generator, and the candidate set
-    # is inspected in several passes before fuzzy matching.
     candidate_names = list(dict.fromkeys(candidates))
 
-    # A normalized exact match is authoritative only when it identifies one
-    # distinct stored label. Noise-token removal can make different labels
-    # normalize identically (for example, "Manchester City" and "Manchester
-    # City FC"), so returning the first DB row would be nondeterministic.
     exact = [c for c in candidate_names if cn == clean(c)]
     if len(exact) == 1:
-        return exact[0]
+        return exact[0], "matched"
     if len(exact) > 1:
-        return None
+        return None, "ambiguous"
 
-    # Explicit aliases are lower priority than an exact normalized label, and
-    # are also required to identify a single distinct canonical candidate.
     aliases = [
         c for c in candidate_names
         if frozenset((cn, clean(c))) in _SOCCER_EXPLICIT_ALIASES
     ]
     if len(aliases) == 1:
-        return aliases[0]
+        return aliases[0], "matched"
     if len(aliases) > 1:
-        return None
+        return None, "ambiguous"
 
     best, score, tied = None, 0.0, False
     for c in candidate_names:
@@ -86,11 +78,19 @@ def best_match(name: str, candidates: Iterable[str], threshold: float = 0.72) ->
         left_suffix, right_suffix = _squad_suffix(cn), _squad_suffix(cc)
         if left_suffix != right_suffix and (left_suffix is not None or right_suffix is not None):
             continue
-        # Do not boost substring containment: it made distinct clubs such as
-        # Inter and Inter Milan appear to be the same canonical team.
         r = difflib.SequenceMatcher(None, cn, cc).ratio()
         if r > score:
             best, score, tied = c, r, False
         elif r == score and r >= threshold:
             tied = True
-    return best if score >= threshold and not tied else None
+    if score < threshold:
+        return None, "unmatched"
+    if tied:
+        return None, "ambiguous"
+    return best, "matched"
+
+
+def best_match(name: str, candidates: Iterable[str], threshold: float = 0.72) -> Optional[str]:
+    """Compatibility wrapper: return a unique match or None for ambiguity/no match."""
+    candidate, status = resolve_team_name(name, candidates, threshold)
+    return candidate if status == "matched" else None
