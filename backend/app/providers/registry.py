@@ -15,7 +15,7 @@ from typing import Any, Optional
 
 from .. import cache as default_cache
 from ..config import settings
-from ..ingest.base import SourceError
+from ..ingest.base import ProviderResponseError, ProviderUnavailable, SourceError
 from ..logs import logj
 from .base import BaseProvider, NormalizedMatch, OddsObservation
 
@@ -212,10 +212,9 @@ class ProviderRegistry:
                 data = p.get(**params)
                 response_status = _response_status(category, data, params, ttl)
                 if response_status != "ok":
-                    raise SourceError(f"{p.name}: respuesta {response_status} para {category}")
-            except Exception as e:  # noqa: BLE001  (un fallo del proveedor degrada al siguiente)
-                from sqlalchemy.exc import SQLAlchemyError
-                if isinstance(e, SQLAlchemyError):
+                    raise ProviderResponseError(f"{p.name}: respuesta {response_status} para {category}")
+            except SourceError as e:
+                if not getattr(e, "recoverable", True):
                     raise
                 ms = round((time.monotonic() - t0) * 1000)
                 logj("error", "provider_failed", provider=p.name, category=category, latency_ms=ms, status="error", error=str(e)[:200])
@@ -244,7 +243,7 @@ class ProviderRegistry:
             else:
                 logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
                      age_s=age, max_age_s=ttl, status="stale_rejected")
-        raise SourceError(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
+        raise ProviderUnavailable(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
 
     def health(self) -> dict:
         out = {}
