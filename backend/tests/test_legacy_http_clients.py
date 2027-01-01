@@ -1,5 +1,6 @@
 """Typed failure contract for legacy API-Football HTTP client (no network or credits)."""
 import asyncio
+import datetime as dt
 import unittest
 from unittest.mock import patch
 
@@ -237,7 +238,7 @@ class OpenMeteoTypedClientTests(unittest.TestCase):
             "precipitation": [0.0] * 24,
         }}
         client, _, _ = self.make_client(FakeResponse(payload=payload))
-        when = __import__("datetime").datetime.datetime(2027, 1, 1, 12, tzinfo=__import__("datetime").timezone.utc)
+        when = dt.datetime(2027, 1, 1, 12, tzinfo=dt.timezone.utc)
         self.assertIsNone(asyncio.run(client.at(51.5, -0.1, when)))
 
     def test_weather_pipeline_degrades_typed_source_failure_to_missing(self):
