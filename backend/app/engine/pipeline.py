@@ -147,8 +147,7 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
             with transaction:
                 o, od = process(fx, data, params)
                 o["fx"] = fx
-                data.store(fx, o, od)
-            res.append(o)
+                data.store(fx, o, od)            res.append(o)
         except Exception as e:  # noqa: BLE001
             logj("error", "pipeline_fixture_failed", fixture=fx.get("id"), error=str(e))
     return res
@@ -216,17 +215,21 @@ class Data:
                 teams = fixture["teams"]
                 home, away = teams["home"], teams["away"]
                 goals = fixture.get("goals") or {}
-                _upsert_fixture(self.db, league, {
-                    "fixture_id": provider_fixture["id"],
-                    "date": kickoff,
-                    "status": status,
-                    "home": home["name"],
-                    "home_api_id": home["id"],
-                    "away": away["name"],
-                    "away_api_id": away["id"],
-                    "home_goals": goals.get("home"),
-                    "away_goals": goals.get("away"),
-                })
+                # A rejected fixture must not leak a first-team insert if the
+                # second team conflicts. Keep each upsert inside its own SAVEPOINT.
+                with self.db.begin_nested():
+                    _upsert_fixture(self.db, league, {
+                        "fixture_id": provider_fixture["id"],
+                        "date": kickoff,
+                        "status": status,
+                        "home": home["name"],
+                        "home_api_id": home["id"],
+                        "away": away["name"],
+                        "away_api_id": away["id"],
+                        "home_goals": goals.get("home"),
+                        "away_goals": goals.get("away"),
+                    })
+                # Cache only fixtures whose database savepoint completed.
                 cache.set_json(
                     f"round:{league}:{provider_fixture['id']}",
                     fixture["league"].get("round"), 7 * 86400,
@@ -297,8 +300,7 @@ class Data:
             return None
         recent = self.db.scalars(
             select(Match.id).where(
-                Match.sport == fx["sport"],
-                or_(Match.home_id == tid, Match.away_id == tid),
+                Match.sport == fx["sport"],                or_(Match.home_id == tid, Match.away_id == tid),
                 Match.status == "final",
                 Match.kickoff >= kickoff - dt.timedelta(days=420),
                 Match.kickoff < kickoff,
