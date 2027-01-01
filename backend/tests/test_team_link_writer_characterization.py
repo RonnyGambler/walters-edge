@@ -119,7 +119,7 @@ def test_historical_team_writer_rejects_same_name_different_provider_id():
         engine.dispose()
 
 
-def test_historical_team_writer_rejects_provider_id_owned_by_different_name():
+def test_historical_team_writer_reuses_provider_id_owner_when_name_is_unmatched():
     engine = make_db()
     try:
         with Session(engine) as db:
@@ -127,10 +127,12 @@ def test_historical_team_writer_rejects_provider_id_owned_by_different_name():
             db.add(owner)
             db.commit()
 
-            with pytest.raises(ValueError, match="team identity conflict"):
-                _team(db, "Different Name", 7205)
+            resolved = _team(db, "Different Name", 7205)
 
-            assert db.scalar(select(Team).where(Team.api_id == 7205)).name == "Provider Owner"
+            # Characterizes current behavior: a provider-ID hit is reused even
+            # when the incoming name has no canonical-name match.
+            assert resolved.id == owner.id
+            assert resolved.name == "Provider Owner"
             assert db.scalar(select(Team).where(Team.name == "Different Name")) is None
     finally:
         engine.dispose()
