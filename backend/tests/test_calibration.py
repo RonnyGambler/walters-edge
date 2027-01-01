@@ -211,7 +211,8 @@ class Resolver(unittest.TestCase):
 
     def test_network_error_is_inactive(self):
         def boom(p, q): raise RuntimeError("sin red")
-        self.assertIsNone(resolve("fa_cup", boom))
+        with self.assertRaisesRegex(RuntimeError, "sin red"):
+            resolve("fa_cup", boom)
 
     def test_resolved_is_cached(self):
         store = {}
