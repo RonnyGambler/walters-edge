@@ -95,8 +95,8 @@ def test_attach_fixtures_internal_commit_survives_outer_task_failure(
     with Session(sqlite_session_factory) as verify:
         home = verify.scalar(select(Team).where(Team.name == "Lifecycle Home"))
         away = verify.scalar(select(Team).where(Team.name == "Lifecycle Away"))
-        assert home is None
-        assert away is None
+        assert home is not None and home.api_id == 9101
+        assert away is not None and away.api_id == 9102
 
 
 def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
@@ -155,7 +155,7 @@ def test_ingest_results_internal_commit_survives_outer_task_failure(
 
     with Session(sqlite_session_factory) as verify:
         match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
-        assert match is None
+        assert match is not None
         home = verify.get(Team, match.home_id)
         away = verify.get(Team, match.away_id)
         assert home.api_id == 9201
@@ -243,8 +243,8 @@ def test_prematch_task_rolls_back_odds_and_fixtures_when_stats_stage_fails(
     with Session(sqlite_session_factory) as verify:
         home = verify.scalar(select(Team).where(Team.name == "Lifecycle Home"))
         away = verify.scalar(select(Team).where(Team.name == "Lifecycle Away"))
-        assert home is not None and home.api_id == 9101
-        assert away is not None and away.api_id == 9102
+        assert home is None
+        assert away is None
     assert any(name == "task:prematch_odds" and ok is False for name, ok, _ in task_failures)
 
 
@@ -273,10 +273,7 @@ def test_daily_ratings_task_rolls_back_results_when_settlement_fails(
 
     with Session(sqlite_session_factory) as verify:
         match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
-        assert match is not None
-        assert match.status == "final"
-        assert match.home_score == 2
-        assert match.away_score == 1
+        assert match is None
     assert any(name == "task:ratings_top5" and ok is False for name, ok, _ in task_failures)
 
 def test_ingest_odds_deferred_commit_rolls_back_with_caller(
