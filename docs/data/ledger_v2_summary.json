@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T07:03:08Z",
+ "generated": "2027-01-01T08:27:40Z",
  "engine": "2.0.0",
  "reglas": [
   "Paper trading del motor v2: cada pronóstico se sella antes del inicio del partido y nunca se modifica.",
@@ -9,7 +9,7 @@
   "Solo hándicap: totales y moneyline aún no se registran."
  ],
  "sellados": 6537,
- "nuevos_en_esta_ejecucion": 3,
+ "nuevos_en_esta_ejecucion": 0,
  "pendientes_apostaria": 563,
  "apostaria": {
   "liquidados": 12,
