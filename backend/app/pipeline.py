@@ -54,11 +54,29 @@ def team_for(db: Session, sport: str, name: str) -> Team:
 
 
 def find_match(db: Session, league: str, ext_id: str, home: Team, away: Team, kickoff: dt.datetime):
+    sport = LEAGUE_SPORT.get(league, league.upper())
     m = db.scalar(select(Match).where(Match.league == league, Match.ext_id == ext_id))
-    if m:
+    if m is not None:
+        if m.sport != sport or m.home_id != home.id or m.away_id != away.id:
+            raise ValueError(
+                f"match identity conflict for {league}/{ext_id}: "
+                f"stored sport/teams=({m.sport}, {m.home_id}, {m.away_id}), "
+                f"incoming sport/teams=({sport}, {home.id}, {away.id})"
+            )
         return m
-    lo, hi = kickoff - dt.timedelta(hours=14), kickoff + dt.timedelta(hours=14)     # mismo partido de otro proveedor
-    return db.scalar(select(Match).where(Match.home_id == home.id, Match.away_id == away.id, Match.kickoff.between(lo, hi)))
+
+    lo, hi = kickoff - dt.timedelta(hours=14), kickoff + dt.timedelta(hours=14)
+    candidates = db.scalars(
+        select(Match).where(
+            Match.sport == sport,
+            Match.home_id == home.id,
+            Match.away_id == away.id,
+            Match.kickoff.between(lo, hi),
+        ).limit(2)
+    ).all()
+    # Cross-provider fallback is safe only when it identifies exactly one
+    # canonical fixture. Abstain rather than selecting an arbitrary row.
+    return candidates[0] if len(candidates) == 1 else None
 
 
 def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_name: str, kickoff: dt.datetime, **kw) -> Match:
