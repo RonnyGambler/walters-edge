@@ -1,0 +1,118 @@
+"""Regression tests for legacy session_scope and pipeline commit boundaries.
+
+No external provider, scheduler, shared database, or network is used.
+"""
+import tests._shims  # noqa: F401
+
+import datetime as dt
+
+import pytest
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app import db as db_module
+from app import pipeline
+from app.db import Base
+from app.models import Match, Team
+
+
+@pytest.fixture
+def sqlite_session_factory(monkeypatch):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    def make_session():
+        return Session(engine, expire_on_commit=False)
+
+    monkeypatch.setattr(db_module, "SessionLocal", make_session)
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+def test_session_scope_commits_on_normal_exit(sqlite_session_factory):
+    with db_module.session_scope() as db:
+        db.add(Team(sport="SOC", name="Committed Club", short="Committed"))
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Team).where(Team.name == "Committed Club")) is not None
+
+
+def test_session_scope_rolls_back_when_exception_escapes(sqlite_session_factory):
+    with pytest.raises(RuntimeError, match="abort caller transaction"):
+        with db_module.session_scope() as db:
+            db.add(Team(sport="SOC", name="Rolled Back Club", short="Rolled Back"))
+            raise RuntimeError("abort caller transaction")
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Team).where(Team.name == "Rolled Back Club")) is None
+
+
+def test_explicit_inner_commit_survives_later_session_scope_rollback(sqlite_session_factory):
+    with pytest.raises(RuntimeError, match="failure after internal commit"):
+        with db_module.session_scope() as db:
+            db.add(Team(sport="SOC", name="Inner Commit Club", short="Inner Commit"))
+            db.commit()
+            raise RuntimeError("failure after internal commit")
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Team).where(Team.name == "Inner Commit Club")) is not None
+
+
+class FakeApiFootball:
+    def __init__(self, *, fail_link=False):
+        self.fail_link = fail_link
+
+    def fixtures_between(self, league, start, end):
+        if league != "epl":
+            return []
+        return [{
+            "fixture_id": 99001,
+            "date": dt.datetime(2027, 1, 3, 15, tzinfo=dt.timezone.utc),
+            "home": "Lifecycle Home",
+            "away": "Lifecycle Away",
+            "home_api_id": 9101,
+            "away_api_id": 9102,
+            "city": "London",
+            "status": "NS",
+            "home_goals": None,
+            "away_goals": None,
+        }]
+
+
+def test_attach_fixtures_internal_commit_survives_outer_task_failure(
+    sqlite_session_factory, monkeypatch
+):
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="failure after attach_fixtures"):
+        with db_module.session_scope() as db:
+            pipeline.attach_fixtures(db)
+            raise RuntimeError("failure after attach_fixtures")
+
+    with Session(sqlite_session_factory) as verify:
+        home = verify.scalar(select(Team).where(Team.name == "Lifecycle Home"))
+        away = verify.scalar(select(Team).where(Team.name == "Lifecycle Away"))
+        assert home is not None and home.api_id == 9101
+        assert away is not None and away.api_id == 9102
+
+
+def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
+    sqlite_session_factory, monkeypatch
+):
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(
+        pipeline,
+        "_link_api_team",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("link failure")),
+    )
+
+    with pytest.raises(RuntimeError, match="link failure"):
+        with db_module.session_scope() as db:
+            pipeline.attach_fixtures(db)
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Team).where(Team.name == "Lifecycle Home")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Lifecycle Away")) is None
