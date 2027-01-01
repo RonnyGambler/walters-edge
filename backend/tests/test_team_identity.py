@@ -313,3 +313,15 @@ def test_affiliation_correction_cannot_supersede_another_player_event():
     )
     with pytest.raises(ValueError, match="same crosswalk scope"):
         resolve_affiliation([foreign, affiliation_row(event_id="local-affiliation"), correction])
+
+
+def test_affiliation_rejects_boolean_or_non_integer_player_identity_rows():
+    for malformed_id in (True, 9001.0, "9001", 0, -1):
+        with pytest.raises(ValueError, match="canonical_player_id must be a positive integer"):
+            resolve_player_team_affiliation(
+                [affiliation_row(canonical_player_id=malformed_id)],
+                canonical_player_id=1 if malformed_id is True else 9001,
+                sport="SOC",
+                identity_valid_at=VALID_AT,
+                known_at=KNOWN_AT,
+            )
