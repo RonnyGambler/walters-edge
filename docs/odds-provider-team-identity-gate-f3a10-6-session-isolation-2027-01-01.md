@@ -30,6 +30,6 @@ Los tests usan SQLite en memoria y no realizan llamadas a proveedores.
 ## Validación
 
 - 4 tests nuevos escritos.
-- Estado de ejecución: pendiente de CI para el SHA que incorpora estos tests.
+- Workflow #1265 (run `53097234397`) está **in_progress** y contiene el nuevo archivo de tests; su `head_sha` es `555c9da5c47af3393605b00b9e4f470eb6c4d5d8`. El HEAD actual del PR es `06ef6b8729a8b765536244d458c0e92c400ab7f5`, que solo normaliza las expresiones de timestamp del mismo test; esa revisión exacta todavía no tiene un run final verificado. No declarar el gate aprobado hasta validar CI para el HEAD actual.
 - F3a.10.5: CI aprobado en workflow #1263.
 - Branch: `staging/p0-security`; PR #6 continúa draft y sin merge.
