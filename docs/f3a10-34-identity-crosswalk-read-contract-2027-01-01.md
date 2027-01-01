@@ -24,7 +24,7 @@ The target is the existing internal integer ID (`matches.id` for fixtures, `team
 - `verified`: one active, reviewed mapping may resolve to an internal ID.
 - `unresolved`: an explicit candidate exists but cannot be used.
 - `conflict`: explicit conflict or competing active candidates; never return an internal ID.
-- `revoked`: excluded from active resolution.
+- `revoked`: an active revocation acts as a tombstone for the exact provider key and suppresses any overlapping older verified mapping; resolution returns `unknown`.
 - `unknown`: no active record exists for the exact namespaced key.
 
 A verified row plus any active unresolved competitor is a conflict. Multiple verified targets are a conflict. Duplicate verified rows for the same target collapse to one target in this pure contract; a future persistence layer should still enforce uniqueness and audit duplicate records.
