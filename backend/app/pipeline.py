@@ -86,6 +86,17 @@ def find_match(db: Session, league: str, ext_id: str, home: Team, away: Team, ki
 
 def upsert_match(db: Session, league: str, ext_id: str, home_name: str, away_name: str, kickoff: dt.datetime, **kw) -> Match:
     sport = LEAGUE_SPORT.get(league, league.upper())
+    # SQLite's legacy transaction mode does not necessarily begin a DBAPI
+    # transaction for SELECT/Session autobegin. A SAVEPOINT created first can
+    # then become the outermost transaction; releasing it would survive a later
+    # Session.rollback(). Establish a real outer transaction before the fixture
+    # SAVEPOINT so caller rollback semantics remain intact on SQLite too.
+    if db.get_bind().dialect.name == "sqlite":
+        connection = db.connection()
+        driver_connection = connection.connection.driver_connection
+        if not driver_connection.in_transaction:
+            connection.exec_driver_sql("BEGIN")
+
     # Resolve and persist both participants plus the fixture as one unit. If the
     # second identity is ambiguous, a newly inserted first team must not remain
     # pending in a caller-owned transaction.
