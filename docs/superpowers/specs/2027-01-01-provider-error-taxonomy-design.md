@@ -1,7 +1,7 @@
 # F3a.10.28 — diseño de taxonomía tipada para fallos de proveedores
 
 Fecha: 2027-01-01
-Estado: propuesta pendiente de aprobación
+Estado: aprobado e implementado en staging/p0-security; pendiente CI del SHA final
 Rama objetivo: staging/p0-security
 
 ## Intención
@@ -72,3 +72,27 @@ No modificar stake, probabilidad, calibración, motores deportivos, identidad de
 
 ## Criterio de aceptación
 Los fallos externos conocidos pueden activar fallback; los bugs inesperados y fallos de persistencia se propagan; los callers legacy siguen pudiendo capturar SourceError; la falta de datos no se convierte en observación inventada. Ningún proveedor real se invoca en pruebas.
+
+## Implementación F3a.10.28
+Aprobación del usuario: 2027-01-01.
+
+Cambios realizados:
+- `SourceError` conserva su nombre y pasa a ser la base compatible de la jerarquía.
+- Añadidas `ProviderTransportError`, `ProviderResponseError`, `ProviderUnavailable`, `ProviderConfigurationError` y `ProviderAdapterError`.
+- `HttpClient.get()` traduce únicamente fallos de transporte httpx y estados 429/5xx a `ProviderTransportError`; 4xx y JSON inválido se tipan como `ProviderResponseError`. Se elimina el catch genérico de excepciones inesperadas.
+- `ProviderRegistry.call()` hace fallback solo para `SourceError` recuperables. Los bugs inesperados del adaptador/normalizador y los errores no recuperables se propagan. Los fallos de escritura de health/cache permanecen fuera del catch.
+- El agotamiento de proveedores/caché produce `ProviderUnavailable`.
+- `run_pipeline()` propaga `ProviderUnavailable` en vez de registrarlo como fallo ordinario de fixture.
+- Los clientes async legacy que devuelven `None` no se migraron en este bloque.
+
+Cobertura añadida en `backend/tests/test_v2.py`:
+- fallback ante error de transporte y respuesta tipados;
+- propagación de bug inesperado de normalizador sin llamar al secundario;
+- configuración no recuperable sin failover;
+- error terminal tipado cuando no hay proveedor;
+- compatibilidad de subclases con `except SourceError`;
+- traducción de HTTP 5xx y JSON inválido;
+- propagación de `ProviderUnavailable` por `run_pipeline()`.
+Se conservan las pruebas existentes de propagación de fallos de persistencia cache/health y fallback legacy.
+
+No se ejecutaron proveedores reales ni se consumieron créditos. No se modificaron stakes, calibración, frontend, migraciones, Cloudflare, main ni despliegues.
