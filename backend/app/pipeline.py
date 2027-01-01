@@ -17,7 +17,7 @@ from .config import competitions as comps
 from .ingest import ApiFootball, ApiSports, OddsApi, OpenMeteo, SourceError
 from .ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from .providers import registry
-from .ingest.names import best_match, us_meta, us_short
+from .ingest.names import resolve_team_name, us_meta, us_short
 from .ingest.news import NewsApi, sentiment_points
 from .ingest.scraper import scrape_headlines
 from .logs import logj
@@ -34,7 +34,7 @@ def _utc(d: dt.datetime) -> dt.datetime:
 
 # ------------------------------------------------------------------ equipos y partidos
 def team_for(db: Session, sport: str, name: str) -> Team:
-    """Devuelve (o crea) el equipo, unificando los nombres que cada proveedor escribe distinto."""
+    """Resolve a canonical team; never create a row when stored Soccer identity is ambiguous."""
     if sport != "SOC":
         short = us_short(sport, name) or name
         t = db.scalar(select(Team).where(Team.sport == sport, Team.short == short))
@@ -44,9 +44,14 @@ def team_for(db: Session, sport: str, name: str) -> Team:
         t = Team(sport=sport, name=name, short=short, lat=meta.get("lat"), lon=meta.get("lon"), tz=meta.get("tz"), roof=meta.get("roof", ""))
     else:
         names = db.scalars(select(Team.name).where(Team.sport == "SOC")).all()
-        m = best_match(name, names)
-        if m:
-            return db.scalar(select(Team).where(Team.sport == "SOC", Team.name == m))
+        matched_name, status = resolve_team_name(name, names)
+        if status == "matched":
+            team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == matched_name))
+            if team is None:
+                raise RuntimeError(f"resolved Soccer team disappeared during lookup: {matched_name!r}")
+            return team
+        if status == "ambiguous":
+            raise ValueError(f"ambiguous Soccer team identity; refusing to create canonical team for {name!r}")
         t = Team(sport="SOC", name=name, short=name)
     db.add(t)
     db.flush()
