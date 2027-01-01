@@ -37,7 +37,7 @@ def adapt_api_football_soccer_team_link(
     provider: str,
     canonical_sport: str,
     incoming_api_id: int,
-    canonical_team_id: int,
+    canonical_team_id: int | None,
     existing_api_id: int | None = None,
     provenance_status: str = "unknown",
     evidence_verified: bool = False,
@@ -55,7 +55,7 @@ def adapt_api_football_soccer_team_link(
     )
     invalid_ids = (
         not _positive_id(incoming_api_id)
-        or not _positive_id(canonical_team_id)
+        or not _positive_id(canonical_team_id, optional=True)
         or not _positive_id(existing_api_id, optional=True)
     )
     if invalid_namespace or invalid_ids:
