@@ -24,3 +24,9 @@ A SQLite test seeds two Soccer labels that normalize to an ambiguous identity, a
 - No external database reads, provider calls, or credits.
 - No backfill, deployment, or Cloudflare changes.
 - Existing task-level rollback remains in place; the SAVEPOINT adds fixture-level atomicity to the helper.
+
+## SQLite transaction-mode follow-up
+
+The first CI run exposed SQLite's legacy transaction behavior: a SAVEPOINT can become the outermost DBAPI transaction when no explicit transaction has started. Releasing that SAVEPOINT then makes its writes survive a later caller rollback. Before opening the fixture SAVEPOINT, the upsert now ensures SQLite has a real outer DBAPI transaction. PostgreSQL and other dialects retain the normal SQLAlchemy nested-transaction path.
+
+Regression evidence: the first CI run failed four existing caller-rollback tests (result ingestion, bootstrap, daily ratings, and deferred odds). The follow-up CI must show those tests restored as well as the new ambiguous-identity rollback test.
