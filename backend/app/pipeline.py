@@ -186,7 +186,7 @@ def attach_fixtures(db: Session, *, commit: bool = True) -> None:
         db.commit()
 
 
-def refresh_team_stats(db: Session, matches: list) -> None:
+def refresh_team_stats(db: Session, matches: list, *, commit: bool = True) -> None:
     """Últimos 10 partidos con xG/córners/tarjetas (fútbol). Respeta MAX_STAT_CALLS_PER_RUN."""
     af, calls = ApiFootball(), 0
     teams = {t for m in matches if m.sport == "SOC" for t in (m.home_id, m.away_id)}
@@ -218,7 +218,8 @@ def refresh_team_stats(db: Session, matches: list) -> None:
                     row.updated_at = now()
                 except SourceError:
                     break
-    db.commit()
+    if commit:
+        db.commit()
 
 
 def refresh_weather(db: Session, matches: list) -> None:
@@ -512,7 +513,7 @@ def _log_model_pred(db: Session, m: Match, market: str, side: str, units: float,
     db.add(r)
 
 
-def settle_predictions(db: Session) -> int:
+def settle_predictions(db: Session, *, commit: bool = True) -> int:
     """Rellena `result` (win/loss/push) de las predicciones cuyo partido ya terminó. Alimenta el script de calibración."""
     n = 0
     rows = db.scalars(select(ModelPrediction).where(ModelPrediction.result.is_(None), ModelPrediction.side != "none")).all()
@@ -535,7 +536,8 @@ def settle_predictions(db: Session) -> int:
             continue
         r.result = res
         n += 1
-    db.commit()
+    if commit:
+        db.commit()
     return n
 
 
