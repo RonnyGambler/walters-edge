@@ -185,3 +185,36 @@ def test_ingest_results_failure_before_internal_commit_is_rolled_back(
         assert verify.scalar(select(Match).where(Match.ext_id == "af-99002")) is None
         assert verify.scalar(select(Team).where(Team.name == "Results Home")) is None
         assert verify.scalar(select(Team).where(Team.name == "Results Away")) is None
+
+
+def test_bootstrap_task_guard_cannot_undo_ingest_results_internal_commit(
+    sqlite_session_factory, monkeypatch
+):
+    from app import tasks
+
+    monkeypatch.setattr(pipeline, "OddsApi", FakeOddsApi)
+    monkeypatch.setattr(pipeline, "ApiFootball", FakeResultsApiFootball)
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        pipeline,
+        "recompute_ratings",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("ratings stage failed")),
+    )
+    task_failures = []
+    monkeypatch.setattr(
+        tasks.cache,
+        "mark_source",
+        lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
+    )
+
+    # _guard intentionally absorbs task exceptions; the test verifies durable
+    # database state, not the task wrapper's return value.
+    tasks.bootstrap()
+
+    with Session(sqlite_session_factory) as verify:
+        match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
+        assert match is not None
+        assert match.status == "final"
+        assert verify.scalar(select(Team).where(Team.name == "Results Home")) is not None
+        assert verify.scalar(select(Team).where(Team.name == "Results Away")) is not None
+    assert any(name == "task:bootstrap" and ok is False for name, ok, _ in task_failures)
