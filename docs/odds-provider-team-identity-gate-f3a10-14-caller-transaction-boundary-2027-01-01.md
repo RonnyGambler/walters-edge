@@ -42,3 +42,19 @@ The existing seven tests continue to characterize normal session commit/rollback
 - Shared database writes: none.
 - Cloudflare, merge, deployment: none.
 - GitHub Actions: no workflow run/status was visible for the current branch HEAD at the time of this document. The backend workflow is path-filtered and the test file is within its `backend/**` trigger; absence of a visible run is reported as pending, not as a pass.
+
+
+## CI result
+
+GitHub Actions workflow `Backend P0 tests`, run #1278 (`53152877206`), executed against the test commit `bca4872a0ece108e6ef8541357b4610d259fa759`.
+
+- Workflow conclusion: success.
+- PostgreSQL service initialization: success.
+- Dependency installation: success.
+- Alembic migrations: success.
+- Ledger validation: success.
+- Backend + ledger test command: success.
+- Test summary: **1021 passed, 17 warnings, 35 subtests passed**.
+- The eight tests in `test_legacy_session_lifecycle.py` were included in that full suite.
+
+The warnings are recorded, not silently treated as failures. PostgreSQL log lines showing rejected mutations and duplicate-key violations are expected by append-only/uniqueness regression tests; the workflow and test command completed successfully.
