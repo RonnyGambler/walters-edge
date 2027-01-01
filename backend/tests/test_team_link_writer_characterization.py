@@ -64,7 +64,7 @@ def test_pipeline_link_writer_preserves_conflicting_id_but_can_fill_city():
             db.add(team)
             db.commit()
 
-            pipeline._link_api_team(db, team.id, 7102, "Madrid")
+            legacy_pipeline._link_api_team(db, team.id, 7102, "Madrid")
 
             assert team.api_id == 7101
             assert team.city == "Madrid"
