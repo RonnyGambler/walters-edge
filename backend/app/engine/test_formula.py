@@ -73,6 +73,17 @@ class T(unittest.TestCase):
         expected_a = 0.1 * (((10.0 - hfa) + (-10.0 - hfa)) / 2)
         self.assertAlmostEqual(ratings["A"], expected_a)
 
+    def test_probability_from_delta_matches_legacy_transform(self):
+        self.assertAlmostEqual(
+            W.probability_from_delta(2.0, 10.0),
+            W.sigmoid(1.702 * 2.0 / 10.0),
+        )
+
+    def test_probability_from_delta_rejects_invalid_scale(self):
+        for sd in (0.0, -1.0, float("inf")):
+            with self.assertRaises(ValueError):
+                W.probability_from_delta(2.0, sd)
+
 
 if __name__ == "__main__":
     unittest.main()
