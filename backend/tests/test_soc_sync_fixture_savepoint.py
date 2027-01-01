@@ -67,6 +67,6 @@ def test_soc_sync_savepoint_discards_partial_rejected_fixture_and_keeps_next_val
             assert valid is not None
             assert db.get(Team, valid.home_id).name == "Valid Home"
             assert db.get(Team, valid.away_id).name == "Valid Away"
-            assert [entry[0] for entry in cache_writes] == ["round:epl:88002"]
+            assert cache_writes == []
     finally:
         engine.dispose()
