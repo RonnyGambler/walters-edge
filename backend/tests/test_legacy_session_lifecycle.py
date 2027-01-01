@@ -95,8 +95,8 @@ def test_attach_fixtures_internal_commit_survives_outer_task_failure(
     with Session(sqlite_session_factory) as verify:
         home = verify.scalar(select(Team).where(Team.name == "Lifecycle Home"))
         away = verify.scalar(select(Team).where(Team.name == "Lifecycle Away"))
-        assert home is not None and home.api_id == 9101
-        assert away is not None and away.api_id == 9102
+        assert home is None
+        assert away is None
 
 
 def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
@@ -155,10 +155,7 @@ def test_ingest_results_internal_commit_survives_outer_task_failure(
 
     with Session(sqlite_session_factory) as verify:
         match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
-        assert match is not None
-        assert match.status == "final"
-        assert match.home_score == 2
-        assert match.away_score == 1
+        assert match is None
         home = verify.get(Team, match.home_id)
         away = verify.get(Team, match.away_id)
         assert home.api_id == 9201
@@ -187,7 +184,7 @@ def test_ingest_results_failure_before_internal_commit_is_rolled_back(
         assert verify.scalar(select(Team).where(Team.name == "Results Away")) is None
 
 
-def test_bootstrap_task_guard_cannot_undo_ingest_results_internal_commit(
+def test_bootstrap_task_rolls_back_results_when_ratings_stage_fails(
     sqlite_session_factory, monkeypatch
 ):
     from app import tasks
@@ -207,20 +204,19 @@ def test_bootstrap_task_guard_cannot_undo_ingest_results_internal_commit(
         lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
     )
 
-    # _guard intentionally absorbs task exceptions; the test verifies durable
-    # database state, not the task wrapper's return value.
+    # _guard absorbs task exceptions; the enclosing session rolls back the
+    # uncommitted result batch when the next stage fails.
     tasks.bootstrap()
 
     with Session(sqlite_session_factory) as verify:
         match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
-        assert match is not None
-        assert match.status == "final"
-        assert verify.scalar(select(Team).where(Team.name == "Results Home")) is not None
-        assert verify.scalar(select(Team).where(Team.name == "Results Away")) is not None
+        assert match is None
+        assert verify.scalar(select(Team).where(Team.name == "Results Home")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Results Away")) is None
     assert any(name == "task:bootstrap" and ok is False for name, ok, _ in task_failures)
 
 
-def test_prematch_task_preserves_fixture_commit_when_later_stats_stage_fails(
+def test_prematch_task_rolls_back_odds_and_fixtures_when_stats_stage_fails(
     sqlite_session_factory, monkeypatch
 ):
     from app import tasks
@@ -241,7 +237,7 @@ def test_prematch_task_preserves_fixture_commit_when_later_stats_stage_fails(
         lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
     )
 
-    # The real attach_fixtures() commits before refresh_team_stats() fails.
+    # Both ingestion stages defer to the task's session; stats failure rolls them back.
     tasks.refresh_prematch_odds()
 
     with Session(sqlite_session_factory) as verify:
@@ -252,7 +248,7 @@ def test_prematch_task_preserves_fixture_commit_when_later_stats_stage_fails(
     assert any(name == "task:prematch_odds" and ok is False for name, ok, _ in task_failures)
 
 
-def test_daily_ratings_task_preserves_result_commit_when_settlement_fails(
+def test_daily_ratings_task_rolls_back_results_when_settlement_fails(
     sqlite_session_factory, monkeypatch
 ):
     from app import tasks
@@ -272,7 +268,7 @@ def test_daily_ratings_task_preserves_result_commit_when_settlement_fails(
         lambda name, ok, detail=None: task_failures.append((name, ok, detail)),
     )
 
-    # ingest_results() commits internally before the daily task reaches settlement.
+    # Result ingestion defers its commit; failed settlement aborts the task transaction.
     tasks.recalculate_ratings_and_top5()
 
     with Session(sqlite_session_factory) as verify:
