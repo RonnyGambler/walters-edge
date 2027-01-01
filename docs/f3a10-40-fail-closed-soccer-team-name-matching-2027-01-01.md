@@ -29,23 +29,25 @@ No fuzzy alias table is inferred from the database. Additional aliases require e
 2. Exact normalized label takes priority over a reviewed alias.
 3. Multiple distinct labels with the same normalized form abstain.
 4. Ambiguous explicit alias candidates abstain.
-5. Inter vs Inter Milan abstention.
-6. Senior vs U21 abstention in both directions.
-7. U21 vs U23 abstention.
-8. Existing normalization behavior.
+5. Generator-backed candidate iterables remain supported.
+6. Inter vs Inter Milan abstention.
+7. Senior vs U21 abstention in both directions.
+8. U21 vs U23 abstention.
+9. Existing normalization behavior.
 
 ## Follow-up F3a.10.41 — normalized-label collisions
 
 A second audit found that the original exact-match fast path returned the first candidate immediately. Since `clean()` removes known club tokens such as FC/CF, two distinct stored labels can normalize to the same string. For example, both `Manchester City` and `Manchester City FC` normalize to `manchester city`. A database query without ordering could therefore select either canonical row.
 
 The resolver now:
+- materializes candidate iterables once, preserving support for generators;
 - collects distinct exact-normalized candidates before returning;
 - returns an exact-normalized match only when exactly one distinct stored label matches;
 - abstains if multiple distinct stored labels normalize identically;
 - evaluates exact normalized matches before explicit aliases, so an exact stored label wins over an alias;
 - applies the same unique-candidate rule to explicit aliases.
 
-Regression tests cover exact-vs-alias priority, normalized collisions and ambiguous alias candidates. This is a fail-closed change; it does not rename or merge existing Team rows.
+Regression tests cover exact-vs-alias priority, normalized collisions, ambiguous alias candidates and generator-backed iterables. This is a fail-closed change; it does not rename or merge existing Team rows.
 
 ## Compatibility and limitations
 
