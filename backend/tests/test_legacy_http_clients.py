@@ -13,7 +13,7 @@ from app.ingest.base import (
     ProviderTransportError,
     ProviderUnavailable,
 )
-from app.providers.http_clients import ApiFootballClient, TheOddsApiClient
+from app.providers.http_clients import ApiFootballClient, OpenMeteoClient, TheOddsApiClient
 
 
 class FakeResponse:
@@ -199,6 +199,65 @@ class ApiFootballTypedClientTests(unittest.TestCase):
         data = Data(object(), clients={"af": NoopClient(), "od": BrokenOdds(), "om": NoopClient()})
         with self.assertRaisesRegex(ProviderUnavailable, "odds catalog unavailable"):
             data._events({"lg": "fa_cup", "sport": "SOC", "comp": "fa_cup"})
+
+
+
+class OpenMeteoTypedClientTests(unittest.TestCase):
+    def make_client(self, response=None, *, error=None, cache=None):
+        store = cache if cache is not None else {}
+        http = FakeAsyncClient(response=response, error=error)
+        client = OpenMeteoClient(
+            cache=(lambda k: store.get(k), lambda k, v, ttl=0: store.__setitem__(k, v)),
+            client=http,
+        )
+        return client, http, store
+
+    def test_geocode_empty_results_are_valid_missing_context(self):
+        client, http, _ = self.make_client(FakeResponse(payload={"results": []}))
+        self.assertIsNone(asyncio.run(client.geocode("No Such Place")))
+        self.assertEqual(http.calls, 1)
+
+    def test_geocode_invalid_shape_is_typed_response_error(self):
+        client, _, _ = self.make_client(FakeResponse(payload={"results": {}}))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.geocode("London"))
+
+    def test_geocode_transport_failure_is_typed(self):
+        import httpx
+        request = httpx.Request("GET", "https://example.invalid/search")
+        client, http, _ = self.make_client(error=httpx.ConnectError("offline", request=request))
+        with self.assertRaises(ProviderTransportError):
+            asyncio.run(client.geocode("London"))
+        self.assertEqual(http.calls, 1)
+
+    def test_forecast_missing_temperature_is_not_zero(self):
+        payload = {"hourly": {
+            "temperature_2m": [None] * 24,
+            "wind_speed_10m": [4.0] * 24,
+            "precipitation": [0.0] * 24,
+        }}
+        client, _, _ = self.make_client(FakeResponse(payload=payload))
+        when = __import__("datetime").datetime.datetime(2027, 1, 1, 12, tzinfo=__import__("datetime").timezone.utc)
+        self.assertIsNone(asyncio.run(client.at(51.5, -0.1, when)))
+
+    def test_weather_pipeline_degrades_typed_source_failure_to_missing(self):
+        class BrokenWeather:
+            async def geocode(self, city):
+                raise ProviderTransportError("weather offline")
+        class NoopClient:
+            pass
+        data = Data(object(), clients={"af": NoopClient(), "od": NoopClient(), "om": BrokenWeather()})
+        self.assertIsNone(data.weather({"city": "London", "kickoff": __import__("datetime").datetime.datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)}))
+
+    def test_weather_pipeline_does_not_hide_unexpected_bugs(self):
+        class BrokenWeather:
+            async def geocode(self, city):
+                raise RuntimeError("adapter bug")
+        class NoopClient:
+            pass
+        data = Data(object(), clients={"af": NoopClient(), "od": NoopClient(), "om": BrokenWeather()})
+        with self.assertRaisesRegex(RuntimeError, "adapter bug"):
+            data.weather({"city": "London", "kickoff": __import__("datetime").datetime.datetime(2027, 1, 1, tzinfo=__import__("datetime").timezone.utc)})
 
 
 if __name__ == "__main__":
