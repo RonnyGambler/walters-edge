@@ -116,3 +116,72 @@ def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
     with Session(sqlite_session_factory) as verify:
         assert verify.scalar(select(Team).where(Team.name == "Lifecycle Home")) is None
         assert verify.scalar(select(Team).where(Team.name == "Lifecycle Away")) is None
+
+
+class FakeOddsApi:
+    def scores(self, league):
+        return []
+
+
+class FakeResultsApiFootball:
+    def fixtures_between(self, league, start, end):
+        if league != "epl":
+            return []
+        return [{
+            "fixture_id": 99002,
+            "date": dt.datetime(2027, 1, 2, 15, tzinfo=dt.timezone.utc),
+            "status": "FT",
+            "home": "Results Home",
+            "away": "Results Away",
+            "home_api_id": 9201,
+            "away_api_id": 9202,
+            "home_goals": 2,
+            "away_goals": 1,
+            "city": "London",
+        }]
+
+
+def test_ingest_results_internal_commit_survives_outer_task_failure(
+    sqlite_session_factory, monkeypatch
+):
+    monkeypatch.setattr(pipeline, "OddsApi", FakeOddsApi)
+    monkeypatch.setattr(pipeline, "ApiFootball", FakeResultsApiFootball)
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="failure after ingest_results"):
+        with db_module.session_scope() as db:
+            pipeline.ingest_results(db)
+            raise RuntimeError("failure after ingest_results")
+
+    with Session(sqlite_session_factory) as verify:
+        match = verify.scalar(select(Match).where(Match.ext_id == "af-99002"))
+        assert match is not None
+        assert match.status == "final"
+        assert match.home_score == 2
+        assert match.away_score == 1
+        home = verify.get(Team, match.home_id)
+        away = verify.get(Team, match.away_id)
+        assert home.api_id == 9201
+        assert away.api_id == 9202
+
+
+def test_ingest_results_failure_before_internal_commit_is_rolled_back(
+    sqlite_session_factory, monkeypatch
+):
+    monkeypatch.setattr(pipeline, "OddsApi", FakeOddsApi)
+    monkeypatch.setattr(pipeline, "ApiFootball", FakeResultsApiFootball)
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        pipeline,
+        "_link_api_team",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("results link failure")),
+    )
+
+    with pytest.raises(RuntimeError, match="results link failure"):
+        with db_module.session_scope() as db:
+            pipeline.ingest_results(db)
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(select(Match).where(Match.ext_id == "af-99002")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Results Home")) is None
+        assert verify.scalar(select(Team).where(Team.name == "Results Away")) is None
