@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Any, Optional
 
-from .config import settings
+from .config.settings import settings
 from .logs import logj
 
 _r = None
