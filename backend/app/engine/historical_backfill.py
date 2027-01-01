@@ -40,7 +40,21 @@ def _team(db: Session, name: str, api_id: int) -> Team:
             )
         return team
 
-    team = db.scalar(select(Team).where(Team.sport == "SOC", Team.name == name))
+    # When the provider ID is not mapped yet, adopt only an exact normalized
+    # name or an explicitly approved alias. Fuzzy similarity is not sufficient
+    # evidence to bind an authoritative provider ID to a canonical team.
+    names = db.scalars(select(Team.name).where(Team.sport == "SOC")).all()
+    from ..ingest.names import resolve_team_name
+    matched_name, status = resolve_team_name(name, names, threshold=1.0)
+    if status == "ambiguous":
+        raise ValueError(
+            f"ambiguous team identity for API-Football team {name!r}; "
+            "refusing to create or attach a canonical team"
+        )
+    team = (
+        db.scalar(select(Team).where(Team.sport == "SOC", Team.name == matched_name))
+        if status == "matched" else None
+    )
     if team is None:
         team = Team(sport="SOC", name=name, short=name, api_id=api_id)
         db.add(team)
