@@ -70,7 +70,7 @@ def test_missing_backfill_team_observation_does_not_create_canonical_team():
                 incoming_api_id=4401,
                 existing_api_id=None,
                 source_boundary="historical_backfill._team",
-                observed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                observed_at=dt.datetime.now(dt.timezone.utc),
             )
 
             assert result.decision.policy.status == "candidate_only"
@@ -99,7 +99,7 @@ def test_conflicting_legacy_team_observation_preserves_both_ids_without_mutation
                 incoming_api_id=5503,
                 existing_api_id=team.api_id,
                 source_boundary="pipeline.ingest_results",
-                observed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                observed_at=dt.datetime.now(dt.timezone.utc),
             )
 
             assert result.decision.policy.status == "conflict"
@@ -126,7 +126,7 @@ def test_unknown_boundary_returns_no_event_and_does_not_change_session():
                 incoming_api_id=6601,
                 existing_api_id=team.api_id,
                 source_boundary="pipeline.unreviewed_callsite",
-                observed_at=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+                observed_at=dt.datetime.now(dt.timezone.utc),
             )
 
             assert result.decision.policy.status == "candidate_only"
