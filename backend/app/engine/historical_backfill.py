@@ -110,6 +110,15 @@ def _upsert_fixture(db: Session, league: str, fixture: dict) -> str:
             )
     home = _team(db, fixture["home"].strip(), home_api_id)
     away = _team(db, fixture["away"].strip(), away_api_id)
+    if match is not None and (match.home_id != home.id or match.away_id != away.id):
+        # An ext_id match alone is not proof that this canonical row belongs to
+        # the provider fixture. Team identity is stronger evidence; refuse to
+        # silently reassign a historical match to different participants.
+        raise ValueError(
+            f"fixture identity conflict for API-Football ID {fixture_id}: "
+            f"existing match teams=({match.home_id}, {match.away_id}), "
+            f"provider teams=({home.id}, {away.id})"
+        )
     if match is None:
         match = Match(
             sport="SOC", league=league, ext_id=ext_id,
