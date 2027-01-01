@@ -191,3 +191,56 @@ def test_run_all_stops_at_failed_batch_commit_without_claiming_later_batches(mon
 
     assert [sport for _, sport in batches] == ["SOC", "NBA"]
     assert db.commit.call_count == 2
+
+
+def test_run_all_keeps_prior_batch_commit_when_later_batch_fails(monkeypatch):
+    import pytest
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+    from app.db import Base
+    from app.models import Match, ModelPrediction, Team
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    now = dt.datetime(2026, 12, 29, 12, tzinfo=dt.timezone.utc)
+    with Session(engine) as db:
+        home = Team(sport="NBA", name="Batch Home", short="BH")
+        away = Team(sport="NBA", name="Batch Away", short="BA")
+        db.add_all([home, away])
+        db.flush()
+        match = Match(
+            sport="NBA", league="nba", ext_id="batch-checkpoint",
+            home_id=home.id, away_id=away.id, kickoff=now,
+        )
+        db.add(match)
+        db.commit()
+
+        real_commit = db.commit
+        commits = 0
+
+        def fail_second_commit():
+            nonlocal commits
+            if commits == 1:
+                raise RuntimeError("second sport batch commit failed")
+            real_commit()
+            commits += 1
+
+        db.commit = fail_second_commit
+        monkeypatch.setattr(pipeline.W, "ORDER", ["SOC", "NBA"])
+        def persist_one(day, sport, db=None):
+            db.add(ModelPrediction(
+                match_id=match.id, match_date=match.kickoff,
+                market="spread", side="none", stake=0.0,
+            ))
+            db.flush()
+            return [{}]
+
+        monkeypatch.setattr(pipeline, "run_pipeline", persist_one)
+        with pytest.raises(RuntimeError, match="second sport batch commit failed"):
+            pipeline.run_all(db, days=(0,))
+
+        db.rollback()
+        rows = db.scalars(select(ModelPrediction)).all()
+        assert len(rows) == 1
+
+    engine.dispose()
