@@ -1,3 +1,4 @@
+import datetime as dt
 import unittest
 
 import tests._shims  # noqa: F401
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.db import Base
 from app.ingest.names import best_match, clean, resolve_team_name
 from app.models import Team
-from app.pipeline import team_for
+from app.pipeline import team_for, upsert_match
 
 
 class SoccerTeamNameIdentityTests(unittest.TestCase):
@@ -67,6 +68,27 @@ class SoccerTeamNameIdentityTests(unittest.TestCase):
         finally:
             engine.dispose()
 
+
+    def test_upsert_match_savepoint_rolls_back_first_team_when_second_is_ambiguous(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        try:
+            with Session(engine) as db:
+                db.add_all([
+                    Team(sport="SOC", name="Manchester City", short="Manchester City"),
+                    Team(sport="SOC", name="Manchester City FC", short="Manchester City FC"),
+                ])
+                db.commit()
+                with self.assertRaisesRegex(ValueError, "ambiguous Soccer team identity"):
+                    upsert_match(
+                        db, "epl", "new-fixture", "New Club", "Manchester City",
+                        dt.datetime(2027, 1, 2, tzinfo=dt.timezone.utc),
+                    )
+                names = db.scalars(select(Team.name).where(Team.sport == "SOC")).all()
+                self.assertEqual(set(names), {"Manchester City", "Manchester City FC"})
+                self.assertNotIn("New Club", names)
+        finally:
+            engine.dispose()
 
 if __name__ == "__main__":
     unittest.main()
