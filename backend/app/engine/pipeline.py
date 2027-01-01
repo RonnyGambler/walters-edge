@@ -96,7 +96,9 @@ def nm(s):
 
 def same(a, b):
     a, b = nm(a), nm(b)
-    return bool(a and b and (a == b or a in b or b in a))
+    # A substring match can silently bind odds to a different team (e.g. a senior side and its U21 team).
+    # Without an approved provider crosswalk, only exact normalized labels are eligible; otherwise abstain.
+    return bool(a and b and a == b)
 
 
 def run(c):
