@@ -1,0 +1,32 @@
+import unittest
+
+from app.ingest.names import best_match, clean
+
+
+class SoccerTeamNameIdentityTests(unittest.TestCase):
+    def test_explicit_brighton_alias_remains_supported(self):
+        self.assertEqual(
+            best_match("Brighton & Hove Albion", ["Brighton"]),
+            "Brighton",
+        )
+
+    def test_inter_does_not_match_inter_milan_by_substring(self):
+        self.assertIsNone(best_match("Inter", ["Inter Milan"]))
+
+    def test_under_21_team_does_not_match_senior_team(self):
+        self.assertIsNone(best_match("Manchester City U21", ["Manchester City"]))
+        self.assertIsNone(best_match("Manchester City", ["Manchester City U21"]))
+
+    def test_different_squad_suffixes_do_not_match(self):
+        self.assertIsNone(best_match("Arsenal U21", ["Arsenal U23"]))
+
+    def test_unicode_and_known_club_suffix_normalization_remain(self):
+        self.assertEqual(clean("Atlético Madrid CF"), "atlético madrid")
+        self.assertEqual(best_match("Manchester City FC", ["Manchester City"]), "Manchester City")
+
+    def test_equal_best_candidates_are_ambiguous(self):
+        self.assertIsNone(best_match("United", ["Manchester United", "Newcastle United"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
