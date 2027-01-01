@@ -294,3 +294,21 @@ class ActiveOddsSnapshotOrderingTests(unittest.TestCase):
         self.assertEqual(existing.line, -3.5)
         self.assertEqual(existing.price_home, 1.91)
         self.assertEqual(existing.n_books, 8)
+
+
+class ExactTeamIdentityTests(unittest.TestCase):
+    def test_same_requires_exact_normalized_team_label(self):
+        self.assertTrue(PL.same("Atlético Madrid", "Atletico Madrid"))
+        self.assertTrue(PL.same("Manchester City FC", "Manchester City"))
+        self.assertFalse(PL.same("Manchester City", "Manchester City U21"))
+        self.assertFalse(PL.same("Inter", "Inter Milan"))
+        self.assertFalse(PL.same("", ""))
+
+    def test_odds_match_abstains_for_similar_but_distinct_team_names(self):
+        data = PL.Data.__new__(PL.Data)
+        data._ev = {"basketball_nba": [{
+            "home": "New York Knicks G League", "away": "Boston Celtics",
+            "line": 2.5, "price_home": 1.91, "price_away": 1.91,
+        }]}
+        fixture = dict(FX, home="New York Knicks", away="Boston Celtics")
+        self.assertIsNone(data.odds(fixture))
