@@ -13,7 +13,7 @@ from app.ingest.base import (
     ProviderTransportError,
     ProviderUnavailable,
 )
-from app.providers.http_clients import ApiFootballClient
+from app.providers.http_clients import ApiFootballClient, TheOddsApiClient
 
 
 class FakeResponse:
@@ -137,6 +137,68 @@ class ApiFootballTypedClientTests(unittest.TestCase):
             })
             with self.assertRaisesRegex(ProviderUnavailable, "fixture source unavailable"):
                 data._soc_sync("2027-01-01")
+
+    def make_odds_client(self, response=None, *, error=None, key="test-key", budget=True, cache=None):
+        store = cache if cache is not None else {}
+        http = FakeAsyncClient(response=response, error=error)
+        client = TheOddsApiClient(
+            cache=(lambda k: store.get(k), lambda k, v, ttl=0: store.__setitem__(k, v)),
+            client=http,
+            key=key,
+        )
+        client.spend = lambda **kwargs: budget
+        return client, http, store
+
+    def test_odds_sports_empty_catalog_is_valid(self):
+        client, http, _ = self.make_odds_client(FakeResponse(payload=[]))
+        result = asyncio.run(client.sports())
+        self.assertEqual(result["data"], [])
+        self.assertEqual(http.calls, 1)
+
+    def test_odds_sports_missing_key_is_configuration_error(self):
+        client, http, _ = self.make_odds_client(key="")
+        with self.assertRaises(ProviderConfigurationError):
+            asyncio.run(client.sports())
+        self.assertEqual(http.calls, 0)
+
+    def test_odds_sports_transport_failure_is_typed(self):
+        import httpx
+        request = httpx.Request("GET", "https://example.invalid/sports")
+        client, http, _ = self.make_odds_client(error=httpx.ConnectError("offline", request=request))
+        with self.assertRaises(ProviderTransportError):
+            asyncio.run(client.sports())
+        self.assertEqual(http.calls, 1)
+
+    def test_odds_sports_rejected_credentials_are_configuration_error(self):
+        client, _, _ = self.make_odds_client(FakeResponse(status_code=403, text="forbidden"))
+        with self.assertRaises(ProviderConfigurationError):
+            asyncio.run(client.sports())
+
+    def test_odds_sports_invalid_json_is_response_error(self):
+        client, _, _ = self.make_odds_client(FakeResponse(payload=ValueError("bad json")))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.sports())
+
+    def test_odds_sports_invalid_catalog_shape_is_response_error(self):
+        client, _, _ = self.make_odds_client(FakeResponse(payload={"sports": []}))
+        with self.assertRaises(ProviderResponseError):
+            asyncio.run(client.sports())
+
+    def test_odds_sports_budget_exhaustion_is_unavailable(self):
+        client, http, _ = self.make_odds_client(budget=False)
+        with self.assertRaises(ProviderUnavailable):
+            asyncio.run(client.sports())
+        self.assertEqual(http.calls, 0)
+
+    def test_competition_event_discovery_propagates_odds_catalog_failure(self):
+        class BrokenOdds:
+            async def sports(self):
+                raise ProviderUnavailable("odds catalog unavailable")
+        class NoopClient:
+            pass
+        data = Data(object(), clients={"af": NoopClient(), "od": BrokenOdds(), "om": NoopClient()})
+        with self.assertRaisesRegex(ProviderUnavailable, "odds catalog unavailable"):
+            data._events({"lg": "fa_cup", "sport": "SOC", "comp": "fa_cup"})
 
 
 if __name__ == "__main__":
