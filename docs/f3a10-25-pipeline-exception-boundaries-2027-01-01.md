@@ -24,9 +24,13 @@ stops when a batch cannot safely continue; its existing per-sport/day commit
 checkpoints remain unchanged.
 
 Ordinary non-SQLAlchemy fixture exceptions retain the existing isolation and
-logging behavior. Custom adapters without a SQLAlchemy session remain
-non-transactional as documented in F3a.10.24; this change does not claim to
-make their writes atomic.
+logging behavior. This block does not introduce a typed provider/adapter
+exception taxonomy; non-SQLAlchemy failures raised inside a fixture are still
+treated as fixture-scoped unless they occur during fixture enumeration. That
+remaining boundary should be revisited when provider adapters expose explicit
+retryable/infrastructure error types. Custom adapters without a SQLAlchemy
+session remain non-transactional as documented in F3a.10.24; this change does
+not claim to make their writes atomic.
 
 ## Regression coverage
 
