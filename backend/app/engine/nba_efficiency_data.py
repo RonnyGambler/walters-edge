@@ -129,7 +129,8 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         if (first.opponent_provider_team_id != second.provider_team_id
                 or second.opponent_provider_team_id != first.provider_team_id):
             continue
-        if first.game_date != second.game_date:
+        if (first.game_date != second.game_date
+                or _utc(first.observed_at) != _utc(second.observed_at)):
             continue
         if not all(_nonnegative_int(row.points, "points") and row.points > 0
                    for row in pair):
@@ -256,7 +257,8 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
             continue
         if (first.opponent_provider_team_id != second.provider_team_id
                 or second.opponent_provider_team_id != first.provider_team_id
-                or first.game_date != second.game_date):
+                or first.game_date != second.game_date
+                or _utc(first.observed_at) != _utc(second.observed_at)):
             continue
         if not all(_nonnegative_int(row.points, "points") and row.points > 0
                    for row in pair):

@@ -82,3 +82,15 @@ def test_invalid_or_unfinalized_rows_fail_closed():
                         "final", 110, 85, 20, 10, 12)
     with pytest.raises(ValueError):
         validate_team_game(naive)
+
+
+def test_pair_rejects_mixed_observation_versions_for_two_teams():
+    home, away = _pair()
+    later_away = NBATeamGame(
+        away.provider, away.provider_game_id, away.provider_team_id,
+        away.opponent_provider_team_id, away.game_date,
+        away.observed_at + dt.timedelta(minutes=1), away.status,
+        away.points, away.field_goals_attempted, away.free_throws_attempted,
+        away.offensive_rebounds, away.turnovers,
+    )
+    assert paired_games([home, later_away], as_of=CUTOFF) == []
