@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from ..config import settings
+from ..ingest.base import ProviderConfigurationError, ProviderResponseError, ProviderTransportError, ProviderUnavailable
 
 TTL = {"fixtures": 600, "leagues": 30 * 86400, "injuries": 7200, "players": 86400, "odds": 300, "sports": 86400, "weather": 21600, "geo": 90 * 86400, "xg": 86400}
 
@@ -83,6 +84,39 @@ class Base:
         self.cs(ck, j, TTL[kind])
         return j
 
+    async def get_typed(self, path, params, kind, url=None):
+        """Strict request path for callers where None must not hide source failures."""
+        payload = json.dumps({"path": path, "params": params or {}}, sort_keys=True, default=str, separators=(",", ":"))
+        digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        ck = f"http:{self.name}:{digest}"
+        hit = self.cg(ck)
+        if hit is not None:
+            return hit
+        if not self.spend(path=path, params=params, kind=kind):
+            raise ProviderUnavailable(f"{self.name}: request budget exhausted")
+        import httpx
+        c = self.client or httpx.AsyncClient(timeout=self.timeout)
+        try:
+            try:
+                response = await c.get(url or (self.base + path), params=params, headers=self.headers())
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                raise ProviderTransportError(f"{self.name}: transport failure: {exc}") from exc
+        finally:
+            if not self.client:
+                await c.aclose()
+        if response.status_code == 429 or response.status_code >= 500:
+            raise ProviderTransportError(f"{self.name}: HTTP {response.status_code}")
+        if response.status_code >= 400:
+            raise ProviderResponseError(f"{self.name}: HTTP {response.status_code}: {response.text[:120]}")
+        try:
+            data = response.json()
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise ProviderResponseError(f"{self.name}: invalid JSON response: {exc}") from exc
+        if isinstance(data, dict) and data.get("errors"):
+            raise ProviderResponseError(f"{self.name}: API response contains errors")
+        self.cs(ck, data, TTL[kind])
+        return data
+
     def out(self, data, ok=True):
         return {"data": data, "source": self.name, "data_completeness": bool(ok and data)}
 
@@ -103,9 +137,12 @@ class ApiFootballClient(Base):
 
     async def _r(self, path, params, kind):
         if not self.key():
-            return None
-        j = await self.get(path, params, kind)
-        return self.out(j.get("response")) if isinstance(j, dict) else None
+            raise ProviderConfigurationError("api_football: API key is not configured")
+        response = await self.get_typed(path, params, kind)
+        data = response.get("response") if isinstance(response, dict) else None
+        if not isinstance(data, list):
+            raise ProviderResponseError("api_football: response field must be a list")
+        return self.out(data)
 
     async def fixtures(self, date, league=None, season=None):
         p = {"date": date}
