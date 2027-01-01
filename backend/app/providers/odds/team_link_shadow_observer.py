@@ -38,7 +38,7 @@ class ApiFootballSoccerTeamLinkObservation:
 
 def observe_api_football_soccer_team_link(
     *,
-    canonical_team_id: int,
+    canonical_team_id: int | None,
     incoming_api_id: int,
     existing_api_id: int | None,
     source_boundary: str,
@@ -47,9 +47,10 @@ def observe_api_football_soccer_team_link(
     """Classify one call-site input without changing the caller's state.
 
     Evidence is deliberately not accepted here: this shadow observer cannot
-    certify mappings. All unproven incoming IDs remain candidate_only, and
-    existing legacy IDs remain legacy_unknown unless a future, separately
-    reviewed evidence workflow is introduced.
+    certify mappings. A missing canonical ID is represented as None (never a
+    synthetic Team ID), which is required when historical backfill is about to
+    create a Team row. Such observations remain candidate_only/legacy_unknown
+    or conflict and cannot authorize assignment.
     """
     decision = adapt_api_football_soccer_team_link(
         provider=API_FOOTBALL_PROVIDER,
