@@ -1,10 +1,12 @@
 """Typed failure contract for legacy API-Football HTTP client (no network or credits)."""
 import asyncio
 import unittest
+from unittest.mock import patch
 
 import tests._shims  # noqa: F401
 
 from app.engine.competition_resolver import resolve
+from app.engine.pipeline import Data
 from app.ingest.base import (
     ProviderConfigurationError,
     ProviderResponseError,
@@ -113,10 +115,28 @@ class ApiFootballTypedClientTests(unittest.TestCase):
             asyncio.run(client.fixtures("2027-01-01"))
 
     def test_competition_resolver_does_not_cache_provider_failure_as_negative(self):
+        writes = []
         def fail_fetch(path, params):
             raise ProviderUnavailable("API-Football unavailable")
         with self.assertRaises(ProviderUnavailable):
-            resolve("fa_cup", fail_fetch)
+            resolve("fa_cup", fail_fetch, cache_set=lambda *args: writes.append(args))
+        self.assertEqual(writes, [])
+
+    def test_soccer_sync_propagates_api_football_unavailability(self):
+        class BrokenApiFootball:
+            async def fixtures(self, day):
+                raise ProviderUnavailable("fixture source unavailable")
+        class NoopClient:
+            pass
+        class FakeDb:
+            pass
+
+        with patch("app.engine.competition_resolver.resolve_all", return_value={}):
+            data = Data(FakeDb(), clients={
+                "af": BrokenApiFootball(), "od": NoopClient(), "om": NoopClient(),
+            })
+            with self.assertRaisesRegex(ProviderUnavailable, "fixture source unavailable"):
+                data._soc_sync("2027-01-01")
 
 
 if __name__ == "__main__":
