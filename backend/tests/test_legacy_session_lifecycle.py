@@ -380,3 +380,41 @@ def test_refresh_stages_default_commit_remains_legacy_compatible(
         assert verify.scalar(
             select(Team).where(Team.name == f"Legacy {stage}")
         ) is not None
+
+
+@pytest.mark.parametrize("task_name,stage_name", [
+    ("refresh_weather", "weather"),
+    ("refresh_injuries", "injuries"),
+    ("refresh_news", "news"),
+])
+def test_refresh_tasks_defer_stage_commit_until_decision_succeeds(
+    sqlite_session_factory, monkeypatch, task_name, stage_name
+):
+    from app import tasks
+
+    monkeypatch.setattr(tasks, "init_db", lambda: None)
+    monkeypatch.setattr(tasks.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        tasks,
+        "_decide",
+        lambda db: (_ for _ in ()).throw(RuntimeError("decision stage failed")),
+    )
+
+    def fake_stage(db, *args, **kwargs):
+        assert kwargs.get("commit") is False
+        db.add(Team(sport="SOC", name=f"Task {stage_name}", short=f"Task {stage_name}"))
+
+    if stage_name == "weather":
+        monkeypatch.setattr(pipeline, "refresh_weather", fake_stage)
+    elif stage_name == "injuries":
+        monkeypatch.setattr(pipeline, "refresh_injuries", fake_stage)
+    else:
+        monkeypatch.setattr(pipeline, "refresh_news", fake_stage)
+    monkeypatch.setattr(pipeline, "upcoming_matches", lambda *args, **kwargs: [])
+
+    getattr(tasks, task_name)()
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(
+            select(Team).where(Team.name == f"Task {stage_name}")
+        ) is None
