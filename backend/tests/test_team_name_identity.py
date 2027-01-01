@@ -35,6 +35,12 @@ class SoccerTeamNameIdentityTests(unittest.TestCase):
             )
         )
 
+    def test_generator_candidates_are_supported(self):
+        self.assertEqual(
+            best_match("Brighton & Hove Albion", iter(["Brighton"])),
+            "Brighton",
+        )
+
     def test_inter_does_not_match_inter_milan_by_substring(self):
         self.assertIsNone(best_match("Inter", ["Inter Milan"]))
 
