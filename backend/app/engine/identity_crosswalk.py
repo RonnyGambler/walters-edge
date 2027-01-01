@@ -72,9 +72,10 @@ def resolve_identity(
 ) -> IdentityResolution:
     """Resolve one exact provider-scoped ID at an explicit point in time.
 
-    Expired and not-yet-valid rows are ignored. Multiple active rows, an
-    explicit conflict, or any competing unresolved row fail closed. Revoked
-    rows are not eligible. No fuzzy or cross-provider matching is performed.
+    Expired and not-yet-valid rows are ignored. An active revocation is a
+    tombstone for this exact provider key and suppresses older active mappings.
+    Multiple active rows, an explicit conflict, or any competing unresolved
+    row fail closed. No fuzzy or cross-provider matching is performed.
     """
     for field, value in (
         ("sport", sport), ("entity_type", entity_type),
@@ -94,10 +95,13 @@ def resolve_identity(
             and record.external_id == external_id
             and record.valid_from <= as_of
             and (record.valid_to is None or as_of < record.valid_to)
-            and record.status != "revoked"
         ):
             matching.append(record)
 
+    # Revocation must suppress any overlapping older verified row; otherwise a
+    # stale mapping could remain resolvable after its explicit revocation.
+    if any(record.status == "revoked" for record in matching):
+        return IdentityResolution("unknown")
     if not matching:
         return IdentityResolution("unknown")
     if any(record.status == "conflict" for record in matching):
