@@ -28,7 +28,7 @@ La observación es descriptiva, no autoritativa. No permite resolver el crosswal
 - Tests de observer: 14 definidos (11 anteriores + 3 nuevos).
 - Los cinco archivos modificados se leyeron de vuelta desde GitHub y se verificó que el commit final contiene los cambios.
 - SHA final: `820409aa6fc1016fc9ad1b847eac4d7c500c3ae7`.
-- No se encontró un workflow asociado a ese SHA ni para eventos `push` ni `pull_request` al consultar GitHub. Por tanto, los tests nuevos están **escritos, pero CI pendiente**. No se afirma ejecución local.
+- Workflow #1263 (run ID `53097019209`) se inició para el SHA de código `820409aa6fc1016fc9ad1b847eac4d7c500c3ae7`. Al último chequeo, el job `tests` estaba **in_progress** durante la inicialización de contenedores; checkout, migraciones y ejecución de tests seguían pendientes. Los tests nuevos están **escritos; CI en curso**, no aprobados todavía.
 - El workflow #1258 del SHA anterior valida el baseline F3a.10.2, no estos cambios F3a.10.5.
 
 ## Límites
