@@ -30,17 +30,46 @@ def us_meta(sport: str, short: str) -> Optional[dict]:
     return _US.get(sport, {}).get(short)
 
 
+_SOCCER_EXPLICIT_ALIASES = {
+    frozenset(("brighton", "brighton hove albion")),
+}
+_SQUAD_SUFFIXES = frozenset({
+    "u18", "u19", "u21", "u23", "u 18", "u 19", "u 21", "u 23",
+    "reserve", "reserves", "academy", "women", "ladies", "ii", "iii",
+    "g league", "gleague",
+})
+
+
+def _squad_suffix(value: str) -> Optional[str]:
+    tokens = clean(value).split()
+    if not tokens:
+        return None
+    for width in (2, 1):
+        if len(tokens) >= width:
+            suffix = " ".join(tokens[-width:])
+            if suffix in _SQUAD_SUFFIXES:
+                return suffix
+    return None
+
+
 def best_match(name: str, candidates: Iterable[str], threshold: float = 0.72) -> Optional[str]:
-    """Empareja 'Brighton and Hove Albion' con 'Brighton' etc. Devuelve el candidato o None."""
+    """Match normalized labels and explicit aliases; abstain on squad variants."""
     cn = clean(name)
-    best, score = None, 0.0
+    best, score, tied = None, 0.0, False
     for c in candidates:
         cc = clean(c)
         if cn == cc:
             return c
+        if frozenset((cn, cc)) in _SOCCER_EXPLICIT_ALIASES:
+            return c
+        left_suffix, right_suffix = _squad_suffix(cn), _squad_suffix(cc)
+        if left_suffix != right_suffix and (left_suffix is not None or right_suffix is not None):
+            continue
+        # Do not boost substring containment: it made distinct clubs such as
+        # Inter and Inter Milan appear to be the same canonical team.
         r = difflib.SequenceMatcher(None, cn, cc).ratio()
-        if cn in cc or cc in cn:
-            r = max(r, 0.85)
         if r > score:
-            best, score = c, r
-    return best if score >= threshold else None
+            best, score, tied = c, r, False
+        elif r == score and r >= threshold:
+            tied = True
+    return best if score >= threshold and not tied else None
