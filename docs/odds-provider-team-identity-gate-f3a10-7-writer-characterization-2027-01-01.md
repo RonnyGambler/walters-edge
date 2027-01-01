@@ -50,8 +50,8 @@ The tests establish current behavior:
 
 ## Validation status
 
-- 10 offline characterization tests written.
-- CI status: pending for the new test commit; no pass is claimed yet.
+- 10 offline characterization tests written, including the corrected import of the legacy `app.pipeline` writer module.
+- CI status: pending for the latest test source; no pass is claimed yet.
 - Runtime files, schema, migrations, database contents and provider budgets:
   unchanged.
 - No historical backfill or provider request was executed.
