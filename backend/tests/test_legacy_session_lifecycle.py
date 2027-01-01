@@ -308,3 +308,75 @@ def test_ingest_odds_deferred_commit_rolls_back_with_caller(
         assert verify.scalar(select(Match).where(Match.ext_id == "odds-deferred-001")) is None
         assert verify.scalar(select(Team).where(Team.name == "Deferred Home")) is None
         assert verify.scalar(select(Team).where(Team.name == "Deferred Away")) is None
+
+
+@pytest.mark.parametrize("stage", ["weather", "injuries", "news"])
+def test_refresh_stages_deferred_commit_rolls_back_with_caller(
+    sqlite_session_factory, monkeypatch, stage
+):
+    from types import SimpleNamespace
+
+    if stage == "weather":
+        monkeypatch.setattr(pipeline, "OpenMeteo", lambda: object())
+        refresh = lambda db, commit: pipeline.refresh_weather(db, [], commit=commit)
+    elif stage == "injuries":
+        monkeypatch.setattr(
+            pipeline.registry,
+            "call",
+            lambda *args, **kwargs: SimpleNamespace(
+                data=[], provider="fake", cached=False, stale_seconds=0
+            ),
+        )
+        refresh = lambda db, commit: pipeline.refresh_injuries(db, commit=commit)
+    else:
+        refresh = lambda db, commit: pipeline.refresh_news(db, [], commit=commit)
+
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pipeline.cache, "set_json", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="abort deferred refresh transaction"):
+        with db_module.session_scope() as db:
+            db.add(Team(sport="SOC", name=f"Deferred {stage}", short=f"Deferred {stage}"))
+            refresh(db, False)
+            raise RuntimeError("abort deferred refresh transaction")
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(
+            select(Team).where(Team.name == f"Deferred {stage}")
+        ) is None
+
+
+@pytest.mark.parametrize("stage", ["weather", "injuries", "news"])
+def test_refresh_stages_default_commit_remains_legacy_compatible(
+    sqlite_session_factory, monkeypatch, stage
+):
+    from types import SimpleNamespace
+
+    if stage == "weather":
+        monkeypatch.setattr(pipeline, "OpenMeteo", lambda: object())
+        refresh = lambda db: pipeline.refresh_weather(db, [])
+    elif stage == "injuries":
+        monkeypatch.setattr(
+            pipeline.registry,
+            "call",
+            lambda *args, **kwargs: SimpleNamespace(
+                data=[], provider="fake", cached=False, stale_seconds=0
+            ),
+        )
+        refresh = lambda db: pipeline.refresh_injuries(db)
+    else:
+        refresh = lambda db: pipeline.refresh_news(db, [])
+
+    monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
+    monkeypatch.setattr(pipeline.cache, "set_json", lambda *args, **kwargs: None)
+
+    with pytest.raises(RuntimeError, match="failure after legacy refresh commit"):
+        with db_module.session_scope() as db:
+            db.add(Team(sport="SOC", name=f"Legacy {stage}", short=f"Legacy {stage}"))
+            refresh(db)
+            raise RuntimeError("failure after legacy refresh commit")
+
+    with Session(sqlite_session_factory) as verify:
+        assert verify.scalar(
+            select(Team).where(Team.name == f"Legacy {stage}")
+        ) is not None
