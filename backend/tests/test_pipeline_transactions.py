@@ -285,6 +285,9 @@ def test_live_soccer_sync_does_not_publish_unconsumed_round_cache_before_outer_c
     monkeypatch.setattr(resolver, "resolve_all", lambda *args, **kwargs: {})
     monkeypatch.setattr(cache, "set_json", lambda *args, **kwargs: published.append(args))
     with Session(engine) as db:
+        # SQLite may release a SAVEPOINT as the outermost transaction unless
+        # the DBAPI transaction is explicitly begun before the sync.
+        db.connection().exec_driver_sql("BEGIN")
         data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
         data._soc_sync("2026-12-30")
         assert db.scalars(select(Match)).all()
