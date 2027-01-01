@@ -31,7 +31,7 @@ def classify_provider_team_link(
     provider: str,
     sport: str,
     provider_team_id: str,
-    canonical_team_id: int,
+    canonical_team_id: int | None,
     existing_provider_team_id: str | None = None,
     provenance_status: str = "unknown",
     evidence_verified: bool = False,
@@ -53,10 +53,11 @@ def classify_provider_team_link(
         not _text(provider)
         or not _text(sport)
         or not _text(provider_team_id)
-        or not _positive_id(canonical_team_id)
+        or (canonical_team_id is not None and not _positive_id(canonical_team_id))
         or (existing_provider_team_id is not None and not _text(existing_provider_team_id))
         or provenance_status not in ("verified", "unproven", "unknown")
         or not isinstance(evidence_verified, bool)
+        or (canonical_team_id is None and evidence_verified)
     ):
         return TeamLinkPolicyDecision("rejected", False, False, None, "invalid_identity_or_policy_input")
 
