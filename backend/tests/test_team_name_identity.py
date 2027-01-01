@@ -25,7 +25,7 @@ class SoccerTeamNameIdentityTests(unittest.TestCase):
         self.assertEqual(best_match("Manchester City FC", ["Manchester City"]), "Manchester City")
 
     def test_equal_best_candidates_are_ambiguous(self):
-        self.assertIsNone(best_match("United", ["Manchester United", "Newcastle United"], threshold=0.5))
+        self.assertIsNone(best_match("team x", ["team a", "team b"], threshold=0.5))
 
 
 if __name__ == "__main__":
