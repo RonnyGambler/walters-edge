@@ -33,10 +33,11 @@ Audit the transaction behavior of `engine.pipeline.run_pipeline()`, `run_all()`,
 
 ## Regression coverage added
 
-Two tests were added to `backend/tests/test_pipeline_transactions.py`:
+Three tests were added to `backend/tests/test_pipeline_transactions.py`:
 
 1. Empty batches still establish one commit checkpoint per sport/day, and the order follows `W.ORDER`.
 2. A failing batch commit propagates immediately and prevents subsequent sport/day batches from running.
+3. An SQLite integration test proves a previously committed sport batch remains durable when the following sport batch fails and the caller rolls back the active transaction.
 
 The existing fixture-isolation test continues to cover rollback of a partial failed fixture without losing a prior successful fixture.
 
@@ -49,5 +50,5 @@ The existing fixture-isolation test continues to cover rollback of a partial fai
 
 ## Validation
 
-- New test commit: `fb7a517e4ada42860bd82966b6bb82e3f4b3875d`.
+- Latest test commit: `ac771ade0b45ab10be2881f32a04de9e0fc2c3a4`.
 - Tests are written; GitHub Actions for this exact SHA must complete before the block is marked CI-verified.
