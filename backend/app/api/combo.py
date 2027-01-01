@@ -37,8 +37,11 @@ def get_combo(date: Optional[str] = None, tz: float = 0.0, user=Depends(require_
     return compute_combo(db, ds, tz)
 
 
-def store_combo(db: Session, date_str: str) -> dict:
+def store_combo(db: Session, date_str: str, *, commit: bool = True) -> dict:
+    """Persist a combo snapshot; commit=False leaves transaction ownership to the caller."""
     payload = compute_combo(db, date_str)
     db.add(ComboHistory(date=date_str, n_legs=(payload["combo"] or {}).get("n_legs", 0), payload=payload))
-    db.commit()
+    db.flush()
+    if commit:
+        db.commit()
     return payload
