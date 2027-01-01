@@ -218,6 +218,11 @@ class OpenMeteoTypedClientTests(unittest.TestCase):
         self.assertIsNone(asyncio.run(client.geocode("No Such Place")))
         self.assertEqual(http.calls, 1)
 
+    def test_geocode_missing_results_field_is_valid_empty(self):
+        client, http, _ = self.make_client(FakeResponse(payload={}))
+        self.assertIsNone(asyncio.run(client.geocode("No Such Place")))
+        self.assertEqual(http.calls, 1)
+
     def test_geocode_invalid_shape_is_typed_response_error(self):
         client, _, _ = self.make_client(FakeResponse(payload={"results": {}}))
         with self.assertRaises(ProviderResponseError):
