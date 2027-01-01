@@ -6,6 +6,7 @@ import re
 import unicodedata
 
 from ..config import competitions as C, settings
+from ..ingest.base import ProviderUnavailable
 from ..ingest.odds_api import ODDS_PRIORITY_LEAGUES
 from ..logs import logj
 from . import walters_core as W
@@ -149,6 +150,10 @@ def run_pipeline(match_date, sport, db=None, data=None, params=None):
                 o["fx"] = fx
                 data.store(fx, o, od)
             res.append(o)
+        except ProviderUnavailable:
+            # Missing provider evidence is terminal and must not be mislabeled
+            # as an ordinary malformed-fixture failure.
+            raise
         except Exception as e:  # noqa: BLE001
             # Database/ORM failures are batch infrastructure failures, not bad
             # fixture data. Propagate them so the caller can roll back/stop.
