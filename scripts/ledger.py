@@ -18,7 +18,7 @@ FIELDS = ['id', 'sport', 'league', 'date', 'time', 'home', 'away', 'tier', 'side
 # ------------------------------------------------------------------ motor (carga aislada: no ejecuta app/__init__ ni pide pydantic)
 def load_engine():
     bk = os.path.join(ROOT, 'backend', 'app')
-    for n, sub in (('wl_app', ''), ('wl_app.engine', 'engine'), ('wl_app.config', 'config'), ('wl_app.providers', 'providers')):
+    for n, sub in (('wl_app', ''), ('wl_app.engine', 'engine'), ('wl_app.providers', 'providers')):
         if n not in sys.modules:
             m = types.ModuleType(n)
             m.__path__ = [os.path.join(bk, sub) if sub else bk]
