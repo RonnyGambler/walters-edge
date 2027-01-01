@@ -44,4 +44,4 @@ Provider namespace registry; who may verify/revoke; evidence required per entity
 
 ## Verification
 
-Unit tests cover exact namespace isolation, unknown/unresolved/conflict states, revocation, temporal boundaries, and invalid records. CI result is pending until the PR is opened and the exact head SHA completes the required workflow.
+Unit tests cover exact namespace isolation, unknown/unresolved/conflict states, revocation, temporal boundaries, and invalid records. PR #17 is open; no CI run has yet been returned for its current head, so execution and CI approval remain pending.
