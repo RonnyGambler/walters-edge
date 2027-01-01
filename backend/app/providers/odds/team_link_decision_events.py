@@ -24,6 +24,7 @@ _ALLOWED_STATUSES = {
 _ALLOWED_BOUNDARIES = {
     "pipeline.attach_fixtures",
     "pipeline.ingest_results",
+    "historical_backfill._team",
     "inventory.read_only",
     "test",
 }
