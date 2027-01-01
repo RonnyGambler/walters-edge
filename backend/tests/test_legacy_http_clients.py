@@ -85,9 +85,9 @@ class ApiFootballTypedClientTests(unittest.TestCase):
         with self.assertRaises(ProviderTransportError):
             asyncio.run(client.fixtures("2027-01-01"))
 
-    def test_http_401_is_response_error(self):
+    def test_http_401_is_configuration_error(self):
         client, _, _ = self.make_client(FakeResponse(status_code=401, text="unauthorized"))
-        with self.assertRaises(ProviderResponseError):
+        with self.assertRaises(ProviderConfigurationError):
             asyncio.run(client.fixtures("2027-01-01"))
 
     def test_invalid_json_is_response_error(self):
