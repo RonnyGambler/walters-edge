@@ -101,6 +101,9 @@ def test_live_soccer_sync_uses_canonical_provider_fixture_identity(monkeypatch):
     monkeypatch.setattr(resolver, "resolve_all", lambda *args, **kwargs: {})
 
     with Session(engine) as db:
+        # SQLite does not always start the DBAPI transaction before SAVEPOINT.
+        # Explicit BEGIN makes the outer rollback semantics deterministic.
+        db.connection().exec_driver_sql("BEGIN")
         data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
         data._soc_sync("2026-12-30")
         db.commit()
