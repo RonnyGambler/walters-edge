@@ -92,6 +92,27 @@ class RatingsTaskPublicationTests(unittest.TestCase):
             tasks.bootstrap()
         self.assertEqual(events, ["commit", "publish"])
 
+
+    def test_daily_ratings_task_publishes_after_session_scope_exits(self):
+        events = []
+
+        @contextmanager
+        def scope():
+            yield object()
+            events.append("commit")
+
+        with patch.object(tasks, "init_db"), \
+             patch.object(tasks, "session_scope", side_effect=scope), \
+             patch.object(tasks.pipeline, "ingest_results"), \
+             patch.object(tasks.pipeline, "settle_predictions"), \
+             patch.object(tasks.pipeline, "recompute_ratings", return_value={"SOC": 0.4}), \
+             patch.object(tasks.pipeline, "publish_rating_hfa", side_effect=lambda _: events.append("publish")), \
+             patch("app.engine.shadow_settlement.settle_soccer_shadow_predictions", return_value=0), \
+             patch("app.engine.pipeline.run_all"), \
+             patch.object(tasks.top5, "generate_and_store", return_value=[]):
+            tasks.recalculate_ratings_and_top5()
+        self.assertEqual(events, ["commit", "publish"])
+
     def test_bootstrap_does_not_publish_after_rollback(self):
         events = []
 
