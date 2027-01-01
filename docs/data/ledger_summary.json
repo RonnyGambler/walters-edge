@@ -1,5 +1,5 @@
 {
- "generated": "2027-01-01T00:53:37Z",
+ "generated": "2027-01-01T02:00:21Z",
  "version": 1,
  "breakeven": 0.5238,
  "odds_assumed": 1.909,
@@ -11,38 +11,38 @@
   "Liquidación con varias fuentes; si discrepan queda \"disputado\" y no cuenta."
  ],
  "total": {
-  "registrados": 6684,
+  "registrados": 6685,
   "pendientes": 6436,
-  "liquidados": 247,
-  "ganadas": 119.5,
+  "liquidados": 248,
+  "ganadas": 120.5,
   "perdidas": 116.5,
   "nulas": 6,
-  "acierto": 0.5064,
+  "acierto": 0.5084,
   "ic95": [
-   0.443,
-   0.5695
+   0.4452,
+   0.5714
   ],
-  "unidades": -7.87,
-  "roi_pct": -3.19,
-  "clv_medio_pts": 0.045,
+  "unidades": -6.96,
+  "roi_pct": -2.81,
+  "clv_medio_pts": 0.046,
   "disputados": 0
  },
  "por_tier": {
   "oficial": {
-   "registrados": 1381,
+   "registrados": 1382,
    "pendientes": 1259,
-   "liquidados": 122,
-   "ganadas": 58,
+   "liquidados": 123,
+   "ganadas": 59,
    "perdidas": 64,
    "nulas": 0,
-   "acierto": 0.4754,
+   "acierto": 0.4797,
    "ic95": [
-    0.3889,
-    0.5634
+    0.3933,
+    0.5672
    ],
-   "unidades": -11.28,
-   "roi_pct": -9.24,
-   "clv_medio_pts": 0.098,
+   "unidades": -10.37,
+   "roi_pct": -8.43,
+   "clv_medio_pts": 0.102,
    "disputados": 0
   },
   "referencia": {
@@ -65,20 +65,20 @@
  },
  "por_deporte": {
   "NBA": {
-   "registrados": 97,
+   "registrados": 98,
    "pendientes": 6,
-   "liquidados": 91,
-   "ganadas": 44,
+   "liquidados": 92,
+   "ganadas": 45,
    "perdidas": 47,
    "nulas": 0,
-   "acierto": 0.4835,
+   "acierto": 0.4891,
    "ic95": [
-    0.3836,
-    0.5848
+    0.3895,
+    0.5896
    ],
-   "unidades": -7.0,
-   "roi_pct": -7.7,
-   "clv_medio_pts": 0.107,
+   "unidades": -6.09,
+   "roi_pct": -6.62,
+   "clv_medio_pts": 0.111,
    "disputados": 0
   },
   "NFL": {
@@ -352,25 +352,25 @@
   },
   {
    "registrados": 18,
-   "pendientes": 8,
-   "liquidados": 10,
-   "ganadas": 5,
+   "pendientes": 7,
+   "liquidados": 11,
+   "ganadas": 6,
    "perdidas": 5,
    "nulas": 0,
-   "acierto": 0.5,
+   "acierto": 0.5455,
    "ic95": [
-    0.2366,
-    0.7634
+    0.2801,
+    0.7873
    ],
-   "unidades": -0.45,
-   "roi_pct": -4.55,
-   "clv_medio_pts": 0.0,
+   "unidades": 0.45,
+   "roi_pct": 4.13,
+   "clv_medio_pts": 0.045,
    "disputados": 0,
    "fecha": "2026-12-31"
   },
   {
-   "registrados": 148,
-   "pendientes": 148,
+   "registrados": 149,
+   "pendientes": 149,
    "liquidados": 0,
    "ganadas": 0,
    "perdidas": 0,

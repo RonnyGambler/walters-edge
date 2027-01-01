@@ -47,6 +47,8 @@
 "ligue_1|2027-01-03|Lens|Paris Saint-Germain|14:45":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0678,"odds":1.633,"p":0.5709,"mm":-0.78,"ms":-0.885,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "ligue_1|2027-01-03|Lille|Strasbourg|11:15":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":0.0072,"odds":1.994,"p":0.5052,"mm":0.543,"ms":0.564,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
 "ligue_1|2027-01-03|Paris FC|Le Havre AC|11:15":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0285,"odds":1.373,"p":0.7076,"mm":1.35,"ms":1.406,"units":0,"bet":false,"min_ev":0.03,"ev_cap":0.08},
+"nba|2027-01-01|Jazz|Celtics|21:30":{"ver":"2.0.0","at":"2027-01-01T02:00:20Z","ok":true,"ev":0.0035,"odds":1.91,"p":0.5254,"mm":-7.5,"ms":-8.282,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
+"nba|2027-01-01|Rockets|Mavericks|20:30":{"ver":"2.0.0","at":"2027-01-01T02:00:20Z","ok":true,"ev":0.0609,"odds":1.91,"p":0.5555,"mm":16.5,"ms":14.786,"units":1,"bet":true,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2027-01-02|Chargers|Chiefs|20:00":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":-0.0063,"odds":1.91,"p":0.5202,"mm":-7.871,"ms":-8.578,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2027-01-02|Jaguars|Commanders|16:30":{"ver":"2.0.0","at":"2026-12-27T06:48:27Z","ok":true,"ev":0.124,"odds":1.91,"p":0.5885,"mm":7.871,"ms":10.982,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
 "nfl|2027-01-03|49ers|Eagles|16:25":{"ver":"2.0.0","at":"2026-12-28T07:22:12Z","ok":true,"ev":-0.0072,"odds":1.91,"p":0.5198,"mm":17.704,"ms":17.021,"units":0,"bet":false,"min_ev":0.025,"ev_cap":0.08},
