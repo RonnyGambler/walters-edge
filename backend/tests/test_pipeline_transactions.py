@@ -228,11 +228,12 @@ def test_run_all_keeps_prior_batch_commit_when_later_batch_fails(monkeypatch):
         db.commit = fail_second_commit
         monkeypatch.setattr(pipeline.W, "ORDER", ["SOC", "NBA"])
         def persist_one(day, sport, db=None):
-            db.add(ModelPrediction(
-                match_id=match.id, match_date=match.kickoff,
-                market="spread", side="none", stake=0.0,
-            ))
-            db.flush()
+            if sport == "SOC":
+                db.add(ModelPrediction(
+                    match_id=match.id, match_date=match.kickoff,
+                    market="spread", side="none", stake=0.0,
+                ))
+                db.flush()
             return [{}]
 
         monkeypatch.setattr(pipeline, "run_pipeline", persist_one)
@@ -243,4 +244,49 @@ def test_run_all_keeps_prior_batch_commit_when_later_batch_fails(monkeypatch):
         rows = db.scalars(select(ModelPrediction)).all()
         assert len(rows) == 1
 
+    engine.dispose()
+
+
+def test_live_soccer_sync_does_not_publish_unconsumed_round_cache_before_outer_commit(monkeypatch):
+    import app.engine.competition_resolver as resolver
+    from app import cache
+    from app.engine.pipeline import Data
+    from app.ingest.api_football import LEAGUE_IDS
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    fixture = {
+        "fixture": {
+            "id": 779, "date": "2026-12-30T15:00:00Z",
+            "status": {"short": "NS"},
+        },
+        "league": {"id": LEAGUE_IDS["epl"], "round": "Regular Season"},
+        "teams": {
+            "home": {"id": 7101, "name": "Round Home"},
+            "away": {"id": 7102, "name": "Round Away"},
+        },
+        "goals": {"home": None, "away": None},
+    }
+
+    class FakeApi:
+        async def leagues(self, query):
+            return {"data": []}
+
+        async def fixtures(self, day):
+            return {"data": [fixture]}
+
+    class NoopClient:
+        pass
+
+    published = []
+    monkeypatch.setattr(resolver, "resolve_all", lambda *args, **kwargs: {})
+    monkeypatch.setattr(cache, "set_json", lambda *args, **kwargs: published.append(args))
+    with Session(engine) as db:
+        data = Data(db, clients={"af": FakeApi(), "od": NoopClient(), "om": NoopClient()})
+        data._soc_sync("2026-12-30")
+        assert db.scalars(select(Match)).all()
+        db.rollback()
+        assert db.scalars(select(Match)).all() == []
+
+    assert published == []
     engine.dispose()
