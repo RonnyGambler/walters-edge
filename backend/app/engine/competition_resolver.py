@@ -56,10 +56,10 @@ def resolve(key: str, fetch: Callable[[str, dict], list], cache_get=None, cache_
         params = {"search": term}
         if comp.get("api_type", "cup" if comp.get("type") == "cup" else None):
             params["type"] = "cup"
-        try:
-            found = pick_league(fetch("leagues", params), comp)
-        except Exception:  # noqa: BLE001  (sin red/clave => inactiva, no se inventa)
-            found = None
+        # A valid empty/mismatched catalog means unresolved; provider failures
+        # and unexpected resolver bugs must propagate instead of being cached as
+        # a negative competition lookup.
+        found = pick_league(fetch("leagues", params), comp)
         if found:
             break
     if cache_set:
