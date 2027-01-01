@@ -59,7 +59,7 @@ jobs:
         run: alembic upgrade head
       - name: Validate ledger scripts
         run: |
-          python -m py_compile ../scripts/ledger.py ../scripts/walkforward_calibrate.py
+          python -m py_compile ../scripts/ledger.py ../scripts/walkforward_calibrate.py ../scripts/provider_smoke.py
           node --check ../scripts/ledger_v2.js
       - name: Run backend and ledger tests (including PostgreSQL concurrency)
         run: python -m pytest -q tests app/engine app/api
