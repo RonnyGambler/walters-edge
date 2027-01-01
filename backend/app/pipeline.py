@@ -324,8 +324,16 @@ def refresh_news(db: Session, matches: list, max_teams: int = 20, *, commit: boo
         db.commit()
 
 
-def recompute_ratings(db: Session) -> None:
+def publish_rating_hfa(hfa_by_sport: dict[str, float]) -> None:
+    """Publish computed HFA values only after their owning DB transaction commits."""
+    for sport, hfa in hfa_by_sport.items():
+        cache.set_json(f"hfa:{sport}", hfa, 14 * 86400)
+
+
+def recompute_ratings(db: Session, *, commit: bool = True) -> dict[str, float]:
+    """Recompute ratings; caller-owned transactions defer HFA cache publication."""
     since = now() - dt.timedelta(days=420)
+    hfa_by_sport: dict[str, float] = {}
     for sport in SPORT_CFG:
         rows = db.execute(select(Match).where(Match.sport == sport, Match.status == "final", Match.kickoff >= since,
                                               Match.home_score.is_not(None), Match.away_score.is_not(None))).scalars().all()
@@ -337,9 +345,12 @@ def recompute_ratings(db: Session) -> None:
             rec = db.get(RatingRec, tid) or RatingRec(team_id=tid, sport=sport, rating=r, index=index[tid])
             rec.rating, rec.index, rec.as_of = r, index[tid], now()
             db.merge(rec)
-        cache.set_json(f"hfa:{sport}", hfa, 14 * 86400)
+        hfa_by_sport[sport] = hfa
         logj("info", "ratings_recomputed", sport=sport, teams=len(ratings), games=len(games), hfa=hfa)
-    db.commit()
+    if commit:
+        db.commit()
+        publish_rating_hfa(hfa_by_sport)
+    return hfa_by_sport
 
 
 # ------------------------------------------------------------------ DECIDIR
