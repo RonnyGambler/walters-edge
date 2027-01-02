@@ -27,7 +27,7 @@ def event(event_id, *, status="verified", canonical_id=42, recorded_at=START,
 
 def resolve(rows, *, identity_valid_at=IDENTITY_AT, known_at=KNOWN, **key):
     args = {
-        "sport": "NBA", "entity_type": "match", "provider": "feed-a",
+        "sport": "NBA", "entity_type": "game", "provider": "feed-a",
         "external_id": "game-1", "identity_valid_at": identity_valid_at,
         "known_at": known_at,
     }
