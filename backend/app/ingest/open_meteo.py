@@ -4,26 +4,38 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from .base import HttpClient, SourceError
+from .base import HttpClient, SourceError, require_source_eligibility
 
 
 class OpenMeteo:
     name = "open_meteo"
 
-    def __init__(self):
+    def __init__(self, source_gate=None):
+        self.source_gate = source_gate
         self.geo = HttpClient("https://geocoding-api.open-meteo.com/v1", min_interval=0.3)
         self.fc = HttpClient("https://api.open-meteo.com/v1", min_interval=0.3)
 
+    def _authorize(self, endpoint: str, params: dict) -> None:
+        require_source_eligibility(
+            self.source_gate, provider=self, category="weather",
+            endpoint=endpoint, params=params,
+        )
+
     def geocode(self, city: str) -> Optional[dict]:
-        r = self.geo.get("search", {"name": city, "count": 1, "language": "en"})
+        params = {"name": city, "count": 1, "language": "en"}
+        self._authorize("/search", params)
+        r = self.geo.get("search", params)
         res = (r.get("results") or [None])[0]
         return {"lat": res["latitude"], "lon": res["longitude"]} if res else None
 
     def forecast(self, lat: float, lon: float, when: dt.datetime) -> dict:
         """Temperatura (°F), viento (mph) y precipitación (mm) a la hora del partido, y el huso del lugar (horas)."""
-        r = self.fc.get("forecast", {
+        params = {
             "latitude": lat, "longitude": lon, "hourly": "temperature_2m,wind_speed_10m,precipitation",
-            "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "timezone": "UTC", "forecast_days": 8})
+            "temperature_unit": "fahrenheit", "wind_speed_unit": "mph", "timezone": "UTC", "forecast_days": 8,
+        }
+        self._authorize("/forecast", params)
+        r = self.fc.get("forecast", params)
         try:
             hh = r["hourly"]
             when_utc = when.astimezone(dt.timezone.utc).replace(minute=0, second=0, microsecond=0, tzinfo=None)
@@ -34,6 +46,8 @@ class OpenMeteo:
 
     def utc_offset_hours(self, lat: float, lon: float) -> Optional[float]:
         """Huso horario actual del lugar (incluye horario de verano)."""
-        r = self.fc.get("forecast", {"latitude": lat, "longitude": lon, "current": "temperature_2m", "timezone": "auto", "forecast_days": 1})
+        params = {"latitude": lat, "longitude": lon, "current": "temperature_2m", "timezone": "auto", "forecast_days": 1}
+        self._authorize("/forecast", params)
+        r = self.fc.get("forecast", params)
         s = r.get("utc_offset_seconds")
         return s / 3600 if s is not None else None
