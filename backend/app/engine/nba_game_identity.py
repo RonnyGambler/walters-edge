@@ -53,7 +53,8 @@ def resolve_nba_game_identity(
         external_id=provider_game_id, as_of=as_of,
     )
     if game.status != "verified":
-        return NBAGameIdentityResolution(game.status, reason="game_identity_not_verified")
+        status = "unresolved" if game.status == "unknown" else game.status
+        return NBAGameIdentityResolution(status, reason="game_identity_not_verified")
 
     if not isinstance(canonical_match, Mapping):
         return NBAGameIdentityResolution("unresolved", reason="canonical_match_missing")
@@ -79,7 +80,8 @@ def resolve_nba_game_identity(
             external_id=external_id, as_of=as_of,
         )
         if team.status != "verified":
-            return NBAGameIdentityResolution(team.status, reason="team_identity_not_verified")
+            status = "unresolved" if team.status == "unknown" else team.status
+            return NBAGameIdentityResolution(status, reason="team_identity_not_verified")
         resolved_teams.append(team.internal_id)
 
     if set(resolved_teams) != {home_id, away_id}:
