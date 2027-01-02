@@ -230,3 +230,25 @@ def test_registry_gate_rejects_category_or_use_substitution():
             provider=object(), category="stats", params={},
             intended_use="historical_storage",
         )
+
+
+def test_catalog_gate_forwards_endpoint_to_direct_client_scope_resolver():
+    snapshot = catalog(
+        record(category="fixtures", endpoint="/fixtures"),
+        version="direct-client-v1",
+    )
+
+    def scope_resolver(**scope):
+        assert scope["endpoint"] == "/fixtures"
+        return request(category="fixtures", endpoint="/fixtures")
+
+    gate = snapshot.registry_gate(scope_resolver)
+    decision = gate(
+        provider=type("Provider", (), {"name": "Feed A"})(),
+        category="fixtures",
+        endpoint="/fixtures",
+        params={"date": "2027-01-02"},
+        intended_use="historical_storage",
+    )
+    assert decision.eligible
+    assert decision.catalog_version == "direct-client-v1"
