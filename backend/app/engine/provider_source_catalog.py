@@ -93,14 +93,16 @@ class ProviderSourceCatalog:
         _non_empty(self.version, "version")
         if not isinstance(self.records, tuple):
             raise TypeError("records must be a tuple")
-        seen: set[str] = set()
+        seen: set[tuple[str, str, str]] = set()
         for record in self.records:
             if not isinstance(record, ProviderSourceRecord):
                 raise TypeError("records must contain ProviderSourceRecord values")
-            source_id = record.contract.source_id
-            if source_id in seen:
-                raise ValueError("duplicate source_id in catalog")
-            seen.add(source_id)
+            # A source may expose multiple explicitly scoped endpoints. Only
+            # duplicate source+category+endpoint records are structurally invalid.
+            record_key = (record.contract.source_id, record.category, record.endpoint)
+            if record_key in seen:
+                raise ValueError("duplicate source endpoint record in catalog")
+            seen.add(record_key)
 
     def resolve(
         self,
@@ -151,8 +153,12 @@ class ProviderSourceCatalog:
         if record.active_until is not None and now >= record.active_until:
             return ProviderSourceResolution(False, "expired", ("source_expired",), **metadata)
 
+        required_uses = (request.intended_use,)
+        if request.intended_use == "point_in_time_evaluation":
+            # PIT reconstruction necessarily stores/uses historical observations.
+            required_uses += ("historical_storage",)
         eligibility = evaluate_provider_source(
-            record.contract, intended_uses=(request.intended_use,)
+            record.contract, intended_uses=required_uses
         )
         if not eligibility.eligible:
             return ProviderSourceResolution(False, "ineligible", eligibility.reasons, **metadata)
