@@ -90,14 +90,14 @@ def test_open_meteo_authorizes_exact_forecast_endpoint_before_http():
 
 def test_injury_reports_fail_closed_without_source_gate(monkeypatch):
     from app.config import settings
-    from app.ingest.api_football import ApiFootball
+    from app.ingest.base import HttpClient
 
     monkeypatch.setattr(settings, "api_football_key", "test-key")
 
     def unexpected_request(*args, **kwargs):
         raise AssertionError("provider request must not run without source authorization")
 
-    monkeypatch.setattr(ApiFootball, "_get", unexpected_request)
+    monkeypatch.setattr(HttpClient, "get", unexpected_request)
     reports = ApiFootballInjuries().fetch_reports(leagues=["epl"], days=1)
 
     assert len(reports) == 1
