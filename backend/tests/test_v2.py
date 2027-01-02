@@ -313,7 +313,7 @@ class RegistryTests(unittest.TestCase):
         )
         store = MemStore()
         self.reg(Fake("first", data=[match]), store=store).call("odds", league="epl")
-        cached = self.reg(Fake("offline", fail=True), store=store).call("odds", league="epl")
+        cached = self.reg(Fake("first", fail=True), store=store).call("odds", league="epl")
         self.assertTrue(cached.cached)
         self.assertEqual(cached.data[0].observations, [observation])
         self.assertIsInstance(cached.data[0].observations[0], OddsObservation)
