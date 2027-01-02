@@ -116,3 +116,37 @@ def test_requires_timezone_aware_known_at():
 def test_one_shot_iterable_is_supported():
     result = resolve((row for row in [event("a")]))
     assert result.status == "verified"
+
+
+def test_correction_is_not_visible_before_its_recorded_at_cutoff():
+    correction = event("b", canonical_id=99, recorded_at=START + timedelta(days=2),
+                       supersedes="a")
+    result = resolve([event("a"), correction],
+                     known_at=START + timedelta(days=1))
+    assert result.status == "verified"
+    assert result.canonical_id == 42
+
+
+def test_independent_non_overlapping_validity_intervals_resolve_at_cutoff():
+    old = event("a", canonical_id=42, valid_from=START,
+                valid_to=IDENTITY_AT)
+    new = event("b", canonical_id=99, valid_from=IDENTITY_AT)
+    result = resolve([old, new], identity_valid_at=IDENTITY_AT)
+    assert result.status == "verified"
+    assert result.canonical_id == 99
+
+
+def test_duplicate_event_ids_for_same_exact_key_fail_closed():
+    rows = [event("same", canonical_id=42), event("same", canonical_id=99)]
+    assert resolve(rows).status == "conflict"
+
+
+def test_event_with_empty_optional_reviewer_is_rejected():
+    row = IdentityClaimEvent(
+        event_id="a", sport="NBA", entity_type="match", provider="feed-a",
+        external_id="game-1", status="verified", canonical_id=42,
+        valid_from=START, recorded_at=START, evidence_ref="evidence:a",
+        source="manual-review", reviewer=" ",
+    )
+    with pytest.raises(ValueError, match="reviewer"):
+        resolve([row])
