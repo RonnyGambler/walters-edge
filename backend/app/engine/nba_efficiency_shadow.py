@@ -379,9 +379,6 @@ def evaluate_nba_efficiency_shadow_windows(
         requested_team_observations=requested,
         comparable_team_observations=len(comparable),
         team_coverage=(len(comparable) / requested if requested else 0.0),
-        verified_team_mapping_coverage=(
-            verified_mappings / requested if requested else 0.0
-        ),
         mean_absolute_offensive_delta=sum(off) / len(off) if off else None,
         mean_absolute_defensive_delta=sum(defense) / len(defense) if defense else None,
         mean_absolute_pace_delta=sum(pace) / len(pace) if pace else None,
@@ -566,6 +563,9 @@ def evaluate_nba_efficiency_shadow_from_claims(
         requested_team_observations=requested,
         comparable_team_observations=len(comparable),
         team_coverage=(len(comparable) / requested if requested else 0.0),
+        verified_team_mapping_coverage=(
+            verified_mappings / requested if requested else 0.0
+        ),
         mean_absolute_offensive_delta=sum(off) / len(off) if off else None,
         mean_absolute_defensive_delta=sum(defense) / len(defense) if defense else None,
         mean_absolute_pace_delta=sum(pace) / len(pace) if pace else None,
