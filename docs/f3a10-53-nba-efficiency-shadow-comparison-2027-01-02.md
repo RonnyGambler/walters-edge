@@ -10,7 +10,7 @@ Add a diagnostic-only harness to compare the existing provider-scoped NBA effici
 - Provider team, provider league, canonical team, and canonical league readers receive the same UTC-normalized cutoff.
 - Canonical readers receive the same provider scope; by default this is the single comparison provider.
 - Team outputs compare offensive rating, defensive rating, and pace. League outputs compare offensive rating and pace.
-- The report includes sample sizes, missing-sample coverage, per-team signed deltas, and mean absolute team deltas.
+- The report includes sample sizes, missing-sample coverage, per-team signed deltas, and mean absolute team deltas.\n- A multi-cutoff wrapper sorts unique UTC cutoffs and aggregates team coverage and mean absolute deltas across the requested historical window. Each cutoff is evaluated independently.
 - Missing samples remain missing. The harness never imputes, substitutes, or treats an unavailable canonical result as a zero delta.
 - A late observation correction at or after the cutoff is excluded by both paths.
 - The output is diagnostic only. It does not call `project_game`, change NBA walk-forward, alter a production prediction, calculate edge/stake, or activate a model.
@@ -19,7 +19,7 @@ Add a diagnostic-only harness to compare the existing provider-scoped NBA effici
 
 - Identical source data produces zero team and league deltas.
 - Unresolved canonical identity is reported as a coverage gap, without fallback.
-- Late corrections beyond the shared cutoff do not change either side of the comparison.
+- Late corrections beyond the shared cutoff do not change either side of the comparison.\n- Multi-cutoff evaluation excludes a correction at the earlier cutoff and includes it only at a later cutoff when it becomes knowable.
 - Naive cutoffs, empty mappings/scopes, duplicate provider IDs, and invalid canonical IDs are rejected.
 
 ## Verification boundary
