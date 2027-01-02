@@ -1,4 +1,3 @@
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -155,8 +154,22 @@ def test_point_in_time_use_requires_availability_timestamp_semantics():
     assert "missing_availability_time_semantics" in result.reasons
 
 
-def test_catalog_rejects_duplicate_source_ids():
-    with pytest.raises(ValueError, match="duplicate source_id"):
+def test_point_in_time_use_also_requires_historical_storage_permission():
+    result = catalog(record(contract=contract(historical_storage_allowed=False))).resolve(
+        request(intended_use="point_in_time_evaluation"), now=NOW
+    )
+    assert not result.eligible
+    assert "historical_storage_allowed_not_cleared" in result.reasons
+
+
+def test_same_source_can_expose_multiple_explicit_endpoints():
+    second = record(endpoint="teams/rosters")
+    snapshot = catalog(record(), second)
+    assert len(snapshot.records) == 2
+
+
+def test_catalog_rejects_duplicate_source_endpoint_records():
+    with pytest.raises(ValueError, match="duplicate source endpoint"):
         catalog(record(), record())
 
 
