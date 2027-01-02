@@ -13,7 +13,7 @@ from typing import Optional
 
 from ..config import settings
 from .. import cache
-from .base import HttpClient, SourceError
+from .base import HttpClient, SourceError, require_source_eligibility, ProviderUnavailable
 
 LEAGUE_IDS = {"epl": 39, "la_liga": 140, "serie_a": 135, "bundesliga": 78, "ligue_1": 61, "champions_league": 2}
 
@@ -33,9 +33,18 @@ def _num(v) -> Optional[float]:
 class ApiFootball:
     name = "api_football"
 
-    def __init__(self):
+    def __init__(self, source_gate=None, source_name: str | None = None):
+        self.source_gate = source_gate
+        self.name = source_name or type(self).name
         self.http = HttpClient("https://v3.football.api-sports.io", headers={"x-apisports-key": settings.api_football_key},
                                min_interval=0.4)
+
+    def _authorize(self, path: str, params: dict) -> None:
+        category = "injuries" if path == "injuries" else "stats"
+        require_source_eligibility(
+            self.source_gate, provider=self, category=category,
+            endpoint=f"/{path.lstrip('/')}", params=params,
+        )
 
     def _need_key(self):
         if not settings.api_football_key:
@@ -58,6 +67,7 @@ class ApiFootball:
 
     def _get(self, path: str, params: dict) -> list:
         self._need_key()
+        self._authorize(path, params)
         payload = json.dumps({"path": path, "params": params}, sort_keys=True, default=str, separators=(",", ":"))
         key = "api_football:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
         hit = cache.get_json(key)
@@ -82,6 +92,7 @@ class ApiFootball:
     def _get_page(self, path: str, params: dict) -> dict:
         """Fetch and cache one raw API page while respecting the shared daily budget."""
         self._need_key()
+        self._authorize(path, params)
         payload = json.dumps({"path": path, "params": params}, sort_keys=True,
                              default=str, separators=(",", ":"))
         key = "api_football_page:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
