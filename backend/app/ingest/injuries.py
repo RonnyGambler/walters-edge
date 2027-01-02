@@ -118,7 +118,7 @@ class ApiFootballInjuries:
         return reports
 
     def fetch(self, leagues=None, days: int = 2) -> list:
-        api = ApiFootball()
+        api = ApiFootball(source_gate=self.source_gate, source_name=self.name)
         values = _load("player_values.json", {}).get("SOC", {})
         out = []
         for lg in leagues or LEAGUE_IDS:
