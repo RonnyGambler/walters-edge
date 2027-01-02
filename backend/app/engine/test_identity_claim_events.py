@@ -17,7 +17,7 @@ def event(event_id, *, status="verified", canonical_id=42, recorded_at=START,
           valid_from=START, valid_to=None, supersedes=None, provider="feed-a",
           external_id="game-1"):
     return IdentityClaimEvent(
-        event_id=event_id, sport="NBA", entity_type="match", provider=provider,
+        event_id=event_id, sport="NBA", entity_type="game", provider=provider,
         external_id=external_id, status=status, canonical_id=canonical_id,
         valid_from=valid_from, valid_to=valid_to, recorded_at=recorded_at,
         evidence_ref=f"evidence:{event_id}", source="manual-review",
@@ -143,7 +143,7 @@ def test_duplicate_event_ids_for_same_exact_key_fail_closed():
 
 def test_event_with_empty_optional_reviewer_is_rejected():
     row = IdentityClaimEvent(
-        event_id="a", sport="NBA", entity_type="match", provider="feed-a",
+        event_id="a", sport="NBA", entity_type="game", provider="feed-a",
         external_id="game-1", status="verified", canonical_id=42,
         valid_from=START, recorded_at=START, evidence_ref="evidence:a",
         source="manual-review", reviewer=" ",
