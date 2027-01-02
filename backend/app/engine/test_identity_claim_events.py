@@ -154,3 +154,13 @@ def test_event_with_empty_optional_reviewer_is_rejected():
 def test_provider_game_key_does_not_alias_legacy_match_entity_type():
     result = resolve([event("a")], entity_type="match")
     assert result.status == "unresolved"
+
+def test_event_rejects_legacy_match_entity_type():
+    row = IdentityClaimEvent(
+        event_id="a", sport="NBA", entity_type="match", provider="feed-a",
+        external_id="game-1", status="verified", canonical_id=42,
+        valid_from=START, recorded_at=START, evidence_ref="evidence:a",
+        source="manual-review",
+    )
+    with pytest.raises(ValueError, match="entity_type"):
+        resolve([row])
