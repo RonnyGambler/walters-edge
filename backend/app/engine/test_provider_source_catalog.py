@@ -191,3 +191,42 @@ def test_naive_resolution_time_is_rejected():
 def test_contract_revision_is_returned_for_audit():
     result = catalog(record(revision="license-review-2027-01-02")).resolve(request(), now=NOW)
     assert result.contract_revision == "license-review-2027-01-02"
+
+
+def test_registry_gate_uses_exact_scope_resolver_and_catalog_revision():
+    snapshot = catalog(record(), version="catalog-live-v3")
+
+    def scope_resolver(*, provider, category, params, intended_use):
+        assert provider.name == "Feed A"
+        return request()
+
+    gate = snapshot.registry_gate(scope_resolver)
+    decision = gate(
+        provider=type("Provider", (), {"name": "Feed A"})(),
+        category="stats",
+        params={},
+        intended_use="historical_storage",
+    )
+    assert decision.eligible
+    assert decision.source_id == "feed-a-nba"
+    assert decision.catalog_version == "catalog-live-v3"
+
+
+def test_registry_gate_rejects_scope_resolver_returning_wrong_type():
+    gate = catalog(record()).registry_gate(lambda **kwargs: {"sport": "NBA"})
+    with pytest.raises(TypeError, match="ProviderSourceRequest"):
+        gate(
+            provider=object(), category="stats", params={},
+            intended_use="historical_storage",
+        )
+
+
+def test_registry_gate_rejects_category_or_use_substitution():
+    gate = catalog(record()).registry_gate(
+        lambda **kwargs: request(category="odds", intended_use="redistribution")
+    )
+    with pytest.raises(ValueError, match="category/use"):
+        gate(
+            provider=object(), category="stats", params={},
+            intended_use="historical_storage",
+        )
