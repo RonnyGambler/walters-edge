@@ -16,7 +16,7 @@ UTC = dt.timezone.utc
 CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
 
 
-def _seed(session, games=6, team_a_status="verified", unresolved_game_index=None):
+def _seed(session, games=6, team_a_status="verified", team_b_status="verified", unresolved_game_index=None):
     session.add_all([
         Team(id=1, sport="NBA", name="Canonical A", short="CA", roof=""),
         Team(id=2, sport="NBA", name="Canonical B", short="CB", roof=""),
@@ -33,10 +33,10 @@ def _seed(session, games=6, team_a_status="verified", unresolved_game_index=None
         ),
         ProviderIdentityClaimEvent(
             event_id="team-b", sport="NBA", entity_type="team", provider="feed-a",
-            external_id="opaque-b", status="verified",
+            external_id="opaque-b", status=team_b_status,
             valid_from=dt.datetime(2026, 11, 1, tzinfo=UTC), valid_to=None,
             recorded_at=dt.datetime(2026, 11, 1, tzinfo=UTC),
-            canonical_team_id=2, canonical_match_id=None,
+            canonical_team_id=2 if team_b_status == "verified" else None, canonical_match_id=None,
             evidence_ref="sha256:" + "b" * 64, source="test",
         ),
     ])
@@ -297,6 +297,48 @@ def test_claim_driven_shadow_discovers_verified_team_mappings():
         assert cutoff_report.report is not None
         assert cutoff_report.report.comparable_teams == 2
         assert report.team_coverage == pytest.approx(1.0)
+    finally:
+        engine.dispose()
+
+
+def test_claim_driven_shadow_coverage_counts_unresolved_identity_gaps():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session, team_a_status="unresolved")
+            report = evaluate_nba_efficiency_shadow_from_claims(
+                session, provider="feed-a", cutoffs=(CUTOFF,),
+                min_team_games=5, min_league_games=5,
+            )
+        cutoff_report = report.cutoff_reports[0]
+        assert cutoff_report.observed_provider_team_ids == 2
+        assert cutoff_report.verified_team_mappings == 1
+        assert cutoff_report.unresolved_team_ids == ("opaque-a",)
+        assert report.requested_team_observations == 2
+        assert report.comparable_team_observations == 1
+        assert report.team_coverage == pytest.approx(0.5)
+    finally:
+        engine.dispose()
+
+
+def test_claim_driven_shadow_reports_zero_coverage_when_all_identities_unresolved():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session, team_a_status="unresolved", team_b_status="unresolved")
+            report = evaluate_nba_efficiency_shadow_from_claims(
+                session, provider="feed-a", cutoffs=(CUTOFF,),
+                min_team_games=5, min_league_games=5,
+            )
+        cutoff_report = report.cutoff_reports[0]
+        assert cutoff_report.report is None
+        assert cutoff_report.observed_provider_team_ids == 2
+        assert report.requested_team_observations == 2
+        assert report.comparable_team_observations == 0
+        assert report.team_coverage == pytest.approx(0.0)
+        assert report.mean_absolute_offensive_delta is None
     finally:
         engine.dispose()
 
