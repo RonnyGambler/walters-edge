@@ -49,6 +49,9 @@ class NBAEfficiencyTeamShadow:
     canonical_pace: float | None
     pace_delta: float | None
     comparable: bool
+    same_game_population: bool
+    provider_only_games: tuple[str, ...]
+    canonical_only_games: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -111,8 +114,10 @@ def compare_nba_efficiency_sources(
         raise ValueError("providers must be a non-empty tuple of provider names")
     else:
         provider_scope = providers
-    if provider not in provider_scope:
-        raise ValueError("providers must include the comparison provider")
+    if provider_scope != (provider,):
+        raise ValueError(
+            "shadow comparison requires exactly the same single provider on both paths"
+        )
 
     provider_ids = []
     canonical_ids = []
@@ -131,6 +136,17 @@ def compare_nba_efficiency_sources(
         raise ValueError("provider team IDs must be unique")
     if len(set(canonical_ids)) != len(canonical_ids):
         raise ValueError("canonical team IDs must be unique")
+
+    from .nba_canonical_observation_projection import load_canonical_nba_observation_pairs
+
+    # Compare only identical provider-game populations, not merely equal counts.
+    projected_pairs = load_canonical_nba_observation_pairs(
+        db, provider=provider, as_of=target, known_at=target,
+        lookback_days=lookback_days, limit=500,
+    )
+    match_to_provider_game = {
+        pair.canonical_match_id: pair.provider_game_id for pair in projected_pairs
+    }
 
     comparisons = []
     off_deltas = []
@@ -153,7 +169,20 @@ def compare_nba_efficiency_sources(
             provider_missing += 1
         if canonical_data is None:
             canonical_missing += 1
-        comparable = provider_data is not None and canonical_data is not None
+        provider_games = set(provider_data.game_ids) if provider_data else set()
+        canonical_games = (
+            {match_to_provider_game[match_id] for match_id in canonical_data.match_ids
+             if match_id in match_to_provider_game}
+            if canonical_data else set()
+        )
+        same_population = (
+            provider_data is not None and canonical_data is not None
+            and len(canonical_games) == len(canonical_data.match_ids)
+            and provider_games == canonical_games
+        )
+        provider_only = tuple(sorted(provider_games - canonical_games))
+        canonical_only = tuple(sorted(canonical_games - provider_games))
+        comparable = same_population
         if comparable:
             off_delta = canonical_data.offensive_rating - provider_data.offensive_rating
             def_delta = canonical_data.defensive_rating - provider_data.defensive_rating
@@ -182,6 +211,9 @@ def compare_nba_efficiency_sources(
             canonical_pace=canonical_data.pace if canonical_data else None,
             pace_delta=pace_delta,
             comparable=comparable,
+            same_game_population=same_population,
+            provider_only_games=provider_only,
+            canonical_only_games=canonical_only,
         ))
 
     provider_league = load_nba_league_efficiency(
