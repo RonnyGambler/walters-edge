@@ -167,8 +167,9 @@ class ProviderSourceCatalog:
     def registry_gate(self, scope_resolver):
         """Adapt this immutable catalog snapshot to ProviderRegistry's gate contract.
 
-        scope_resolver(provider, category, params, intended_use) must return one
-        exact ProviderSourceRequest. No scope is inferred from provider names,
+        scope_resolver receives provider, category, params, and intended_use; direct
+        clients additionally supply endpoint. It must return one exact
+        ProviderSourceRequest. No scope is inferred from provider names,
         competition aliases, or adjacent sports.
         """
         if not callable(scope_resolver):
