@@ -315,9 +315,13 @@ def test_claim_driven_shadow_coverage_counts_unresolved_identity_gaps():
         assert cutoff_report.observed_provider_team_ids == 2
         assert cutoff_report.verified_team_mappings == 1
         assert cutoff_report.unresolved_team_ids == ("opaque-a",)
+        # One identity maps, but no canonical game pair is usable while its
+        # opponent identity is unresolved. Keep mapping coverage separate from
+        # comparable metric coverage.
         assert report.requested_team_observations == 2
-        assert report.comparable_team_observations == 1
-        assert report.team_coverage == pytest.approx(0.5)
+        assert report.comparable_team_observations == 0
+        assert report.team_coverage == pytest.approx(0.0)
+        assert report.verified_team_mapping_coverage == pytest.approx(0.5)
     finally:
         engine.dispose()
 
@@ -338,6 +342,7 @@ def test_claim_driven_shadow_reports_zero_coverage_when_all_identities_unresolve
         assert report.requested_team_observations == 2
         assert report.comparable_team_observations == 0
         assert report.team_coverage == pytest.approx(0.0)
+        assert report.verified_team_mapping_coverage == pytest.approx(0.0)
         assert report.mean_absolute_offensive_delta is None
     finally:
         engine.dispose()
@@ -379,6 +384,7 @@ def test_claim_driven_shadow_resolves_identity_as_of_each_cutoff():
         assert report.requested_team_observations == 4
         assert report.comparable_team_observations == 3
         assert report.team_coverage == pytest.approx(0.75)
+        assert report.verified_team_mapping_coverage == pytest.approx(0.75)
     finally:
         engine.dispose()
 
