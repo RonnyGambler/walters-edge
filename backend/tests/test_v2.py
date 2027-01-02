@@ -205,7 +205,7 @@ class RegistryTests(unittest.TestCase):
             "kickoff": {"__dt__": NOW.isoformat()},
             "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9, "n_books": 2, "fetched_at": {"__dt__": NOW.isoformat()}}},
             "source": "a", "fetched_at": {"__dt__": NOW.isoformat()},
-        }]}
+        }]
         }
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
         with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds - 1):
