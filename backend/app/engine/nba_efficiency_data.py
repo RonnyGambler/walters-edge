@@ -324,7 +324,8 @@ def _canonical_pairs_and_rows(db, cutoff: dt.datetime, *, providers: tuple[str, 
     from ..models import NBATeamGameObservation
     from .nba_canonical_observation_projection import load_canonical_nba_observation_pairs
 
-    if not providers or any(not isinstance(value, str) or not value.strip() for value in providers):
+    if (not isinstance(providers, (tuple, list)) or not providers
+            or any(not isinstance(value, str) or not value.strip() for value in providers)):
         raise ValueError("at least one explicit provider is required")
     rows_by_id = {}
     projected = []
