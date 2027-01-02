@@ -545,7 +545,10 @@ def evaluate_nba_efficiency_shadow_from_claims(
     comparable = [
         team for report in reports for team in report.teams if team.comparable
     ]
-    requested = sum(report.requested_teams for report in reports)
+    # Coverage denominator includes every observed provider team ID, including
+    # unresolved/conflicting/revoked identities and duplicate canonical claims.
+    # Otherwise identity gaps disappear from the denominator and coverage is overstated.
+    requested = sum(item.observed_provider_team_ids for item in cutoff_reports)
     off = [abs(team.offensive_rating_delta) for team in comparable]
     defense = [abs(team.defensive_rating_delta) for team in comparable]
     pace = [abs(team.pace_delta) for team in comparable]
