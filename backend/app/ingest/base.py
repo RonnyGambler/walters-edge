@@ -104,7 +104,7 @@ def require_source_eligibility(source_gate, *, provider, category: str, endpoint
         raise ProviderUnavailable(
             f"{getattr(provider, 'name', 'provider')}: source eligibility check failed"
         ) from exc
-    if not getattr(decision, "eligible", False):
+    if getattr(decision, "eligible", False) is not True:
         reasons = getattr(decision, "reasons", ()) or ("source_not_eligible",)
         raise ProviderUnavailable(
             f"{getattr(provider, 'name', 'provider')}: source is not eligible ({'; '.join(reasons)})"
