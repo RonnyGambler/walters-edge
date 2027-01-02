@@ -12,12 +12,17 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.engine.identity_crosswalk import IdentityRecord
+from app.engine.nba_game_identity import (
+    NBAGameIdentityResolution,
+    resolve_nba_game_identity,
+)
 from app.engine.identity_claim_events import (
     IdentityClaimEvent,
     IdentityClaimResolution,
     resolve_identity_claim_events,
 )
-from app.models import ProviderIdentityClaimEvent
+from app.models import Match, ProviderIdentityClaimEvent
 
 
 _PERSISTED_ENTITY_TYPES = frozenset({"team", "game"})
@@ -119,4 +124,74 @@ def resolve_provider_identity_claim(
         external_id=external_id,
         identity_valid_at=identity_valid_at,
         known_at=known_at,
+    )
+
+
+
+def resolve_persisted_nba_game_identity(
+    session: Session,
+    *,
+    provider: str,
+    provider_game_id: str,
+    provider_home_team_id: str,
+    provider_away_team_id: str,
+    identity_valid_at: datetime,
+    known_at: datetime,
+) -> NBAGameIdentityResolution:
+    """Build a read-only canonical NBA game projection from persisted claims."""
+    valid_at = _utc_aware(identity_valid_at)
+    known_cutoff = _utc_aware(known_at)
+    key_specs = (
+        ("game", provider_game_id),
+        ("team", provider_home_team_id),
+        ("team", provider_away_team_id),
+    )
+    projected_records: list[IdentityRecord] = []
+    for entity_type, external_id in key_specs:
+        resolution = resolve_provider_identity_claim(
+            session,
+            sport="NBA",
+            entity_type=entity_type,
+            provider=provider,
+            external_id=external_id,
+            identity_valid_at=valid_at,
+            known_at=known_cutoff,
+        )
+        if resolution.status != "verified":
+            return NBAGameIdentityResolution(
+                resolution.status,
+                reason=f"{entity_type}_identity_{resolution.status}",
+            )
+        projected_records.append(IdentityRecord(
+            sport="NBA",
+            entity_type=entity_type,
+            provider=provider,
+            external_id=external_id,
+            internal_id=resolution.canonical_id,
+            status="verified",
+            valid_from=valid_at,
+        ))
+
+    canonical_match_id = projected_records[0].internal_id
+    match = session.execute(
+        select(Match.id, Match.sport, Match.home_id, Match.away_id)
+        .where(Match.id == canonical_match_id)
+    ).one_or_none()
+    canonical_match = (
+        {
+            "id": match.id,
+            "sport": match.sport,
+            "home_team_id": match.home_id,
+            "away_team_id": match.away_id,
+        }
+        if match is not None else None
+    )
+    return resolve_nba_game_identity(
+        projected_records,
+        provider=provider,
+        provider_game_id=provider_game_id,
+        provider_home_team_id=provider_home_team_id,
+        provider_away_team_id=provider_away_team_id,
+        as_of=valid_at,
+        canonical_match=canonical_match,
     )
