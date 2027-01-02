@@ -13,7 +13,7 @@ from typing import Optional
 
 from ..config import settings
 from .. import cache
-from .base import HttpClient, SourceError, require_source_eligibility, ProviderUnavailable
+from .base import HttpClient, SourceError, require_source_eligibility
 
 LEAGUE_IDS = {"epl": 39, "la_liga": 140, "serie_a": 135, "bundesliga": 78, "ligue_1": 61, "champions_league": 2}
 
