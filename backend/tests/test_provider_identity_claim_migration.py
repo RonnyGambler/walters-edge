@@ -42,6 +42,17 @@ def db():
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        connection.exec_driver_sql(
+            "CREATE TABLE teams (id INTEGER PRIMARY KEY, sport VARCHAR(4) NOT NULL, "
+            "name VARCHAR(80) NOT NULL, short VARCHAR(80) NOT NULL, roof VARCHAR(1) NOT NULL)"
+        )
+        connection.exec_driver_sql(
+            "CREATE TABLE matches (id INTEGER PRIMARY KEY, sport VARCHAR(4) NOT NULL, "
+            "league VARCHAR(24) NOT NULL, ext_id VARCHAR(64) NOT NULL, "
+            "home_id INTEGER NOT NULL REFERENCES teams(id), "
+            "away_id INTEGER NOT NULL REFERENCES teams(id), kickoff DATETIME NOT NULL, "
+            "status VARCHAR(12) NOT NULL)"
+        )
         _run(connection, MIGRATION.upgrade)
     try:
         with engine.begin() as connection:
