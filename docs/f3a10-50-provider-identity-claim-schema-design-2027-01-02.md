@@ -32,7 +32,11 @@ Proposed table: provider_identity_claim_events.
 
 The external entity type `game` maps only to canonical `matches.id`. The pure NBA resolver and event resolver use the same provider-side vocabulary (`team`, `player`, `game`); `canonical_match_id` is the typed target for a verified game claim. No implicit alias from `match` is accepted at the provider-identity boundary. The pure event resolver rejects entity types outside this allowlist.
 
-## Canonical player dependency\n\nThe current repository does not define a canonical `players` table or a `canonical_player_id` persistence target. Therefore the proposed `canonical_player_id` FK is not implementable against the current schema. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.\n\n## Database constraints
+## Canonical player dependency
+
+The current repository does not define a canonical `players` table or a `canonical_player_id` persistence target. Therefore the proposed `canonical_player_id` FK is not implementable against the current schema. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.
+
+## Database constraints
 
 1. Primary key on event_id; never update or delete an event.
 2. Check valid_to IS NULL OR valid_to > valid_from.
