@@ -2,6 +2,7 @@
 import datetime as dt
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import tests._shims  # noqa: F401,E402  (no-op si los paquetes reales están instalados)
@@ -62,14 +63,80 @@ class Fake(BaseProvider):
 
 
 class RegistryTests(unittest.TestCase):
-    def reg(self, *ps, store=None):
-        r = ProviderRegistry(store=store or MemStore(), sleep=lambda s: None)
+    @staticmethod
+    def allow_source(provider, category, params, intended_use):
+        return SimpleNamespace(
+            eligible=True,
+            source_id=f"test-source:{provider.name}",
+            catalog_version="test-catalog-v1",
+            contract_revision="test-contract-r1",
+            reasons=(),
+        )
+
+    def reg(self, *ps, store=None, source_gate=None, health_gate=None):
+        r = ProviderRegistry(
+            store=store or MemStore(), sleep=lambda s: None,
+            source_gate=source_gate or self.allow_source, health_gate=health_gate,
+        )
         for p in ps:
             r.register(p)
         return r
 
     def test_primary_ok(self):
         self.assertEqual(self.reg(Fake("a"), Fake("b")).call("odds", league="x").provider, "a")
+
+    def test_missing_source_gate_denies_before_provider_call(self):
+        provider = Fake("blocked")
+        registry = ProviderRegistry(store=MemStore(), sleep=lambda s: None)
+        registry.register(provider)
+        with self.assertRaises(ProviderUnavailable):
+            registry.call("odds", league="x")
+        self.assertEqual(provider.calls, 0)
+
+    def test_ineligible_source_denies_before_provider_call(self):
+        provider = Fake("blocked")
+        deny = lambda **kwargs: SimpleNamespace(eligible=False, reasons=("license_not_cleared",))
+        with self.assertRaises(ProviderUnavailable):
+            self.reg(provider, source_gate=deny).call("odds", league="x")
+        self.assertEqual(provider.calls, 0)
+
+    def test_ineligible_source_cannot_read_and_return_cached_data(self):
+        store = MemStore()
+        provider = Fake("cached")
+        self.reg(provider, store=store).call("odds", league="x")
+        deny = lambda **kwargs: SimpleNamespace(eligible=False, reasons=("source_revoked",))
+        with self.assertRaises(ProviderUnavailable):
+            self.reg(Fake("cached", fail=True), store=store, source_gate=deny).call("odds", league="x")
+        self.assertEqual(store.d["prov:odds:league=x"]["source_id"], "test-source:cached")
+
+    def test_cache_contract_revision_change_forces_refetch(self):
+        store = MemStore()
+        first = self.reg(Fake("same"), store=store).call("odds", league="x")
+        self.assertEqual(first.contract_revision, "test-contract-r1")
+
+        def revised(provider, category, params, intended_use):
+            return SimpleNamespace(
+                eligible=True, source_id="test-source:same",
+                catalog_version="test-catalog-v2", contract_revision="test-contract-r2",
+                reasons=(),
+            )
+
+        second = self.reg(Fake("same"), store=store, source_gate=revised).call("odds", league="x")
+        self.assertFalse(second.cached)
+        self.assertEqual(second.contract_revision, "test-contract-r2")
+        self.assertEqual(store.d["prov:odds:league=x"]["catalog_version"], "test-catalog-v2")
+
+    def test_health_probe_is_not_called_without_explicit_health_gate(self):
+        provider = Fake("health")
+        result = self.reg(provider).health()
+        self.assertIsNone(result["health"]["ok"])
+        self.assertFalse(result["health"]["eligible"])
+
+    def test_health_probe_requires_explicit_authorization(self):
+        provider = Fake("health")
+        result = self.reg(provider, health_gate=lambda **kwargs: False).health()
+        self.assertIsNone(result["health"]["ok"])
+        self.assertEqual(provider.calls, 0)
 
     def test_registry_cache_write_failure_propagates_without_calling_secondary(self):
         class BrokenCacheStore(MemStore):
@@ -130,12 +197,16 @@ class RegistryTests(unittest.TestCase):
     def test_cache_within_category_ttl_is_allowed(self):
         st = MemStore()
         key = "prov:odds:hours=48,league=x"
-        st.d[key] = {"provider": "a", "at": 1000, "data": [{
+        st.d[key] = {
+            "provider": "a", "at": 1000, "source_id": "test-source:a",
+            "catalog_version": "test-catalog-v1", "contract_revision": "test-contract-r1",
+            "data": [{
             "ext_id": "a", "league": "x", "home": "Home", "away": "Away",
             "kickoff": {"__dt__": NOW.isoformat()},
             "markets": {"spread": {"line": -1.5, "price_home": 1.9, "price_away": 1.9, "n_books": 2, "fetched_at": {"__dt__": NOW.isoformat()}}},
             "source": "a", "fetched_at": {"__dt__": NOW.isoformat()},
         }]}
+        }
         r = self.reg(Fake("a", fail=True), Fake("b", fail=True), store=st)
         with patch("app.providers.registry.time.time", return_value=1000 + settings.ttl_odds - 1):
             result = r.call("odds", league="x", hours=48)
