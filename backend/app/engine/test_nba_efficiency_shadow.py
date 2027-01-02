@@ -12,7 +12,7 @@ UTC = dt.timezone.utc
 CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
 
 
-def _seed(session, games=6):
+def _seed(session, games=6, team_a_status="verified"):
     session.add_all([
         Team(id=1, sport="NBA", name="Canonical A", short="CA", roof=""),
         Team(id=2, sport="NBA", name="Canonical B", short="CB", roof=""),
@@ -21,10 +21,10 @@ def _seed(session, games=6):
     session.add_all([
         ProviderIdentityClaimEvent(
             event_id="team-a", sport="NBA", entity_type="team", provider="feed-a",
-            external_id="opaque-a", status="verified",
+            external_id="opaque-a", status=team_a_status,
             valid_from=dt.datetime(2026, 11, 1, tzinfo=UTC), valid_to=None,
             recorded_at=dt.datetime(2026, 11, 1, tzinfo=UTC),
-            canonical_team_id=1, canonical_match_id=None,
+            canonical_team_id=1 if team_a_status == "verified" else None, canonical_match_id=None,
             evidence_ref="sha256:" + "a" * 64, source="test",
         ),
         ProviderIdentityClaimEvent(
@@ -107,13 +107,7 @@ def test_shadow_comparison_reports_identity_coverage_gap_without_imputation():
     Base.metadata.create_all(engine)
     try:
         with Session(engine) as session:
-            _seed(session)
-            claim = session.query(ProviderIdentityClaimEvent).filter_by(
-                event_id="team-a"
-            ).one()
-            claim.status = "unresolved"
-            claim.canonical_team_id = None
-            session.flush()
+            _seed(session, team_a_status="unresolved")
             report = _run(session)
         assert report.provider_missing_teams == 0
         assert report.canonical_missing_teams == 2
