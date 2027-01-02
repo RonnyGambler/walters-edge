@@ -221,7 +221,7 @@ class ProviderRegistry:
             logj("error", "provider_source_gate_error", provider=provider.name,
                  category=category, error=str(exc)[:200])
             return _SourceAuthorization(False, reasons=("source_gate_error",))
-        if not getattr(decision, "eligible", False):
+        if getattr(decision, "eligible", False) is not True:
             return _SourceAuthorization(
                 False, reasons=tuple(getattr(decision, "reasons", ()) or ("source_not_eligible",))
             )
