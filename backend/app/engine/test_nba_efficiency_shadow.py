@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.engine.nba_efficiency_shadow import compare_nba_efficiency_sources
+from app.engine.nba_efficiency_shadow import (\n    compare_nba_efficiency_sources,\n    evaluate_nba_efficiency_shadow_windows,\n)
 from app.models import Match, NBATeamGameObservation, ProviderIdentityClaimEvent, Team
 
 UTC = dt.timezone.utc
@@ -169,5 +169,78 @@ def test_shadow_comparison_rejects_ambiguous_or_invalid_inputs(kwargs):
             args.update(kwargs)
             with pytest.raises(ValueError):
                 compare_nba_efficiency_sources(session, **args)
+    finally:
+        engine.dispose()
+
+
+
+def test_shadow_window_evaluates_each_cutoff_without_lookahead():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    later_cutoff = CUTOFF + dt.timedelta(days=1)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            # A correction is unknown at the first cutoff but known at the second.
+            for team, opponent, points in (
+                ("opaque-a", "opaque-b", 300),
+                ("opaque-b", "opaque-a", 1),
+            ):
+                session.add(NBATeamGameObservation(
+                    provider="feed-a", provider_game_id="opaque-game-0",
+                    provider_team_id=team, opponent_provider_team_id=opponent,
+                    game_date=dt.datetime(2026, 12, 20, 20, tzinfo=UTC),
+                    observed_at=CUTOFF + dt.timedelta(hours=6), status="final",
+                    points=points, field_goals_attempted=85,
+                    free_throws_attempted=20, offensive_rebounds=10,
+                    turnovers=12, normalizer_version="norm-v2",
+                ))
+            session.flush()
+            report = evaluate_nba_efficiency_shadow_windows(
+                session,
+                provider="feed-a",
+                providers=("feed-a",),
+                team_identity_pairs=(("opaque-a", 1), ("opaque-b", 2)),
+                cutoffs=(later_cutoff, CUTOFF),
+                min_team_games=5,
+                min_league_games=5,
+            )
+        assert report.requested_cutoffs == 2
+        assert report.completed_cutoffs == 2
+        assert report.start == CUTOFF
+        assert report.end == later_cutoff
+        assert report.requested_team_observations == 4
+        assert report.comparable_team_observations == 4
+        assert report.team_coverage == pytest.approx(1.0)
+        assert report.mean_absolute_offensive_delta == pytest.approx(0)
+        assert report.mean_absolute_defensive_delta == pytest.approx(0)
+        assert report.mean_absolute_pace_delta == pytest.approx(0)
+        assert report.comparable_league_cutoffs == 2
+        assert report.cutoff_reports[0].cutoff == CUTOFF
+        assert report.cutoff_reports[1].cutoff == later_cutoff
+        # The correction changes the second cutoff's source metrics, not the first.
+        assert report.cutoff_reports[0].teams[0].provider_offensive_rating != (
+            report.cutoff_reports[1].teams[0].provider_offensive_rating
+        )
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("cutoffs", [(), (CUTOFF, CUTOFF)])
+def test_shadow_window_rejects_empty_or_duplicate_cutoffs(cutoffs):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            with pytest.raises(ValueError):
+                evaluate_nba_efficiency_shadow_windows(
+                    session,
+                    provider="feed-a",
+                    team_identity_pairs=(("opaque-a", 1),),
+                    cutoffs=cutoffs,
+                    min_team_games=1,
+                    min_league_games=1,
+                )
     finally:
         engine.dispose()
