@@ -20,7 +20,7 @@ def record(entity_type, external_id, internal_id, *, sport="NBA", status="verifi
 
 def records():
     return [
-        record("match", "game-1", 90),
+        record("game", "game-1", 90),
         record("team", "home-x", 10),
         record("team", "away-y", 20),
     ]
@@ -64,7 +64,7 @@ def test_rejects_wrong_participants():
 
 
 def test_rejects_game_mapping_to_another_match():
-    rows = [record("match", "game-1", 91), *records()[1:]]
+    rows = [record("game", "game-1", 91), *records()[1:]]
     assert resolve(rows=rows).reason == "game_mapping_target_mismatch"
 
 
@@ -74,7 +74,7 @@ def test_unresolved_game_identity_fails_closed():
 
 
 def test_conflicting_game_identity_fails_closed():
-    rows = records() + [record("match", "game-1", None, status="conflict")]
+    rows = records() + [record("game", "game-1", None, status="conflict")]
     assert resolve(rows=rows).status == "conflict"
 
 
