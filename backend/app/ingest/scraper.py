@@ -20,9 +20,17 @@ from urllib.parse import urlparse
 
 from ..config import settings
 from ..logs import logj
+from .base import ProviderUnavailable, require_source_eligibility
 
 _last_hit: dict = {}
 _robots: dict = {}
+
+
+class _ScrapeSource:
+    name = "scrape_targets"
+
+
+_SCRAPE_SOURCE = _ScrapeSource()
 
 
 def _allowed(url: str) -> bool:
@@ -48,7 +56,7 @@ def _throttle(url: str) -> None:
     _last_hit[dom] = time.monotonic()
 
 
-def scrape_headlines(team_name: str) -> list:
+def scrape_headlines(team_name: str, *, source_gate=None) -> list:
     if not settings.scrape_enabled:
         return []
     try:
@@ -56,7 +64,34 @@ def scrape_headlines(team_name: str) -> list:
     except json.JSONDecodeError:
         logj("error", "scrape_targets_invalid")
         return []
-    if not targets:
+    if not isinstance(targets, list) or not targets:
+        return []
+
+    # Authorize every exact target before robots.txt, browser startup, or page I/O.
+    authorized_targets = []
+    for url in targets:
+        if not isinstance(url, str):
+            logj("warn", "scrape_skipped_invalid_target")
+            continue
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            logj("warn", "scrape_skipped_invalid_target", url=url[:200])
+            continue
+        try:
+            require_source_eligibility(
+                source_gate, provider=_SCRAPE_SOURCE, category="news",
+                endpoint=url, params={"team": team_name, "host": parsed.netloc},
+            )
+        except ProviderUnavailable as exc:
+            logj("info", "scrape_skipped_ineligible_source", host=parsed.netloc,
+                 reason=str(exc)[:160])
+            continue
+        if _allowed(url):
+            authorized_targets.append(url)
+        else:
+            logj("info", "scrape_skipped_robots", url=url)
+
+    if not authorized_targets:
         return []
     try:
         from playwright.sync_api import sync_playwright
@@ -70,10 +105,7 @@ def scrape_headlines(team_name: str) -> list:
             launch["proxy"] = {"server": settings.scrape_proxy_url}
         browser = p.chromium.launch(**launch)
         ctx = browser.new_context(user_agent=settings.scrape_user_agent)
-        for url in targets:
-            if not _allowed(url):
-                logj("info", "scrape_skipped_robots", url=url)
-                continue
+        for url in authorized_targets:
             _throttle(url)
             page = ctx.new_page()
             try:

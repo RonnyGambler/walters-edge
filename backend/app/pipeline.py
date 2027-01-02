@@ -352,7 +352,7 @@ def refresh_news(db: Session, matches: list, max_teams: int = 20, *, commit: boo
             items += registry.call("news", team=team.name).data
         except SourceError:
             pass                                       # sin noticias -> ajuste 0 (degradación pedida)
-        items += scrape_headlines(team.name)
+        items += scrape_headlines(team.name, source_gate=registry.source_gate)
         if items:
             db.execute(delete(NewsItem).where(NewsItem.team_id == tid))
             for it in items[:20]:
