@@ -164,3 +164,47 @@ def test_event_rejects_legacy_match_entity_type():
     )
     with pytest.raises(ValueError, match="entity_type"):
         resolve([row])
+
+
+
+def test_future_supersession_preserves_predecessor_for_earlier_valid_time():
+    future_start = IDENTITY_AT + timedelta(days=30)
+    successor = event(
+        "future-unresolved", status="unresolved", canonical_id=None,
+        recorded_at=START + timedelta(days=10), valid_from=future_start,
+        supersedes="a",
+    )
+    before = resolve(
+        [event("a"), successor],
+        identity_valid_at=IDENTITY_AT,
+        known_at=KNOWN,
+    )
+    at_future_start = resolve(
+        [event("a"), successor],
+        identity_valid_at=future_start,
+        known_at=KNOWN,
+    )
+    assert before.status == "verified"
+    assert before.canonical_id == 42
+    assert at_future_start.status == "unresolved"
+
+
+def test_future_verified_correction_does_not_rewrite_earlier_identity():
+    future_start = IDENTITY_AT + timedelta(days=30)
+    successor = event(
+        "future-correction", canonical_id=99,
+        recorded_at=START + timedelta(days=10), valid_from=future_start,
+        supersedes="a",
+    )
+    before = resolve(
+        [event("a"), successor],
+        identity_valid_at=IDENTITY_AT,
+        known_at=KNOWN,
+    )
+    after = resolve(
+        [event("a"), successor],
+        identity_valid_at=future_start,
+        known_at=KNOWN,
+    )
+    assert before.canonical_id == 42
+    assert after.canonical_id == 99
