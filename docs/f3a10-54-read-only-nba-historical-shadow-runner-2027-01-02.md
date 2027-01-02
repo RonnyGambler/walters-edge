@@ -53,3 +53,7 @@ The connected Supabase account exposes no projects. The backend configuration in
 ## Verification boundary
 
 CI validates the runner's code and the synthetic database tests. It does not provide real-history coverage or predictive-performance evidence. No model, walk-forward, calibration, stake, deployment, migration or Cloudflare activation occurs in this block.
+
+## Supersession interval correction
+
+A successor now hides its predecessor only at identity-valid times inside the successor's own validity interval. A successor whose valid_from is in the future cannot erase the predecessor when reconstructing an earlier date. This preserves both valid-time history and strict known-at history.
