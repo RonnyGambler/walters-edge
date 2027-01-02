@@ -16,7 +16,7 @@ Proposed table: provider_identity_claim_events.
 |---|---|---|
 | event_id | UUID primary key, immutable | Globally unique event identity |
 | sport | non-empty bounded text | Sport namespace |
-| entity_type | check: team, player, game | Provider-side entity kind |
+| entity_type | check: team, game (player deferred) | Provider-side entity kind |
 | provider | non-empty bounded text | Provider namespace |
 | external_id | opaque non-empty text | Never cast provider IDs to integers |
 | status | verified/unresolved/conflict/revoked | Claim state |
@@ -30,13 +30,13 @@ Proposed table: provider_identity_claim_events.
 | reviewer | nullable text | Human review attribution |
 | supersedes_event_id | nullable self-FK, delete restricted | Append-only correction chain |
 
-The external entity type `game` maps only to canonical `matches.id`. The pure NBA resolver and event resolver use the same provider-side vocabulary (`team`, `player`, `game`); `canonical_match_id` is the typed target for a verified game claim. No implicit alias from `match` is accepted at the provider-identity boundary.
+The external entity type `game` maps only to canonical `matches.id`. The pure NBA resolver and event resolver use the same provider-side vocabulary (`team`, `player`, `game`); `canonical_match_id` is the typed target for a verified game claim. No implicit alias from `match` is accepted at the provider-identity boundary. The pure event resolver rejects entity types outside this allowlist.
 
-## Database constraints
+## Canonical player dependency\n\nThe current repository does not define a canonical `players` table or a `canonical_player_id` persistence target. Therefore the proposed `canonical_player_id` FK is not implementable against the current schema. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.\n\n## Database constraints
 
 1. Primary key on event_id; never update or delete an event.
 2. Check valid_to IS NULL OR valid_to > valid_from.
-3. Exactly one typed target is present only for a verified claim, and its target type matches entity_type: team -> canonical_team_id; player -> canonical_player_id; game -> canonical_match_id. For unresolved/conflict/revoked events, all canonical target columns are NULL.
+3. Exactly one typed target is present only for a verified claim, and its target type matches entity_type: team -> canonical_team_id; game -> canonical_match_id. Persisted player claims are deferred until a canonical players table exists. For unresolved/conflict/revoked events, all canonical target columns are NULL.
 4. Composite unique key (event_id, sport, entity_type, provider, external_id) plus composite self-FK from (supersedes_event_id, sport, entity_type, provider, external_id) to that key. This makes a supersession parent belong to the exact same provider key. The self-FK uses RESTRICT semantics.
 5. Do not add a uniqueness constraint for one active claim per provider key or canonical target. Multiple independent overlapping claims must remain visible to the pure resolver and resolve as conflict.
 6. Do not make supersedes_event_id unique. Branching successors are retained as evidence and fail closed in the resolver; silently discarding a competing successor would erase conflict evidence.
@@ -74,7 +74,7 @@ Start with only the primary key and the composite self-FK support key. Add an ex
 - Concurrent insertions cannot silently erase either competing claim.
 - Update/delete of existing events is rejected by DB policy.
 - Strict recorded_at < known_at and half-open valid_to boundaries.
-- Canonical target FK integrity for teams, players, and matches.
+- Canonical target FK integrity for teams and matches. Player FK tests are required only after the canonical player registry exists.
 - NBA game mapping plus both team mappings must match canonical Match participants.
 
 ## Explicit non-actions
