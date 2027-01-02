@@ -130,3 +130,47 @@ def test_projection_respects_strict_known_at_for_observations():
         assert result == ()
     finally:
         engine.dispose()
+
+
+def test_projection_excludes_pair_with_mixed_normalizer_versions():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            row = session.query(NBATeamGameObservation).filter_by(
+                provider_team_id="provider-away"
+            ).one()
+            row.normalizer_version = "norm-v2"
+            session.flush()
+            result = load_canonical_nba_observation_pairs(
+                session, provider="feed-a", as_of=AS_OF, known_at=KNOWN_AT,
+            )
+        assert result == ()
+    finally:
+        engine.dispose()
+
+
+def test_provider_namespace_isolation_for_same_opaque_ids():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            for team, opponent in (
+                ("provider-home", "provider-away"),
+                ("provider-away", "provider-home"),
+            ):
+                session.add(NBATeamGameObservation(
+                    provider="feed-b", provider_game_id="provider-game",
+                    provider_team_id=team, opponent_provider_team_id=opponent,
+                    game_date=GAME_DATE, observed_at=OBSERVED_AT, status="final",
+                    points=100, field_goals_attempted=85,
+                    free_throws_attempted=20, offensive_rebounds=10,
+                    turnovers=12, normalizer_version="norm-v1",
+                ))
+            session.flush()
+            result = load_canonical_nba_observation_pairs(
+                session, provider="feed-b", as_of=AS_OF, known_at=KNOWN_AT,
+            )
+        assert result == ()
+    finally:
+        engine.dispose()
