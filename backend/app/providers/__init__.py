@@ -1,4 +1,10 @@
 """Registro por defecto. Orden = prioridad (primario primero)."""
+from app.engine.provider_source_catalog import ProviderSourceCatalog
+from app.engine.provider_source_policy import (
+    DEFAULT_PROVIDER_SOURCE_CATALOG,
+    build_provider_source_gate,
+)
+
 from .base import BaseProvider, NormalizedMatch  # noqa: F401
 from .injuries.api_football_injuries import ApiFootballInjuryProvider
 from .injuries.file_injuries import FileInjuryProvider
@@ -16,7 +22,15 @@ from .weather.open_meteo import OpenMeteoProvider
 from .weather.openweathermap import OpenWeatherMap
 
 
-def build_registry(**kw) -> ProviderRegistry:
+def build_registry(
+    *,
+    catalog: ProviderSourceCatalog = DEFAULT_PROVIDER_SOURCE_CATALOG,
+    **kw,
+) -> ProviderRegistry:
+    # Bind every default runtime registry to one immutable central catalog
+    # snapshot. An explicitly supplied gate remains an explicit override.
+    if "source_gate" not in kw:
+        kw["source_gate"] = build_provider_source_gate(catalog)
     r = ProviderRegistry(**kw)
     for p in (TheOddsApi(), OddsApiIo(), ApiFootballStats(), OpenFootStats(), SportsDataIOStats(), NhlApi(),
               RotoWire(), SportsDataIOInjuries(), ApiFootballInjuryProvider(), FileInjuryProvider(),
