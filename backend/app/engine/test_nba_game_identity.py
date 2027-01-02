@@ -103,3 +103,13 @@ def test_resolves_all_identities_from_one_shot_record_iterable():
     assert result.status == "verified"
     assert result.canonical_match_id == 90
     assert result.canonical_team_ids == (10, 20)
+
+def test_does_not_alias_provider_match_entity_type_to_game():
+    rows = [
+        record("match", "game-1", 90),
+        record("team", "home-x", 10),
+        record("team", "away-y", 20),
+    ]
+    result = resolve(rows=rows)
+    assert result.status == "unresolved"
+    assert result.reason == "game_identity_not_verified"
