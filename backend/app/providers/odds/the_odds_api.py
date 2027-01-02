@@ -21,7 +21,12 @@ class TheOddsApi(BaseProvider):
     def __init__(self):
         self.api = OddsApi()
 
+    def endpoint_for(self, *, category: str, params: dict) -> str:
+        league = params.get("league")
+        return f"/sports/{SPORT_KEYS.get(league, 'unsupported')}/odds"
+
     def _active(self) -> set:
+        self.api.authorize_source("odds", "/sports", {})
         hit = cache.get_json("odds_active_sports")
         if hit is None:
             hit = [s["key"] for s in self.api.http.get("sports", {"apiKey": settings.odds_api_key}) if s.get("active")]
@@ -34,6 +39,12 @@ class TheOddsApi(BaseProvider):
     def fetch(self, league: str, hours: int = 72, **_):
         if league not in SPORT_KEYS:
             raise SourceError(f"liga no soportada: {league}")
+        self.api.source_gate = getattr(self, "source_gate", None)
+        endpoint = f"/sports/{SPORT_KEYS[league]}/odds"
+        region = "eu" if league != "nba" else "us"
+        self.api.authorize_source("odds", endpoint, {
+            "league": league, "regions": region, "markets": "spreads", "hours": hours,
+        })
         if SPORT_KEYS[league] not in self._active():
             return []                                    # fuera de temporada: no gasta créditos
         # Una sola fuente de spread por liga: EU para fútbol y US para NBA.
