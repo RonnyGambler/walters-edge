@@ -27,3 +27,11 @@ Add a diagnostic-only harness to compare the existing provider-scoped NBA effici
 ## Verification boundary
 
 This block adds a pure orchestration/read-only comparison layer. It does not run a historical production evaluation or claim that the canonical source is superior. Exact-head backend CI must pass before treating the harness as verified.
+
+
+## Exact-population gate (F3a.10.54)
+
+- The comparison now requires exactly one identical provider on both paths; cross-provider canonical aggregation is rejected for this pairwise comparison.
+- Before computing team deltas, the harness maps verified canonical match IDs back to that provider's opaque game IDs using the same as-of projection.
+- Metric deltas are emitted only when both readers used exactly the same provider-game ID set. Equal sample counts alone are insufficient.
+- If an identity is unresolved or a game is excluded by canonical eligibility, coverage remains visible and metric deltas are withheld (`None`) rather than comparing different populations.
