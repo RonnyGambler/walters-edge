@@ -8,6 +8,7 @@ from app.db import Base
 from app.engine.nba_efficiency_shadow import (
     compare_nba_efficiency_sources,
     evaluate_nba_efficiency_shadow_windows,
+    evaluate_nba_efficiency_shadow_from_claims,
 )
 from app.models import Match, NBATeamGameObservation, ProviderIdentityClaimEvent, Team
 
@@ -273,5 +274,101 @@ def test_shadow_comparison_withholds_deltas_when_game_populations_differ():
             assert team.comparable is False
             assert team.offensive_rating_delta is None
             assert team.provider_only_games
+    finally:
+        engine.dispose()
+
+
+
+def test_claim_driven_shadow_discovers_verified_team_mappings():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            report = evaluate_nba_efficiency_shadow_from_claims(
+                session, provider="feed-a", cutoffs=(CUTOFF,),
+                min_team_games=5, min_league_games=5,
+            )
+        cutoff_report = report.cutoff_reports[0]
+        assert cutoff_report.observed_provider_team_ids == 2
+        assert cutoff_report.verified_team_mappings == 2
+        assert cutoff_report.unresolved_team_ids == ()
+        assert cutoff_report.conflicting_team_ids == ()
+        assert cutoff_report.report is not None
+        assert cutoff_report.report.comparable_teams == 2
+        assert report.team_coverage == pytest.approx(1.0)
+    finally:
+        engine.dispose()
+
+
+def test_claim_driven_shadow_resolves_identity_as_of_each_cutoff():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    later_cutoff = CUTOFF + dt.timedelta(days=1)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            session.add(ProviderIdentityClaimEvent(
+                event_id="team-a-later-unresolved", sport="NBA",
+                entity_type="team", provider="feed-a", external_id="opaque-a",
+                status="unresolved", valid_from=CUTOFF + dt.timedelta(hours=1),
+                valid_to=None, recorded_at=CUTOFF + dt.timedelta(hours=1),
+                canonical_team_id=None, canonical_match_id=None,
+                evidence_ref="sha256:" + "d" * 64, source="test",
+                supersedes_event_id="team-a",
+            ))
+            session.flush()
+            report = evaluate_nba_efficiency_shadow_from_claims(
+                session, provider="feed-a", cutoffs=(later_cutoff, CUTOFF),
+                min_team_games=5, min_league_games=5,
+            )
+        early, later = report.cutoff_reports
+        assert early.cutoff == CUTOFF
+        assert early.verified_team_mappings == 2
+        assert early.report is not None and early.report.comparable_teams == 2
+        assert later.cutoff == later_cutoff
+        assert later.verified_team_mappings == 1
+        assert later.unresolved_team_ids == ("opaque-a",)
+        assert later.report is not None
+        assert later.report.requested_teams == 1
+        assert later.report.comparable_teams == 0
+    finally:
+        engine.dispose()
+
+
+def test_claim_driven_shadow_does_not_resolve_two_provider_ids_to_same_team():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            session.add(ProviderIdentityClaimEvent(
+                event_id="team-a-alias", sport="NBA", entity_type="team",
+                provider="feed-a", external_id="opaque-a-alias", status="verified",
+                valid_from=dt.datetime(2026, 11, 1, tzinfo=UTC), valid_to=None,
+                recorded_at=dt.datetime(2026, 11, 1, tzinfo=UTC),
+                canonical_team_id=1, canonical_match_id=None,
+                evidence_ref="sha256:" + "e" * 64, source="test",
+            ))
+            session.add(NBATeamGameObservation(
+                provider="feed-a", provider_game_id="alias-only-game",
+                provider_team_id="opaque-a-alias", opponent_provider_team_id="opaque-b",
+                game_date=dt.datetime(2026, 12, 19, 20, tzinfo=UTC),
+                observed_at=dt.datetime(2026, 12, 19, 22, tzinfo=UTC),
+                status="final", points=100, field_goals_attempted=80,
+                free_throws_attempted=20, offensive_rebounds=10,
+                turnovers=10, normalizer_version="norm-v1",
+            ))
+            session.flush()
+            report = evaluate_nba_efficiency_shadow_from_claims(
+                session, provider="feed-a", cutoffs=(CUTOFF,),
+                min_team_games=1, min_league_games=1,
+            )
+        cutoff_report = report.cutoff_reports[0]
+        assert cutoff_report.verified_team_mappings == 1
+        assert cutoff_report.duplicate_canonical_team_ids == (1,)
+        assert cutoff_report.report is not None
+        assert cutoff_report.report.requested_teams == 1
+        assert cutoff_report.report.teams[0].provider_team_id == "opaque-b"
     finally:
         engine.dispose()
