@@ -12,7 +12,7 @@ UTC = dt.timezone.utc
 NOW = dt.datetime.now(UTC)
 
 
-def test_source_gate(**kwargs):
+def allow_source_gate(**kwargs):
     provider = kwargs["provider"]
     return SimpleNamespace(
         eligible=True, source_id=f"test-source:{provider.name}",
@@ -92,7 +92,7 @@ def executable_signature(match):
 def test_cache_hit_preserves_typed_observations_and_executable_grouping():
     store = MemoryStore()
     provider = StaticOddsProvider([fixture_match()])
-    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=test_source_gate)
+    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=allow_source_gate)
 
     registry.register(provider)
     fresh = registry.call("odds", league="epl", hours=48)
@@ -112,7 +112,7 @@ def test_cache_hit_preserves_typed_observations_and_executable_grouping():
 def test_legacy_cached_dto_without_observations_decodes_to_empty_list():
     store = MemoryStore()
     provider = StaticOddsProvider([fixture_match()])
-    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=test_source_gate)
+    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=allow_source_gate)
     registry.register(provider)
     registry.call("odds", league="epl", hours=48)
 
