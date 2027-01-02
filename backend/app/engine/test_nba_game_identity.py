@@ -55,6 +55,7 @@ def test_accepts_reversed_provider_team_orientation_for_same_pair():
         match=canonical_match(home_team_id=20, away_team_id=10),
     )
     assert result.status == "verified"
+    assert result.canonical_team_ids == (20, 10)
 
 
 def test_rejects_wrong_participants():
