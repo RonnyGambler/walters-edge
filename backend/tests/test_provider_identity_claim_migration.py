@@ -1,4 +1,4 @@
-"""SQLite integration tests for Alembic 0022 provider identity claim events."""
+"""SQLite integration tests for canonical bootstrap and Alembic 0023 identity claims."""
 import datetime as dt
 import importlib.util
 from pathlib import Path
@@ -11,9 +11,9 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[1] / "alembic" / "versions"
-    / "0022_provider_identity_claim_events.py"
+    / "0023_provider_identity_claim_events.py"
 )
-SPEC = importlib.util.spec_from_file_location("provider_identity_0022", MIGRATION_PATH)
+SPEC = importlib.util.spec_from_file_location("provider_identity_0023", MIGRATION_PATH)
 MIGRATION = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MIGRATION)
 
@@ -42,17 +42,14 @@ def db():
     engine = create_engine("sqlite://")
     with engine.begin() as connection:
         connection.exec_driver_sql("PRAGMA foreign_keys=ON")
-        connection.exec_driver_sql(
-            "CREATE TABLE teams (id INTEGER PRIMARY KEY, sport VARCHAR(4) NOT NULL, "
-            "name VARCHAR(80) NOT NULL, short VARCHAR(80) NOT NULL, roof VARCHAR(1) NOT NULL)"
+        core_path = (
+            Path(__file__).resolve().parents[1] / "alembic" / "versions"
+            / "0022_core_team_match_tables.py"
         )
-        connection.exec_driver_sql(
-            "CREATE TABLE matches (id INTEGER PRIMARY KEY, sport VARCHAR(4) NOT NULL, "
-            "league VARCHAR(24) NOT NULL, ext_id VARCHAR(64) NOT NULL, "
-            "home_id INTEGER NOT NULL REFERENCES teams(id), "
-            "away_id INTEGER NOT NULL REFERENCES teams(id), kickoff DATETIME NOT NULL, "
-            "status VARCHAR(12) NOT NULL)"
-        )
+        core_spec = importlib.util.spec_from_file_location("core_team_match_0022", core_path)
+        core_migration = importlib.util.module_from_spec(core_spec)
+        core_spec.loader.exec_module(core_migration)
+        _run(connection, core_migration.upgrade)
         _run(connection, MIGRATION.upgrade)
     try:
         with engine.begin() as connection:
