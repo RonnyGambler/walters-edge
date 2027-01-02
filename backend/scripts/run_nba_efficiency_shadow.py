@@ -100,7 +100,8 @@ def main() -> int:
     # SET TRANSACTION READ ONLY is issued before the ORM session can issue a query.
     # The outer transaction is always rolled back; this tool cannot persist changes.
     with engine.connect() as connection:
-        with connection.begin():
+        transaction = connection.begin()
+        try:
             connection.exec_driver_sql("SET TRANSACTION READ ONLY")
             with Session(
                 bind=connection,
@@ -130,8 +131,10 @@ def main() -> int:
                         "report": asdict(report),
                     }
                 print(json.dumps(result, default=_json_default, indent=2, sort_keys=True))
-        # Roll back explicitly even though this transaction is read-only.
-        connection.rollback()
+        finally:
+            # Never commit the audit transaction, even though it is read-only.
+            if transaction.is_active:
+                transaction.rollback()
     return 0
 
 
