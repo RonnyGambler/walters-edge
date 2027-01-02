@@ -1,0 +1,27 @@
+# F3a.10.53 — NBA efficiency shadow comparison
+
+## Purpose
+
+Add a diagnostic-only harness to compare the existing provider-scoped NBA efficiency readers with the new verified canonical readers at an identical historical cutoff.
+
+## Comparison contract
+
+- Caller supplies explicit reviewed pairs of `(provider_team_id, canonical_team_id)`; the harness performs no name matching or identity inference.
+- Provider team, provider league, canonical team, and canonical league readers receive the same UTC-normalized cutoff.
+- Canonical readers receive the same provider scope; by default this is the single comparison provider.
+- Team outputs compare offensive rating, defensive rating, and pace. League outputs compare offensive rating and pace.
+- The report includes sample sizes, missing-sample coverage, per-team signed deltas, and mean absolute team deltas.
+- Missing samples remain missing. The harness never imputes, substitutes, or treats an unavailable canonical result as a zero delta.
+- A late observation correction at or after the cutoff is excluded by both paths.
+- The output is diagnostic only. It does not call `project_game`, change NBA walk-forward, alter a production prediction, calculate edge/stake, or activate a model.
+
+## Tests
+
+- Identical source data produces zero team and league deltas.
+- Unresolved canonical identity is reported as a coverage gap, without fallback.
+- Late corrections beyond the shared cutoff do not change either side of the comparison.
+- Naive cutoffs, empty mappings/scopes, duplicate provider IDs, and invalid canonical IDs are rejected.
+
+## Verification boundary
+
+This block adds a pure orchestration/read-only comparison layer. It does not run a historical production evaluation or claim that the canonical source is superior. Exact-head backend CI must pass before treating the harness as verified.
