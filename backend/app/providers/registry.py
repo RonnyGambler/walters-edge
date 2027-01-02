@@ -213,10 +213,13 @@ class ProviderRegistry:
         try:
             endpoint_resolver = getattr(provider, "endpoint_for", None)
             endpoint = endpoint_resolver(category=category, params=dict(params)) if callable(endpoint_resolver) else None
-            decision = self.source_gate(
-                provider=provider, category=category, endpoint=endpoint,
-                params=dict(params), intended_use=intended_use,
-            )
+            gate_args = {
+                "provider": provider, "category": category,
+                "params": dict(params), "intended_use": intended_use,
+            }
+            if endpoint is not None:
+                gate_args["endpoint"] = endpoint
+            decision = self.source_gate(**gate_args)
         except Exception as exc:  # noqa: BLE001 - policy errors fail closed
             logj("error", "provider_source_gate_error", provider=provider.name,
                  category=category, error=str(exc)[:200])
