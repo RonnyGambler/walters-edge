@@ -147,8 +147,17 @@ def compare_nba_efficiency_sources(
         db, provider=provider, as_of=target, known_at=target,
         lookback_days=lookback_days, limit=500,
     )
+    provider_games_by_match: dict[int, set[str]] = {}
+    for pair in projected_pairs:
+        provider_games_by_match.setdefault(pair.canonical_match_id, set()).add(
+            pair.provider_game_id
+        )
+    # A canonical match claimed by multiple opaque game IDs from the same
+    # provider is ambiguous for population comparison; do not choose a winner.
     match_to_provider_game = {
-        pair.canonical_match_id: pair.provider_game_id for pair in projected_pairs
+        match_id: next(iter(game_ids))
+        for match_id, game_ids in provider_games_by_match.items()
+        if len(game_ids) == 1
     }
 
     comparisons = []
@@ -383,4 +392,163 @@ def evaluate_nba_efficiency_shadow_windows(
             if league else None
         ),
         cutoff_reports=reports,
+    )
+
+
+
+@dataclass(frozen=True)
+class NBAEfficiencyShadowClaimCutoffReport:
+    """One cutoff with identity coverage resolved bitemporally from persisted claims."""
+    cutoff: dt.datetime
+    observed_provider_team_ids: int
+    verified_team_mappings: int
+    unresolved_team_ids: tuple[str, ...]
+    conflicting_team_ids: tuple[str, ...]
+    revoked_team_ids: tuple[str, ...]
+    duplicate_canonical_team_ids: tuple[int, ...]
+    report: NBAEfficiencyShadowReport | None
+
+
+@dataclass(frozen=True)
+class NBAEfficiencyShadowClaimWindowReport:
+    provider: str
+    start: dt.datetime
+    end: dt.datetime
+    requested_cutoffs: int
+    cutoff_reports: tuple[NBAEfficiencyShadowClaimCutoffReport, ...]
+    requested_team_observations: int
+    comparable_team_observations: int
+    team_coverage: float
+    mean_absolute_offensive_delta: float | None
+    mean_absolute_defensive_delta: float | None
+    mean_absolute_pace_delta: float | None
+    diagnostic_only: bool = True
+    engine_version: str = "nba-efficiency-shadow-claims-v1"
+
+
+def evaluate_nba_efficiency_shadow_from_claims(
+    db,
+    *,
+    provider: str,
+    cutoffs: tuple[dt.datetime, ...],
+    lookback_days: int = 420,
+    team_limit: int = 20,
+    league_limit: int = 500,
+    min_team_games: int = 5,
+    min_league_games: int = 30,
+) -> NBAEfficiencyShadowClaimWindowReport:
+    """Evaluate historical cutoffs using only team claims knowable at each cutoff.
+
+    Provider team IDs are discovered from persisted observations. For every
+    cutoff, the complete bitemporal claim history is resolved independently.
+    Unresolved, conflicting, revoked, and duplicate canonical mappings are
+    excluded rather than guessed or carried from another cutoff.
+    """
+    from sqlalchemy import select
+    from app.engine.provider_identity_claim_store import resolve_provider_identity_claim
+    from app.models import NBATeamGameObservation
+
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("provider must be a non-empty string")
+    if not isinstance(cutoffs, tuple) or not cutoffs:
+        raise ValueError("cutoffs must be a non-empty tuple")
+    normalized = tuple(sorted(_aware_cutoff(value) for value in cutoffs))
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("cutoffs must be unique")
+
+    provider_team_ids = tuple(sorted(
+        value for value in db.scalars(
+            select(NBATeamGameObservation.provider_team_id)
+            .where(NBATeamGameObservation.provider == provider)
+            .distinct()
+        ).all()
+        if isinstance(value, str) and value.strip()
+    ))
+
+    cutoff_reports = []
+    for cutoff in normalized:
+        verified: list[tuple[str, int]] = []
+        unresolved: list[str] = []
+        conflicting: list[str] = []
+        revoked: list[str] = []
+        for provider_team_id in provider_team_ids:
+            resolution = resolve_provider_identity_claim(
+                db,
+                sport="NBA",
+                entity_type="team",
+                provider=provider,
+                external_id=provider_team_id,
+                identity_valid_at=cutoff,
+                known_at=cutoff,
+            )
+            if resolution.status == "verified" and isinstance(resolution.canonical_id, int) and not isinstance(resolution.canonical_id, bool) and resolution.canonical_id > 0:
+                verified.append((provider_team_id, resolution.canonical_id))
+            elif resolution.status == "conflict":
+                conflicting.append(provider_team_id)
+            elif resolution.status == "revoked":
+                revoked.append(provider_team_id)
+            else:
+                unresolved.append(provider_team_id)
+
+        canonical_to_provider: dict[int, list[str]] = {}
+        for provider_team_id, canonical_team_id in verified:
+            canonical_to_provider.setdefault(canonical_team_id, []).append(provider_team_id)
+        duplicate_canonical_ids = tuple(sorted(
+            canonical_id for canonical_id, ids in canonical_to_provider.items()
+            if len(ids) > 1
+        ))
+        duplicate_provider_ids = {
+            provider_team_id
+            for canonical_id in duplicate_canonical_ids
+            for provider_team_id in canonical_to_provider[canonical_id]
+        }
+        verified = [
+            pair for pair in verified if pair[0] not in duplicate_provider_ids
+        ]
+        report = (
+            compare_nba_efficiency_sources(
+                db,
+                provider=provider,
+                team_identity_pairs=tuple(verified),
+                cutoff=cutoff,
+                providers=(provider,),
+                lookback_days=lookback_days,
+                team_limit=team_limit,
+                league_limit=league_limit,
+                min_team_games=min_team_games,
+                min_league_games=min_league_games,
+            )
+            if verified else None
+        )
+        cutoff_reports.append(NBAEfficiencyShadowClaimCutoffReport(
+            cutoff=cutoff,
+            observed_provider_team_ids=len(provider_team_ids),
+            verified_team_mappings=len(verified),
+            unresolved_team_ids=tuple(unresolved),
+            conflicting_team_ids=tuple(conflicting),
+            revoked_team_ids=tuple(revoked),
+            duplicate_canonical_team_ids=duplicate_canonical_ids,
+            report=report,
+        ))
+
+    reports = [item.report for item in cutoff_reports if item.report is not None]
+    comparable = [
+        team for report in reports for team in report.teams if team.comparable
+    ]
+    requested = sum(report.requested_teams for report in reports)
+    off = [abs(team.offensive_rating_delta) for team in comparable]
+    defense = [abs(team.defensive_rating_delta) for team in comparable]
+    pace = [abs(team.pace_delta) for team in comparable]
+    return NBAEfficiencyShadowClaimWindowReport(
+        provider=provider,
+        start=normalized[0],
+        end=normalized[-1],
+        requested_cutoffs=len(normalized),
+        cutoff_reports=tuple(cutoff_reports),
+        requested_team_observations=requested,
+        comparable_team_observations=len(comparable),
+        team_coverage=(len(comparable) / requested if requested else 0.0),
+        mean_absolute_offensive_delta=sum(off) / len(off) if off else None,
+        mean_absolute_defensive_delta=sum(defense) / len(defense) if defense else None,
+        mean_absolute_pace_delta=sum(pace) / len(pace) if pace else None,
     )
