@@ -12,6 +12,7 @@ from typing import Iterable
 
 
 CLAIM_STATUSES = frozenset({"verified", "unresolved", "conflict", "revoked"})
+CLAIM_ENTITY_TYPES = frozenset({"team", "player", "game"})
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,8 @@ def _validate_event(event: IdentityClaimEvent) -> None:
         not isinstance(event.reviewer, str) or not event.reviewer.strip()
     ):
         raise ValueError("reviewer must be a non-empty string when supplied")
+    if event.entity_type not in CLAIM_ENTITY_TYPES:
+        raise ValueError("unsupported provider identity entity_type")
     if event.status not in CLAIM_STATUSES:
         raise ValueError("unsupported identity claim status")
     if event.status == "verified":
