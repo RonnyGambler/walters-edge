@@ -96,3 +96,10 @@ The read adapter in `backend/app/engine/provider_identity_claim_store.py` loads 
 SQLite does not preserve timezone metadata for `DateTime(timezone=True)`; the adapter treats naive values returned by SQLite as UTC because persistence writes are required to normalize timestamps to UTC. PostgreSQL aware timestamps are normalized to UTC. Player claims are rejected by this adapter until a canonical player registry exists.
 
 Adapter tests cover competing claims remaining visible, strict known-at cutoff, and rejection of player persistence.
+
+
+## Persisted NBA game projection
+
+The adapter now also exposes `resolve_persisted_nba_game_identity`. It independently resolves the provider game ID and both provider team IDs using the bitemporal claim-event resolver, then reads the claimed canonical Match and delegates exact participant-pair validation to the pure NBA game resolver. Reversed participant orientation is accepted only when the unordered canonical pair is identical. Missing, unresolved, revoked, or conflicting claims fail closed. This remains a read-only projection: it does not modify provider observations, canonical teams, matches, or claim events.
+
+SQLite integration tests cover a valid projection, reversed participant orientation, and a mismatched canonical participant pair.
