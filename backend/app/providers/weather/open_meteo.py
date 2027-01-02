@@ -1,4 +1,4 @@
-"""Open-Meteo — clima primario (sin clave). Temperatura °F, viento mph, precipitación mm a la hora del partido."""
+"""Open-Meteo — clima primario (sin clave)."""
 from __future__ import annotations
 
 from ...ingest.open_meteo import OpenMeteo
@@ -20,9 +20,5 @@ class OpenMeteoProvider(BaseProvider):
         return {"temp_f": raw["temp_f"], "wind_mph": raw["wind_mph"], "precip_mm": raw["precip_mm"]}
 
     def health_check(self) -> bool:
+        # External probes remain disabled; ProviderRegistry has a separate health gate.
         return False
-
-    def _legacy_fetch(self, lat: float, lon: float, when, **_):
-
-    def fetch(self, lat: float, lon: float, when, **_):
-        return self.api.forecast(lat, lon, when)
