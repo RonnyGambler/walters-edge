@@ -177,10 +177,14 @@ def run_all(db, days=(0, 1)):
 
 
 class Data:
-    def __init__(self, db, clients=None):
+    def __init__(self, db, clients=None, source_gate=None):
         from ..providers import http_clients as H
         self.db, self._ev = db, {}
-        self.af, self.od, self.om = (clients or {}).get("af") or H.ApiFootballClient(), (clients or {}).get("od") or H.TheOddsApiClient(), (clients or {}).get("om") or H.OpenMeteoClient()
+        # Direct clients share the same fail-closed source policy seam.
+        # Injected test clients remain explicit test doubles.
+        self.af = (clients or {}).get("af") or H.ApiFootballClient(source_gate=source_gate)
+        self.od = (clients or {}).get("od") or H.TheOddsApiClient(source_gate=source_gate)
+        self.om = (clients or {}).get("om") or H.OpenMeteoClient(source_gate=source_gate)
 
     def fixtures(self, day, sport):
         from sqlalchemy import select
