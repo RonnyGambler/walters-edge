@@ -55,6 +55,14 @@ def load_provider_identity_claim_events(
     if entity_type not in _PERSISTED_ENTITY_TYPES:
         raise ValueError("persisted provider identity entity_type must be team or game")
     cutoff = _utc_aware(known_at)
+    # SQLite stores timezone-aware DateTime values as naive UTC strings. Bind
+    # the cutoff in the same representation; otherwise the appended +00:00
+    # suffix sorts after an equal stored timestamp and breaks strict '<'.
+    database_cutoff = (
+        cutoff.replace(tzinfo=None)
+        if session.get_bind().dialect.name == "sqlite"
+        else cutoff
+    )
     statement = (
         select(ProviderIdentityClaimEvent)
         .where(
@@ -62,7 +70,7 @@ def load_provider_identity_claim_events(
             ProviderIdentityClaimEvent.entity_type == entity_type,
             ProviderIdentityClaimEvent.provider == provider,
             ProviderIdentityClaimEvent.external_id == external_id,
-            ProviderIdentityClaimEvent.recorded_at < cutoff,
+            ProviderIdentityClaimEvent.recorded_at < database_cutoff,
         )
         .order_by(
             ProviderIdentityClaimEvent.recorded_at,
