@@ -35,3 +35,5 @@ This block adds a pure orchestration/read-only comparison layer. It does not run
 - Before computing team deltas, the harness maps verified canonical match IDs back to that provider's opaque game IDs using the same as-of projection.
 - Metric deltas are emitted only when both readers used exactly the same provider-game ID set. Equal sample counts alone are insufficient.
 - If an identity is unresolved or a game is excluded by canonical eligibility, coverage remains visible and metric deltas are withheld (`None`) rather than comparing different populations.
+
+- The exact-game-population requirement applies to league baselines as well as team metrics; league deltas are withheld when the two readers do not use the same provider-game set.
