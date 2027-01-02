@@ -83,7 +83,7 @@ def test_canonical_team_efficiency_uses_verified_team_identity_and_preserves_pro
         assert result is not None
         assert result.canonical_team_id == 1
         assert result.games == 6
-        assert result.match_ids == tuple(range(105, 99, -1))
+        assert result.match_ids == tuple(range(100, 106))
         assert result.providers == ("feed-a",)
         assert result.normalizer_versions == ("norm-v1",)
         assert result.offensive_rating > 0
