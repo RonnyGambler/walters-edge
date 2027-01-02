@@ -103,6 +103,7 @@ def test_shadow_comparison_reports_zero_deltas_for_equivalent_sources():
         assert report.mean_absolute_pace_delta == pytest.approx(0)
         assert report.league_offensive_rating_delta == pytest.approx(0)
         assert report.league_pace_delta == pytest.approx(0)
+        assert report.league_same_game_population is True
     finally:
         engine.dispose()
 
@@ -262,6 +263,9 @@ def test_shadow_comparison_withholds_deltas_when_game_populations_differ():
         assert report.provider_missing_teams == 0
         assert report.canonical_missing_teams == 0
         assert report.comparable_teams == 0
+        assert report.league_same_game_population is False
+        assert report.league_offensive_rating_delta is None
+        assert report.league_pace_delta is None
         for team in report.teams:
             assert team.provider_games == 6
             assert team.canonical_games == 5
