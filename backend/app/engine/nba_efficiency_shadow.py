@@ -379,6 +379,9 @@ def evaluate_nba_efficiency_shadow_windows(
         requested_team_observations=requested,
         comparable_team_observations=len(comparable),
         team_coverage=(len(comparable) / requested if requested else 0.0),
+        verified_team_mapping_coverage=(
+            verified_mappings / requested if requested else 0.0
+        ),
         mean_absolute_offensive_delta=sum(off) / len(off) if off else None,
         mean_absolute_defensive_delta=sum(defense) / len(defense) if defense else None,
         mean_absolute_pace_delta=sum(pace) / len(pace) if pace else None,
@@ -419,6 +422,7 @@ class NBAEfficiencyShadowClaimWindowReport:
     requested_team_observations: int
     comparable_team_observations: int
     team_coverage: float
+    verified_team_mapping_coverage: float
     mean_absolute_offensive_delta: float | None
     mean_absolute_defensive_delta: float | None
     mean_absolute_pace_delta: float | None
@@ -549,6 +553,7 @@ def evaluate_nba_efficiency_shadow_from_claims(
     # unresolved/conflicting/revoked identities and duplicate canonical claims.
     # Otherwise identity gaps disappear from the denominator and coverage is overstated.
     requested = sum(item.observed_provider_team_ids for item in cutoff_reports)
+    verified_mappings = sum(item.verified_team_mappings for item in cutoff_reports)
     off = [abs(team.offensive_rating_delta) for team in comparable]
     defense = [abs(team.defensive_rating_delta) for team in comparable]
     pace = [abs(team.pace_delta) for team in comparable]
