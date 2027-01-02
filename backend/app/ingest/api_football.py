@@ -13,7 +13,7 @@ from typing import Optional
 
 from ..config import settings
 from .. import cache
-from .base import HttpClient, SourceError
+from .base import HttpClient, SourceError, require_source_eligibility
 
 LEAGUE_IDS = {"epl": 39, "la_liga": 140, "serie_a": 135, "bundesliga": 78, "ligue_1": 61, "champions_league": 2}
 
@@ -33,9 +33,41 @@ def _num(v) -> Optional[float]:
 class ApiFootball:
     name = "api_football"
 
-    def __init__(self):
+    def __init__(self, source_gate=None, source_name: str | None = None):
+        self.source_gate = source_gate
+        self.name = source_name or type(self).name
         self.http = HttpClient("https://v3.football.api-sports.io", headers={"x-apisports-key": settings.api_football_key},
                                min_interval=0.4)
+
+    def _authorize(self, path: str, params: dict):
+        category = "injuries" if path == "injuries" else "stats"
+        return require_source_eligibility(
+            self.source_gate, provider=self, category=category,
+            endpoint=f"/{path.lstrip('/')}", params=params,
+        )
+
+    @staticmethod
+    def _source_cache_metadata(decision) -> dict:
+        return {
+            "source_id": decision.source_id,
+            "catalog_version": decision.catalog_version,
+            "contract_revision": decision.contract_revision,
+        }
+
+    @classmethod
+    def _read_source_cache(cls, value, decision):
+        if not isinstance(value, dict):
+            return None
+        if value.get("__wolfedge_source_cache_v1__") != cls._source_cache_metadata(decision):
+            return None
+        return value.get("payload")
+
+    @classmethod
+    def _write_source_cache(cls, payload, decision) -> dict:
+        return {
+            "__wolfedge_source_cache_v1__": cls._source_cache_metadata(decision),
+            "payload": payload,
+        }
 
     def _need_key(self):
         if not settings.api_football_key:
@@ -58,9 +90,10 @@ class ApiFootball:
 
     def _get(self, path: str, params: dict) -> list:
         self._need_key()
+        authorization = self._authorize(path, params)
         payload = json.dumps({"path": path, "params": params}, sort_keys=True, default=str, separators=(",", ":"))
         key = "api_football:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-        hit = cache.get_json(key)
+        hit = self._read_source_cache(cache.get_json(key), authorization)
         if hit is not None:
             return hit
         budget = max(1, int(settings.api_football_daily_request_budget))
@@ -76,16 +109,17 @@ class ApiFootball:
         if data.get("errors"):
             raise SourceError(f"API-Football: {data['errors']}")
         response = data.get("response", [])
-        cache.set_json(key, response, self._cache_ttl(path, params))
+        cache.set_json(key, self._write_source_cache(response, authorization), self._cache_ttl(path, params))
         return response
 
     def _get_page(self, path: str, params: dict) -> dict:
         """Fetch and cache one raw API page while respecting the shared daily budget."""
         self._need_key()
+        authorization = self._authorize(path, params)
         payload = json.dumps({"path": path, "params": params}, sort_keys=True,
                              default=str, separators=(",", ":"))
         key = "api_football_page:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
-        hit = cache.get_json(key)
+        hit = self._read_source_cache(cache.get_json(key), authorization)
         if hit is not None:
             return hit
         budget = max(1, int(settings.api_football_daily_request_budget))
@@ -106,7 +140,7 @@ class ApiFootball:
         data = self.http.get(path, params)
         if data.get("errors"):
             raise SourceError(f"API-Football: {data['errors']}")
-        cache.set_json(key, data, self._cache_ttl(path, params))
+        cache.set_json(key, self._write_source_cache(data, authorization), self._cache_ttl(path, params))
         return data
 
     def iter_fixture_pages(self, league: str, d1: dt.date, d2: dt.date,

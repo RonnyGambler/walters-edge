@@ -14,8 +14,18 @@ class ApiFootballStats(BaseProvider):
     def __init__(self):
         self.api = ApiFootball()
 
+    def endpoint_for(self, *, category: str, params: dict) -> str:
+        op = params.get("op", "last_fixtures")
+        return {
+            "fixtures_between": "/fixtures",
+            "last_fixtures": "/fixtures",
+            "fixture_stats": "/fixtures/statistics",
+            "h2h": "/fixtures/headtohead",
+        }.get(op, "/unsupported")
+
     def fetch(self, op: str = "last_fixtures", **p):
         """op: fixtures_between | last_fixtures | fixture_stats | h2h"""
+        self.api.source_gate = getattr(self, "source_gate", None)
         return {"op": op, "res": getattr(self.api, op)(**{k: v for k, v in p.items() if k not in ("sport",)})}
 
     def normalize(self, raw, **_):

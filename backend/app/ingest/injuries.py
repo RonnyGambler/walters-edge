@@ -47,6 +47,9 @@ def status_from_text(kind: str, reason: str = "") -> str:
 class ApiFootballInjuries:
     name = "api_football_injuries"
 
+    def __init__(self, source_gate=None):
+        self.source_gate = source_gate
+
     def fetch_reports(self, leagues=None, days: int = 2) -> list:
         """Return one scoped result per league/day, including empty and failed queries.
 
@@ -54,7 +57,7 @@ class ApiFootballInjuries:
         persistence. The legacy fetch() contract remains a flat list and is
         still used by the current provider registry.
         """
-        api = ApiFootball()
+        api = ApiFootball(source_gate=self.source_gate, source_name=self.name)
         values = _load("player_values.json", {}).get("SOC", {})
         reports = []
         for lg in leagues or LEAGUE_IDS:
@@ -115,7 +118,7 @@ class ApiFootballInjuries:
         return reports
 
     def fetch(self, leagues=None, days: int = 2) -> list:
-        api = ApiFootball()
+        api = ApiFootball(source_gate=self.source_gate, source_name=self.name)
         values = _load("player_values.json", {}).get("SOC", {})
         out = []
         for lg in leagues or LEAGUE_IDS:

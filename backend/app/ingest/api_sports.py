@@ -10,7 +10,7 @@ import datetime as dt
 from typing import Optional
 
 from ..config import settings
-from .base import HttpClient, SourceError
+from .base import HttpClient, SourceError, require_source_eligibility
 
 CFG = {
     "NFL": {"base": "https://v1.american-football.api-sports.io", "league": 1},
@@ -40,13 +40,21 @@ def _provider_team_id(value) -> str | None:
 class ApiSports:
     name = "api_sports"
 
+    def __init__(self, source_gate=None):
+        self.source_gate = source_gate
+
     def finished_games(self, sport: str) -> list:
         key = settings.api_sports_key or settings.api_football_key
         if not key:
             raise SourceError("API_SPORTS_KEY no configurada")
         c = CFG[sport]
+        params = {"league": c["league"], "season": season_for(sport)}
+        require_source_eligibility(
+            self.source_gate, provider=self, category="results",
+            endpoint="/games", params={"sport": sport, **params},
+        )
         http = HttpClient(c["base"], headers={"x-apisports-key": key}, min_interval=0.5)
-        data = http.get("games", {"league": c["league"], "season": season_for(sport)})
+        data = http.get("games", params)
         out = []
         for g in data.get("response", []):
             try:

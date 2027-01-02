@@ -61,7 +61,7 @@ def test_explicit_inner_commit_survives_later_session_scope_rollback(sqlite_sess
 
 
 class FakeApiFootball:
-    def __init__(self, *, fail_link=False):
+    def __init__(self, *, fail_link=False, source_gate=None):
         self.fail_link = fail_link
 
     def fixtures_between(self, league, start, end):
@@ -84,7 +84,7 @@ class FakeApiFootball:
 def test_attach_fixtures_internal_commit_survives_outer_task_failure(
     sqlite_session_factory, monkeypatch
 ):
-    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda source_gate=None: FakeApiFootball(source_gate=source_gate))
     monkeypatch.setattr(pipeline.cache, "mark_source", lambda *args, **kwargs: None)
 
     with pytest.raises(RuntimeError, match="failure after attach_fixtures"):
@@ -102,7 +102,7 @@ def test_attach_fixtures_internal_commit_survives_outer_task_failure(
 def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
     sqlite_session_factory, monkeypatch
 ):
-    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda source_gate=None: FakeApiFootball(source_gate=source_gate))
     monkeypatch.setattr(
         pipeline,
         "_link_api_team",
@@ -124,6 +124,9 @@ class FakeOddsApi:
 
 
 class FakeResultsApiFootball:
+    def __init__(self, source_gate=None):
+        pass
+
     def fixtures_between(self, league, start, end):
         if league != "epl":
             return []
@@ -221,7 +224,7 @@ def test_prematch_task_rolls_back_odds_and_fixtures_when_stats_stage_fails(
 ):
     from app import tasks
 
-    monkeypatch.setattr(pipeline, "ApiFootball", lambda: FakeApiFootball())
+    monkeypatch.setattr(pipeline, "ApiFootball", lambda source_gate=None: FakeApiFootball(source_gate=source_gate))
     monkeypatch.setattr(pipeline, "ingest_odds", lambda *args, **kwargs: 0)
     monkeypatch.setattr(pipeline, "upcoming_matches", lambda *args, **kwargs: [])
     monkeypatch.setattr(
