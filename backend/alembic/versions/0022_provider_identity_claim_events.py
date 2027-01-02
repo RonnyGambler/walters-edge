@@ -1,13 +1,13 @@
 """Persist append-only, bitemporal provider identity claims for teams and games.
 
-Revision ID: 0022
+Revision ID: 0023
 Revises: 0021
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0022"
-down_revision = "0021"
+revision = "0023"
+down_revision = "0022"
 branch_labels = None
 depends_on = None
 
@@ -44,7 +44,7 @@ def upgrade():
     bind = op.get_bind()
     if TABLE in set(sa.inspect(bind).get_table_names()):
         raise RuntimeError(
-            f"{TABLE} already exists outside revision 0022; reconcile schema before migration"
+            f"{TABLE} already exists outside revision 0023; reconcile schema before migration"
         )
 
     op.create_table(
