@@ -53,7 +53,7 @@ def resolve_nba_game_identity(
     records = tuple(records)
 
     game = resolve_identity(
-        records, sport="NBA", entity_type="match", provider=provider,
+        records, sport="NBA", entity_type="game", provider=provider,
         external_id=provider_game_id, as_of=as_of,
     )
     if game.status != "verified":
