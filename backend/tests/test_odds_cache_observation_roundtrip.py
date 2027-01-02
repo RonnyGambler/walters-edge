@@ -1,5 +1,6 @@
 """Cache parity tests for typed bookmaker-level odds observations."""
 import datetime as dt
+from types import SimpleNamespace
 
 import tests._shims  # noqa: F401,E402
 
@@ -9,6 +10,15 @@ from app.providers.odds.observation_views import build_executable_markets
 
 UTC = dt.timezone.utc
 NOW = dt.datetime.now(UTC)
+
+
+def test_source_gate(**kwargs):
+    provider = kwargs["provider"]
+    return SimpleNamespace(
+        eligible=True, source_id=f"test-source:{provider.name}",
+        catalog_version="test-catalog-v1", contract_revision="test-contract-r1",
+        reasons=(),
+    )
 
 
 class MemoryStore:
@@ -82,7 +92,7 @@ def executable_signature(match):
 def test_cache_hit_preserves_typed_observations_and_executable_grouping():
     store = MemoryStore()
     provider = StaticOddsProvider([fixture_match()])
-    registry = ProviderRegistry(store=store, sleep=lambda _: None)
+    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=test_source_gate)
 
     registry.register(provider)
     fresh = registry.call("odds", league="epl", hours=48)
