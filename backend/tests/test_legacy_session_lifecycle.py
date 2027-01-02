@@ -119,6 +119,9 @@ def test_attach_fixtures_failure_before_internal_commit_is_rolled_back(
 
 
 class FakeOddsApi:
+    def __init__(self, source_gate=None):
+        pass
+
     def scores(self, league):
         return []
 
@@ -320,7 +323,7 @@ def test_refresh_stages_deferred_commit_rolls_back_with_caller(
     from types import SimpleNamespace
 
     if stage == "weather":
-        monkeypatch.setattr(pipeline, "OpenMeteo", lambda: object())
+        monkeypatch.setattr(pipeline, "OpenMeteo", lambda source_gate=None: object())
         refresh = lambda db, commit: pipeline.refresh_weather(db, [], commit=commit)
     elif stage == "injuries":
         monkeypatch.setattr(
@@ -356,7 +359,7 @@ def test_refresh_stages_default_commit_remains_legacy_compatible(
     from types import SimpleNamespace
 
     if stage == "weather":
-        monkeypatch.setattr(pipeline, "OpenMeteo", lambda: object())
+        monkeypatch.setattr(pipeline, "OpenMeteo", lambda source_gate=None: object())
         refresh = lambda db: pipeline.refresh_weather(db, [])
     elif stage == "injuries":
         monkeypatch.setattr(

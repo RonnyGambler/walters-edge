@@ -12,6 +12,9 @@ class OpenMeteoProvider(BaseProvider):
     def __init__(self):
         self.api = OpenMeteo()
 
+    def endpoint_for(self, *, category: str, params: dict) -> str:
+        return "/forecast"
+
     def fetch(self, lat: float, lon: float, when, **_):
         self.api.source_gate = getattr(self, "source_gate", None)
         return self.api.forecast(lat, lon, when)

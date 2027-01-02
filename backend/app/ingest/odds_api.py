@@ -14,7 +14,7 @@ from typing import Optional
 
 from ..config import settings
 from .. import cache
-from .base import HttpClient, SourceError
+from .base import HttpClient, SourceError, require_source_eligibility
 
 ODDS_PRIORITY_LEAGUES = ("nba", "epl", "la_liga", "serie_a", "bundesliga", "champions_league")
 
@@ -67,8 +67,15 @@ def _parse_dt(s: str) -> dt.datetime:
 class OddsApi:
     name = "the_odds_api"
 
-    def __init__(self):
+    def __init__(self, source_gate=None):
+        self.source_gate = source_gate
         self.http = HttpClient("https://api.the-odds-api.com/v4", min_interval=0.5)
+
+    def authorize_source(self, category: str, endpoint: str, params: dict) -> None:
+        require_source_eligibility(
+            self.source_gate, provider=self, category=category,
+            endpoint=endpoint, params=params,
+        )
 
     def _need_key(self):
         if not settings.odds_api_key:
@@ -84,15 +91,22 @@ class OddsApi:
             "commenceTimeFrom": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "commenceTimeTo": (now + dt.timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+        endpoint = f"/sports/{SPORT_KEYS[league]}/odds"
+        self.authorize_source("odds", endpoint, {
+            "league": league, "regions": settings.odds_regions,
+            "markets": "h2h,spreads,totals", "hours": hours,
+        })
         spend_odds_credits(3 * len(settings.odds_regions.split(",")))
-        data = self.http.get(f"sports/{SPORT_KEYS[league]}/odds", params)
+        data = self.http.get(endpoint, params)
         return [self._normalize(ev) for ev in data]
 
     def scores(self, league: str, days: int = 3) -> list:
         """Resultados recientes (máximo 3 días hacia atrás)."""
         self._need_key()
+        endpoint = f"/sports/{SPORT_KEYS[league]}/scores"
+        self.authorize_source("results", endpoint, {"league": league, "daysFrom": min(days, 3)})
         spend_odds_credits(2 if days else 1)
-        data = self.http.get(f"sports/{SPORT_KEYS[league]}/scores", {"apiKey": settings.odds_api_key, "daysFrom": min(days, 3), "dateFormat": "iso"})
+        data = self.http.get(endpoint, {"apiKey": settings.odds_api_key, "daysFrom": min(days, 3), "dateFormat": "iso"})
         out = []
         for ev in data:
             if not ev.get("completed") or not ev.get("scores"):

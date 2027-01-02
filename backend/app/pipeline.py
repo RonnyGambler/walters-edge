@@ -156,7 +156,7 @@ def ingest_odds(db: Session, hours: int | None = None, *, commit: bool = True) -
 
 def ingest_results(db: Session, bootstrap: bool = False, *, commit: bool = True) -> None:
     """Resultados finales: Odds API (3 días), API-Football (fútbol) y API-Sports (histórico NFL/NBA/MLB si es arranque)."""
-    odds = OddsApi()
+    odds = OddsApi(source_gate=registry.source_gate)
     # Los resultados de fútbol se obtienen por API-Football; reservamos Odds API scores para NBA.
     for league in ("nba",):
         try:
@@ -261,7 +261,7 @@ def refresh_team_stats(db: Session, matches: list, *, commit: bool = True) -> No
 
 
 def refresh_weather(db: Session, matches: list, *, commit: bool = True) -> None:
-    om = OpenMeteo()      # geocodificación y huso; el pronóstico va por el registro (Open-Meteo -> OpenWeatherMap -> caché)
+    om = OpenMeteo(source_gate=registry.source_gate)      # geocodificación y huso; el pronóstico va por el registro (Open-Meteo -> OpenWeatherMap -> caché)
     for m in matches:
         if not SPORT_CFG[m.sport]["outdoor"]:
             continue

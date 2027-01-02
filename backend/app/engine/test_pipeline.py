@@ -117,6 +117,11 @@ class SocT(unittest.TestCase):
 
         for league, region, sport_key in (("nba", "us", "basketball_nba"), ("epl", "eu", "soccer_epl")):
             provider = TheOddsApi()
+            provider.source_gate = lambda **kwargs: SimpleNamespace(
+                eligible=True, source_id="test-odds-source",
+                catalog_version="test-catalog-v1", contract_revision="test-contract-r1",
+                reasons=(),
+            )
             provider._active = lambda: {sport_key}
             spent = []
             provider._spend = lambda cost: spent.append(cost)
