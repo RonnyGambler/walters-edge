@@ -1,0 +1,179 @@
+import datetime as dt
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
+from app.db import Base
+from app.engine.nba_efficiency_shadow import compare_nba_efficiency_sources
+from app.models import Match, NBATeamGameObservation, ProviderIdentityClaimEvent, Team
+
+UTC = dt.timezone.utc
+CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
+
+
+def _seed(session, games=6):
+    session.add_all([
+        Team(id=1, sport="NBA", name="Canonical A", short="CA", roof=""),
+        Team(id=2, sport="NBA", name="Canonical B", short="CB", roof=""),
+    ])
+    session.flush()
+    session.add_all([
+        ProviderIdentityClaimEvent(
+            event_id="team-a", sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-a", status="verified",
+            valid_from=dt.datetime(2026, 11, 1, tzinfo=UTC), valid_to=None,
+            recorded_at=dt.datetime(2026, 11, 1, tzinfo=UTC),
+            canonical_team_id=1, canonical_match_id=None,
+            evidence_ref="sha256:" + "a" * 64, source="test",
+        ),
+        ProviderIdentityClaimEvent(
+            event_id="team-b", sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-b", status="verified",
+            valid_from=dt.datetime(2026, 11, 1, tzinfo=UTC), valid_to=None,
+            recorded_at=dt.datetime(2026, 11, 1, tzinfo=UTC),
+            canonical_team_id=2, canonical_match_id=None,
+            evidence_ref="sha256:" + "b" * 64, source="test",
+        ),
+    ])
+    for index in range(games):
+        game_date = dt.datetime(2026, 12, 20 - index, 20, tzinfo=UTC)
+        observed_at = game_date + dt.timedelta(hours=2)
+        game_id = f"opaque-game-{index}"
+        match_id = 100 + index
+        session.add(Match(
+            id=match_id, sport="NBA", league="NBA", ext_id=f"canonical-{match_id}",
+            home_id=1, away_id=2, kickoff=game_date, status="final",
+        ))
+        session.add(ProviderIdentityClaimEvent(
+            event_id=f"game-{index}", sport="NBA", entity_type="game",
+            provider="feed-a", external_id=game_id, status="verified",
+            valid_from=game_date - dt.timedelta(days=1), valid_to=None,
+            recorded_at=game_date - dt.timedelta(hours=1),
+            canonical_team_id=None, canonical_match_id=match_id,
+            evidence_ref="sha256:" + "c" * 64, source="test",
+        ))
+        for team, opponent, points in (
+            ("opaque-a", "opaque-b", 110 + index),
+            ("opaque-b", "opaque-a", 100 + index),
+        ):
+            session.add(NBATeamGameObservation(
+                provider="feed-a", provider_game_id=game_id,
+                provider_team_id=team, opponent_provider_team_id=opponent,
+                game_date=game_date, observed_at=observed_at, status="final",
+                points=points, field_goals_attempted=85,
+                free_throws_attempted=20, offensive_rebounds=10,
+                turnovers=12, normalizer_version="norm-v1",
+            ))
+    session.flush()
+
+
+def _run(session):
+    return compare_nba_efficiency_sources(
+        session,
+        provider="feed-a",
+        providers=("feed-a",),
+        team_identity_pairs=(("opaque-a", 1), ("opaque-b", 2)),
+        cutoff=CUTOFF,
+        min_team_games=5,
+        min_league_games=5,
+    )
+
+
+def test_shadow_comparison_reports_zero_deltas_for_equivalent_sources():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            report = _run(session)
+        assert report.diagnostic_only is True
+        assert report.requested_teams == 2
+        assert report.comparable_teams == 2
+        assert report.provider_missing_teams == 0
+        assert report.canonical_missing_teams == 0
+        assert all(item.comparable for item in report.teams)
+        assert report.mean_absolute_offensive_delta == pytest.approx(0)
+        assert report.mean_absolute_defensive_delta == pytest.approx(0)
+        assert report.mean_absolute_pace_delta == pytest.approx(0)
+        assert report.league_offensive_rating_delta == pytest.approx(0)
+        assert report.league_pace_delta == pytest.approx(0)
+    finally:
+        engine.dispose()
+
+
+def test_shadow_comparison_reports_identity_coverage_gap_without_imputation():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            claim = session.query(ProviderIdentityClaimEvent).filter_by(
+                event_id="team-a"
+            ).one()
+            claim.status = "unresolved"
+            claim.canonical_team_id = None
+            session.flush()
+            report = _run(session)
+        assert report.provider_missing_teams == 0
+        assert report.canonical_missing_teams == 2
+        assert report.comparable_teams == 0
+        assert all(not item.comparable for item in report.teams)
+        assert all(item.offensive_rating_delta is None for item in report.teams)
+        assert report.mean_absolute_offensive_delta is None
+    finally:
+        engine.dispose()
+
+
+def test_shadow_comparison_uses_same_strict_cutoff_for_late_corrections():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            for team, opponent, points in (
+                ("opaque-a", "opaque-b", 300),
+                ("opaque-b", "opaque-a", 1),
+            ):
+                session.add(NBATeamGameObservation(
+                    provider="feed-a", provider_game_id="opaque-game-0",
+                    provider_team_id=team, opponent_provider_team_id=opponent,
+                    game_date=dt.datetime(2026, 12, 20, 20, tzinfo=UTC),
+                    observed_at=CUTOFF + dt.timedelta(hours=1), status="final",
+                    points=points, field_goals_attempted=85,
+                    free_throws_attempted=20, offensive_rebounds=10,
+                    turnovers=12, normalizer_version="norm-v2",
+                ))
+            session.flush()
+            report = _run(session)
+        assert report.comparable_teams == 2
+        assert report.mean_absolute_offensive_delta == pytest.approx(0)
+        assert report.mean_absolute_defensive_delta == pytest.approx(0)
+        assert report.mean_absolute_pace_delta == pytest.approx(0)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"cutoff": CUTOFF.replace(tzinfo=None)},
+    {"team_identity_pairs": ()},
+    {"team_identity_pairs": (("opaque-a", 1), ("opaque-a", 2))},
+    {"team_identity_pairs": (("opaque-a", True),)},
+    {"providers": ()},
+])
+def test_shadow_comparison_rejects_ambiguous_or_invalid_inputs(kwargs):
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            args = dict(
+                provider="feed-a", providers=("feed-a",),
+                team_identity_pairs=(("opaque-a", 1),),
+                cutoff=CUTOFF, min_team_games=1, min_league_games=1,
+            )
+            args.update(kwargs)
+            with pytest.raises(ValueError):
+                compare_nba_efficiency_sources(session, **args)
+    finally:
+        engine.dispose()
