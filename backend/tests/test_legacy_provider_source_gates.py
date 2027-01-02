@@ -97,7 +97,7 @@ def test_injury_reports_fail_closed_without_source_gate(monkeypatch):
     def unexpected_request(*args, **kwargs):
         raise AssertionError("provider request must not run without source authorization")
 
-    monkeypatch.setattr(ApiFootball, "injuries_on", unexpected_request)
+    monkeypatch.setattr(ApiFootball, "_get", unexpected_request)
     reports = ApiFootballInjuries().fetch_reports(leagues=["epl"], days=1)
 
     assert len(reports) == 1
