@@ -17,7 +17,7 @@ Added `backend/app/engine/nba_canonical_observation_projection.py` as a separate
 6. Require the canonical match's exact participant pair to match both canonical team claims. Any unresolved, revoked, conflicting, or mismatched identity excludes the pair.
 7. Emit a derived record containing canonical match/team IDs and original provider/game/version/timestamp/observation-row provenance.
 
-The projection groups by provider game ID only after the query is restricted to one exact provider. It does not combine provider namespaces. The pair has no asserted home/away orientation because the current observation model does not store that field; the identity resolver validates the unordered participant pair.
+The projection groups by provider game ID only after the query is restricted to one exact provider. It does not combine provider namespaces. The pair has no asserted home/away orientation because the current observation model does not store that field. The two observation rows are sorted by opaque provider team ID, and `canonical_team_ids` is returned in the same order as `observation_ids`; each canonical team ID therefore maps to its exact source observation without inferring home/away.
 
 ## Tests added
 
