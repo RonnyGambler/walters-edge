@@ -331,7 +331,9 @@ def test_claim_driven_shadow_resolves_identity_as_of_each_cutoff():
         assert later.unresolved_team_ids == ("opaque-a",)
         assert later.report is not None
         assert later.report.requested_teams == 1
-        assert later.report.comparable_teams == 0
+        # The surviving team mapping remains comparable on the same historical game population.
+        assert later.report.teams[0].provider_team_id == "opaque-b"
+        assert later.report.comparable_teams == 1
     finally:
         engine.dispose()
 
