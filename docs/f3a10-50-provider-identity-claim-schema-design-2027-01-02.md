@@ -23,7 +23,7 @@ Proposed table: provider_identity_claim_events.
 | valid_from, valid_to | timestamptz, half-open interval | Domain-valid time |
 | recorded_at | timestamptz, immutable | System-known time |
 | canonical_team_id | nullable FK to teams | Typed team target |
-| canonical_player_id | nullable FK to players | Typed player target |
+
 | canonical_match_id | nullable FK to matches | Typed game target |
 | evidence_ref | non-empty immutable reference/hash | Evidence provenance |
 | source | non-empty text | Source / ingestion channel |
@@ -34,7 +34,7 @@ The external entity type `game` maps only to canonical `matches.id`. The pure NB
 
 ## Canonical player dependency
 
-The current repository does not define a canonical `players` table or a `canonical_player_id` persistence target. Therefore the proposed `canonical_player_id` FK is not implementable against the current schema. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.
+The current repository does not define a canonical `players` table or a persisted player target. Therefore player claims are excluded from this migration. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.
 
 ## Database constraints
 
@@ -83,4 +83,4 @@ Start with only the primary key and the composite self-FK support key. Add an ex
 
 ## Explicit non-actions
 
-No migration, ORM model, trigger, database connection, data read/write, backfill, provider request, credit spend, deployment, Cloudflare change, or model/stake activation. This design must receive a separate code review before implementation.
+Migration 0022, its ORM model, and SQLite constraint tests are now implemented on the PR branch. No provider read/write, backfill, credit spend, deployment, Cloudflare change, or model/stake activation has occurred. The migration remains subject to exact-SHA CI and review.
