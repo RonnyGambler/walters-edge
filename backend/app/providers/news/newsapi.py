@@ -1,4 +1,4 @@
-"""NewsAPI — titulares por equipo para el ajuste de noticias (palabras clave: out, doubtful, suspended, trade, flu...)."""
+"""NewsAPI — titulares por equipo para el ajuste de noticias."""
 from __future__ import annotations
 
 from ...ingest.news import NewsApi
@@ -21,10 +21,5 @@ class NewsApiProvider(BaseProvider):
         return raw
 
     def health_check(self) -> bool:
+        # External probes remain disabled; ProviderRegistry has a separate health gate.
         return False
-
-# legacy methods replaced below
-    def _legacy_fetch(self, team: str, n: int = 15, **_):
-
-    def fetch(self, team: str, n: int = 15, **_):
-        return self.api.headlines(team, n)
