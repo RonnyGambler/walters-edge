@@ -115,3 +115,21 @@ def test_registry_passes_exact_endpoint_to_source_gate():
     assert decision.eligible
     assert calls[0]["endpoint"] == "/fixtures/statistics"
     assert provider.source_gate is gate
+
+
+
+def test_truthy_non_boolean_eligibility_is_rejected(monkeypatch):
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
+    cache_reads = []
+    monkeypatch.setattr(cache, "get_json", lambda key: cache_reads.append(key))
+    gate = lambda **kwargs: SimpleNamespace(
+        eligible=1, source_id="source-test",
+        catalog_version="catalog-test", contract_revision="revision-test",
+        reasons=(),
+    )
+    api = ApiFootball(source_gate=gate)
+
+    with pytest.raises(ProviderUnavailable, match="not eligible"):
+        api._get("fixtures", {"league": 39, "season": 2026})
+
+    assert cache_reads == []
