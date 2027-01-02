@@ -372,3 +372,42 @@ def test_claim_driven_shadow_does_not_resolve_two_provider_ids_to_same_team():
         assert cutoff_report.report.teams[0].provider_team_id == "opaque-b"
     finally:
         engine.dispose()
+
+
+
+def test_shadow_withholds_deltas_when_one_match_has_two_provider_game_ids():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            game_date = dt.datetime(2026, 12, 20, 20, tzinfo=UTC)
+            session.add(ProviderIdentityClaimEvent(
+                event_id="duplicate-game-claim", sport="NBA", entity_type="game",
+                provider="feed-a", external_id="opaque-game-alias", status="verified",
+                valid_from=game_date - dt.timedelta(days=1), valid_to=None,
+                recorded_at=game_date - dt.timedelta(hours=1),
+                canonical_team_id=None, canonical_match_id=100,
+                evidence_ref="sha256:" + "f" * 64, source="test",
+            ))
+            for team, opponent, points in (
+                ("opaque-a", "opaque-b", 110),
+                ("opaque-b", "opaque-a", 100),
+            ):
+                session.add(NBATeamGameObservation(
+                    provider="feed-a", provider_game_id="opaque-game-alias",
+                    provider_team_id=team, opponent_provider_team_id=opponent,
+                    game_date=game_date, observed_at=game_date + dt.timedelta(hours=2),
+                    status="final", points=points, field_goals_attempted=85,
+                    free_throws_attempted=20, offensive_rebounds=10,
+                    turnovers=12, normalizer_version="norm-v1",
+                ))
+            session.flush()
+            report = _run(session)
+        assert report.comparable_teams == 0
+        assert report.league_same_game_population is False
+        assert report.league_offensive_rating_delta is None
+        assert all(item.same_game_population is False for item in report.teams)
+        assert all(item.offensive_rating_delta is None for item in report.teams)
+    finally:
+        engine.dispose()
