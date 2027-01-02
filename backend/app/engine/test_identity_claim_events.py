@@ -150,3 +150,7 @@ def test_event_with_empty_optional_reviewer_is_rejected():
     )
     with pytest.raises(ValueError, match="reviewer"):
         resolve([row])
+
+def test_provider_game_key_does_not_alias_legacy_match_entity_type():
+    result = resolve([event("a")], entity_type="match")
+    assert result.status == "unresolved"
