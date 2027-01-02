@@ -118,9 +118,10 @@ def test_license_review_timestamp_must_be_timezone_aware():
 
 
 def test_invalid_rights_value_is_rejected():
-    result = evaluate_provider_source(source(commercial_allowed="yes"))
-    assert not result.eligible
-    assert "invalid_commercial_allowed" in result.reasons
+    for invalid in ("yes", 1, 0):
+        result = evaluate_provider_source(source(commercial_allowed=invalid))
+        assert not result.eligible
+        assert "invalid_commercial_allowed" in result.reasons
 
 
 def test_attribution_must_not_be_blank_when_supplied():
