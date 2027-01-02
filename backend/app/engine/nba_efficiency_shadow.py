@@ -71,6 +71,9 @@ class NBAEfficiencyShadowReport:
     provider_league_pace: float | None
     canonical_league_pace: float | None
     league_pace_delta: float | None
+    league_same_game_population: bool
+    provider_only_league_games: tuple[str, ...]
+    canonical_only_league_games: tuple[str, ...]
     mean_absolute_offensive_delta: float | None
     mean_absolute_defensive_delta: float | None
     mean_absolute_pace_delta: float | None
@@ -224,7 +227,20 @@ def compare_nba_efficiency_sources(
         db, target, providers=provider_scope, lookback_days=lookback_days,
         limit=league_limit, min_games=min_league_games,
     )
-    league_comparable = provider_league is not None and canonical_league is not None
+    provider_league_games = set(provider_league.game_ids) if provider_league else set()
+    canonical_league_games = (
+        {match_to_provider_game[match_id] for match_id in canonical_league.match_ids
+         if match_id in match_to_provider_game}
+        if canonical_league else set()
+    )
+    league_same_population = (
+        provider_league is not None and canonical_league is not None
+        and len(canonical_league_games) == len(canonical_league.match_ids)
+        and provider_league_games == canonical_league_games
+    )
+    provider_only_league = tuple(sorted(provider_league_games - canonical_league_games))
+    canonical_only_league = tuple(sorted(canonical_league_games - provider_league_games))
+    league_comparable = league_same_population
     league_off_delta = (
         canonical_league.offensive_rating - provider_league.offensive_rating
         if league_comparable else None
@@ -253,6 +269,9 @@ def compare_nba_efficiency_sources(
         provider_league_pace=provider_league.pace if provider_league else None,
         canonical_league_pace=canonical_league.pace if canonical_league else None,
         league_pace_delta=league_pace_delta,
+        league_same_game_population=league_same_population,
+        provider_only_league_games=provider_only_league,
+        canonical_only_league_games=canonical_only_league,
         mean_absolute_offensive_delta=(
             sum(abs(value) for value in off_deltas) / len(off_deltas)
             if off_deltas else None
