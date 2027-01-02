@@ -30,7 +30,7 @@ Proposed table: provider_identity_claim_events.
 | reviewer | nullable text | Human review attribution |
 | supersedes_event_id | nullable self-FK, delete restricted | Append-only correction chain |
 
-The external entity game maps only to canonical matches.id. The current pure NBA resolver's entity_type=match lookup is a compatibility naming detail; the database contract should use game for provider-side identity and canonical_match_id for its target. Before a persistence adapter is introduced, align the pure resolver vocabulary explicitly rather than silently aliasing types.
+The external entity type `game` maps only to canonical `matches.id`. The pure NBA resolver and event resolver use the same provider-side vocabulary (`team`, `player`, `game`); `canonical_match_id` is the typed target for a verified game claim. No implicit alias from `match` is accepted at the provider-identity boundary.
 
 ## Database constraints
 
