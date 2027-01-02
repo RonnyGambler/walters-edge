@@ -234,3 +234,102 @@ def compare_nba_efficiency_sources(
             if pace_deltas else None
         ),
     )
+
+
+
+@dataclass(frozen=True)
+class NBAEfficiencyShadowWindowReport:
+    """Aggregated diagnostic results across multiple historical cutoffs."""
+    provider: str
+    start: dt.datetime
+    end: dt.datetime
+    requested_cutoffs: int
+    completed_cutoffs: int
+    requested_team_observations: int
+    comparable_team_observations: int
+    team_coverage: float
+    mean_absolute_offensive_delta: float | None
+    mean_absolute_defensive_delta: float | None
+    mean_absolute_pace_delta: float | None
+    comparable_league_cutoffs: int
+    mean_absolute_league_offensive_delta: float | None
+    mean_absolute_league_pace_delta: float | None
+    cutoff_reports: tuple[NBAEfficiencyShadowReport, ...]
+    diagnostic_only: bool = True
+    engine_version: str = "nba-efficiency-shadow-window-v1"
+
+
+def evaluate_nba_efficiency_shadow_windows(
+    db,
+    *,
+    provider: str,
+    team_identity_pairs: tuple[tuple[str, int], ...],
+    cutoffs: tuple[dt.datetime, ...],
+    providers: tuple[str, ...] | None = None,
+    lookback_days: int = 420,
+    team_limit: int = 20,
+    league_limit: int = 500,
+    min_team_games: int = 5,
+    min_league_games: int = 30,
+) -> NBAEfficiencyShadowWindowReport:
+    """Run the diagnostic comparison at multiple historical information cutoffs.
+
+    Cutoffs are normalized to UTC, sorted, and required to be unique. Each
+    cutoff is evaluated independently; no future observation or claim is
+    carried backward into an earlier report.
+    """
+    if not isinstance(cutoffs, tuple) or not cutoffs:
+        raise ValueError("cutoffs must be a non-empty tuple")
+    normalized = tuple(sorted(_aware_cutoff(value) for value in cutoffs))
+    if len(set(normalized)) != len(normalized):
+        raise ValueError("cutoffs must be unique")
+    reports = tuple(
+        compare_nba_efficiency_sources(
+            db,
+            provider=provider,
+            team_identity_pairs=team_identity_pairs,
+            cutoff=cutoff,
+            providers=providers,
+            lookback_days=lookback_days,
+            team_limit=team_limit,
+            league_limit=league_limit,
+            min_team_games=min_team_games,
+            min_league_games=min_league_games,
+        )
+        for cutoff in normalized
+    )
+    comparable = [
+        item for report in reports for item in report.teams if item.comparable
+    ]
+    off = [abs(item.offensive_rating_delta) for item in comparable]
+    defense = [abs(item.defensive_rating_delta) for item in comparable]
+    pace = [abs(item.pace_delta) for item in comparable]
+    league = [
+        report for report in reports
+        if report.league_offensive_rating_delta is not None
+        and report.league_pace_delta is not None
+    ]
+    requested = sum(report.requested_teams for report in reports)
+    return NBAEfficiencyShadowWindowReport(
+        provider=provider,
+        start=normalized[0],
+        end=normalized[-1],
+        requested_cutoffs=len(normalized),
+        completed_cutoffs=len(reports),
+        requested_team_observations=requested,
+        comparable_team_observations=len(comparable),
+        team_coverage=(len(comparable) / requested if requested else 0.0),
+        mean_absolute_offensive_delta=sum(off) / len(off) if off else None,
+        mean_absolute_defensive_delta=sum(defense) / len(defense) if defense else None,
+        mean_absolute_pace_delta=sum(pace) / len(pace) if pace else None,
+        comparable_league_cutoffs=len(league),
+        mean_absolute_league_offensive_delta=(
+            sum(abs(report.league_offensive_rating_delta) for report in league) / len(league)
+            if league else None
+        ),
+        mean_absolute_league_pace_delta=(
+            sum(abs(report.league_pace_delta) for report in league) / len(league)
+            if league else None
+        ),
+        cutoff_reports=reports,
+    )
