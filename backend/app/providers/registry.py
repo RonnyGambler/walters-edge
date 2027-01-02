@@ -185,6 +185,9 @@ class ProviderRegistry:
         self._lock = threading.Lock()
 
     def register(self, provider: BaseProvider) -> "ProviderRegistry":
+        # Propagate the exact same policy seam to nested legacy clients. Each
+        # adapter still resolves its own endpoint before cache/budget/HTTP.
+        provider.source_gate = self.source_gate
         self._providers.setdefault(provider.category, []).append(provider)
         return self
 
@@ -208,9 +211,11 @@ class ProviderRegistry:
         if not callable(self.source_gate):
             return _SourceAuthorization(False, reasons=("source_gate_not_configured",))
         try:
+            endpoint_resolver = getattr(provider, "endpoint_for", None)
+            endpoint = endpoint_resolver(category=category, params=dict(params)) if callable(endpoint_resolver) else None
             decision = self.source_gate(
-                provider=provider, category=category, params=dict(params),
-                intended_use=intended_use,
+                provider=provider, category=category, endpoint=endpoint,
+                params=dict(params), intended_use=intended_use,
             )
         except Exception as exc:  # noqa: BLE001 - policy errors fail closed
             logj("error", "provider_source_gate_error", provider=provider.name,
