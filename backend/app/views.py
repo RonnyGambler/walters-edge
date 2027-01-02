@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from . import cache
 from .ingest import ApiFootball, SourceError
 from .models import Match, OddsSnap, Prediction, RatingRec, Team, TeamStat, WeatherSnap
+from .providers import registry
 
 
 def _iso(d: Optional[dt.datetime]):
@@ -103,7 +104,7 @@ def h2h(db: Session, m: Match, n: int = 10) -> list:
         if data is None:
             try:
                 data = [{"date": x["date"].isoformat(), "home_api_id": x["home_api_id"], "hg": x["home_goals"], "ag": x["away_goals"],
-                         "home": x["home"], "away": x["away"], "status": x["status"]} for x in ApiFootball().h2h(home.api_id, away.api_id, n)]
+                         "home": x["home"], "away": x["away"], "status": x["status"]} for x in ApiFootball(source_gate=registry.source_gate).h2h(home.api_id, away.api_id, n)]
                 cache.set_json(key, data, 24 * 3600)
             except SourceError:
                 data = None
