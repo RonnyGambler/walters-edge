@@ -19,8 +19,16 @@ UTC = dt.timezone.utc
 
 
 def _utc(value: dt.datetime) -> dt.datetime:
+    """Validate caller-supplied cutoffs, which must carry an explicit timezone."""
     if not isinstance(value, dt.datetime) or value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("timestamps must be timezone-aware")
+    return value.astimezone(UTC)
+
+
+def _database_utc(value: dt.datetime) -> dt.datetime:
+    """Normalize persisted timestamps; SQLite drops DateTime timezone metadata."""
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
 
 
@@ -115,8 +123,8 @@ def load_canonical_nba_observation_pairs(
         if (
             first.opponent_provider_team_id != second.provider_team_id
             or second.opponent_provider_team_id != first.provider_team_id
-            or _utc(first.game_date) != _utc(second.game_date)
-            or _utc(first.observed_at) != _utc(second.observed_at)
+            or _database_utc(first.game_date) != _database_utc(second.game_date)
+            or _database_utc(first.observed_at) != _database_utc(second.observed_at)
             or first.normalizer_version != second.normalizer_version
         ):
             continue
@@ -129,7 +137,7 @@ def load_canonical_nba_observation_pairs(
             provider_game_id=provider_game_id,
             provider_home_team_id=first.provider_team_id,
             provider_away_team_id=second.provider_team_id,
-            identity_valid_at=_utc(first.game_date),
+            identity_valid_at=_database_utc(first.game_date),
             known_at=known_cutoff,
         )
         if identity.status != "verified" or identity.canonical_match_id is None:
@@ -139,8 +147,8 @@ def load_canonical_nba_observation_pairs(
             provider_game_id=provider_game_id,
             canonical_match_id=identity.canonical_match_id,
             canonical_team_ids=identity.canonical_team_ids,
-            observed_at=_utc(first.observed_at),
-            game_date=_utc(first.game_date),
+            observed_at=_database_utc(first.observed_at),
+            game_date=_database_utc(first.game_date),
             normalizer_version=first.normalizer_version,
             home_observation_id=first.id,
             away_observation_id=second.id,
