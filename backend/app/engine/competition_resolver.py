@@ -75,5 +75,6 @@ def resolve_live() -> dict:
     """Usa el cliente y la caché reales de la app (import perezoso para no cargar red en los tests)."""
     from .. import cache
     from ..ingest.api_football import ApiFootball
-    af = ApiFootball()
+    from ..providers import registry
+    af = ApiFootball(source_gate=registry.source_gate)
     return resolve_all(lambda p, q: af._get(p, q), cache.get_json, cache.set_json)
