@@ -31,3 +31,8 @@ The projection groups by provider game ID only after the query is restricted to 
 ## Integration boundary
 
 This is a separate read API only. Existing provider-scoped efficiency and league-baseline calculations are unchanged. No consumer is switched to canonical IDs until the projection is validated against representative historical coverage and exact-SHA CI. No backfill, provider call, credit spend, deployment, Cloudflare change, model activation, or stake change is part of this block.
+
+
+## Timestamp normalization
+
+Caller-supplied `as_of` and `known_at` cutoffs must remain timezone-aware. Timestamps read back from SQLite may be naive because SQLite drops timezone metadata for `DateTime(timezone=True)`; the projection interprets those persisted values as UTC, matching the existing identity-claim adapter contract. This keeps SQLite integration tests and PostgreSQL behavior aligned without weakening caller cutoff validation.
