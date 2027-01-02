@@ -6,7 +6,7 @@ or automatic legal approval is performed here.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.engine.provider_source_eligibility import (
     ProviderSourceContract,
@@ -163,3 +163,26 @@ class ProviderSourceCatalog:
         if not eligibility.eligible:
             return ProviderSourceResolution(False, "ineligible", eligibility.reasons, **metadata)
         return ProviderSourceResolution(True, "eligible", (), **metadata)
+
+    def registry_gate(self, scope_resolver):
+        """Adapt this immutable catalog snapshot to ProviderRegistry's gate contract.
+
+        scope_resolver(provider, category, params, intended_use) must return one
+        exact ProviderSourceRequest. No scope is inferred from provider names,
+        competition aliases, or adjacent sports.
+        """
+        if not callable(scope_resolver):
+            raise TypeError("scope_resolver must be callable")
+
+        def authorize(*, provider, category, params, intended_use):
+            request = scope_resolver(
+                provider=provider, category=category, params=dict(params),
+                intended_use=intended_use,
+            )
+            if not isinstance(request, ProviderSourceRequest):
+                raise TypeError("scope_resolver must return ProviderSourceRequest")
+            if request.category != category or request.intended_use != intended_use:
+                raise ValueError("resolved source scope does not match requested category/use")
+            return self.resolve(request, now=datetime.now(timezone.utc))
+
+        return authorize
