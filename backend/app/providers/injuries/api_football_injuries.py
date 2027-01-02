@@ -14,7 +14,11 @@ class ApiFootballInjuryProvider(BaseProvider):
     def __init__(self):
         self.inner = ApiFootballInjuries()
 
+    def endpoint_for(self, *, category: str, params: dict) -> str:
+        return "/injuries"
+
     def fetch(self, **_):
+        self.inner.source_gate = getattr(self, "source_gate", None)
         return self.inner.fetch()
 
     def normalize(self, raw, **_):
