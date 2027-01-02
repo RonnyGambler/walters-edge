@@ -174,11 +174,14 @@ class ProviderSourceCatalog:
         if not callable(scope_resolver):
             raise TypeError("scope_resolver must be callable")
 
-        def authorize(*, provider, category, params, intended_use):
-            request = scope_resolver(
-                provider=provider, category=category, params=dict(params),
-                intended_use=intended_use,
-            )
+        def authorize(*, provider, category, params, intended_use, endpoint=None):
+            scope = {
+                "provider": provider, "category": category, "params": dict(params),
+                "intended_use": intended_use,
+            }
+            if endpoint is not None:
+                scope["endpoint"] = endpoint
+            request = scope_resolver(**scope)
             if not isinstance(request, ProviderSourceRequest):
                 raise TypeError("scope_resolver must return ProviderSourceRequest")
             if request.category != category or request.intended_use != intended_use:
