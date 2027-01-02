@@ -55,14 +55,11 @@ def load_provider_identity_claim_events(
     if entity_type not in _PERSISTED_ENTITY_TYPES:
         raise ValueError("persisted provider identity entity_type must be team or game")
     cutoff = _utc_aware(known_at)
-    # SQLite stores timezone-aware DateTime values as naive UTC strings. Bind
-    # the cutoff in the same representation; otherwise the appended +00:00
-    # suffix sorts after an equal stored timestamp and breaks strict '<'.
-    database_cutoff = (
-        cutoff.replace(tzinfo=None)
-        if session.get_bind().dialect.name == "sqlite"
-        else cutoff
-    )
+    # Apply the bitemporal cutoff after loading the exact-key rows. SQLite's
+    # DateTime adapter serializes raw SQL inserts and SQLAlchemy-bound datetime
+    # values with different fractional-second formatting, so lexical SQL
+    # comparison can incorrectly include an event exactly at the cutoff.
+    # Normalize both sides to UTC and enforce strict ordering in Python.
     statement = (
         select(ProviderIdentityClaimEvent)
         .where(
@@ -70,7 +67,6 @@ def load_provider_identity_claim_events(
             ProviderIdentityClaimEvent.entity_type == entity_type,
             ProviderIdentityClaimEvent.provider == provider,
             ProviderIdentityClaimEvent.external_id == external_id,
-            ProviderIdentityClaimEvent.recorded_at < database_cutoff,
         )
         .order_by(
             ProviderIdentityClaimEvent.recorded_at,
@@ -80,6 +76,9 @@ def load_provider_identity_claim_events(
     rows = session.scalars(statement).all()
     events = []
     for row in rows:
+        recorded_at = _database_timestamp(row.recorded_at)
+        if recorded_at >= cutoff:
+            continue
         canonical_id = (
             row.canonical_team_id if entity_type == "team"
             else row.canonical_match_id
@@ -95,7 +94,7 @@ def load_provider_identity_claim_events(
             valid_to=(
                 _database_timestamp(row.valid_to) if row.valid_to is not None else None
             ),
-            recorded_at=_database_timestamp(row.recorded_at),
+            recorded_at=recorded_at,
             evidence_ref=row.evidence_ref,
             source=row.source,
             reviewer=row.reviewer,
