@@ -41,8 +41,7 @@ class CanonicalNBAObservationPair:
     observed_at: dt.datetime
     game_date: dt.datetime
     normalizer_version: str
-    home_observation_id: int
-    away_observation_id: int
+    observation_ids: tuple[int, int]
 
 
 def load_canonical_nba_observation_pairs(
@@ -150,8 +149,7 @@ def load_canonical_nba_observation_pairs(
             observed_at=_database_utc(first.observed_at),
             game_date=_database_utc(first.game_date),
             normalizer_version=first.normalizer_version,
-            home_observation_id=first.id,
-            away_observation_id=second.id,
+            observation_ids=(first.id, second.id),
         ))
 
     projected.sort(key=lambda item: (item.game_date, item.provider_game_id), reverse=True)
