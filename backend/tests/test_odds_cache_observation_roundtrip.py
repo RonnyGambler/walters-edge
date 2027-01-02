@@ -112,7 +112,7 @@ def test_cache_hit_preserves_typed_observations_and_executable_grouping():
 def test_legacy_cached_dto_without_observations_decodes_to_empty_list():
     store = MemoryStore()
     provider = StaticOddsProvider([fixture_match()])
-    registry = ProviderRegistry(store=store, sleep=lambda _: None)
+    registry = ProviderRegistry(store=store, sleep=lambda _: None, source_gate=test_source_gate)
     registry.register(provider)
     registry.call("odds", league="epl", hours=48)
 
