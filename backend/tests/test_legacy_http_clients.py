@@ -2,6 +2,7 @@
 import asyncio
 import datetime as dt
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import tests._shims  # noqa: F401
@@ -15,6 +16,16 @@ from app.ingest.base import (
     ProviderUnavailable,
 )
 from app.providers.http_clients import ApiFootballClient, OpenMeteoClient, TheOddsApiClient
+
+
+def allow_test_source(**kwargs):
+    return SimpleNamespace(
+        eligible=True,
+        source_id=f"test-source:{kwargs['provider'].name}",
+        catalog_version="test-catalog-v1",
+        contract_revision="test-contract-r1",
+        reasons=(),
+    )
 
 
 class FakeResponse:
@@ -51,7 +62,7 @@ class ApiFootballTypedClientTests(unittest.TestCase):
         def set_cache(k, value, ttl=0):
             store[k] = value
         http = FakeAsyncClient(response=response, error=error)
-        client = ApiFootballClient(cache=(get_cache, set_cache), client=http, key=key)
+        client = ApiFootballClient(cache=(get_cache, set_cache), client=http, key=key, source_gate=allow_test_source)
         client.spend = lambda **kwargs: budget
         return client, http, store
 
@@ -110,7 +121,7 @@ class ApiFootballTypedClientTests(unittest.TestCase):
         def broken_set(*args, **kwargs):
             raise RuntimeError("cache write failed")
         http = FakeAsyncClient(response=FakeResponse(payload={"response": []}))
-        client = ApiFootballClient(cache=(lambda key: None, broken_set), client=http, key="test-key")
+        client = ApiFootballClient(cache=(lambda key: None, broken_set), client=http, key="test-key", source_gate=allow_test_source)
         client.spend = lambda **kwargs: True
         with self.assertRaisesRegex(RuntimeError, "cache write failed"):
             asyncio.run(client.fixtures("2027-01-01"))
@@ -146,6 +157,7 @@ class ApiFootballTypedClientTests(unittest.TestCase):
             cache=(lambda k: store.get(k), lambda k, v, ttl=0: store.__setitem__(k, v)),
             client=http,
             key=key,
+            source_gate=allow_test_source,
         )
         client.spend = lambda **kwargs: budget
         return client, http, store
@@ -210,6 +222,7 @@ class OpenMeteoTypedClientTests(unittest.TestCase):
         client = OpenMeteoClient(
             cache=(lambda k: store.get(k), lambda k, v, ttl=0: store.__setitem__(k, v)),
             client=http,
+            source_gate=allow_test_source,
         )
         return client, http, store
 
