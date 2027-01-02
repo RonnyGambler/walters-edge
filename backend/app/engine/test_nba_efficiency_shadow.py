@@ -297,6 +297,7 @@ def test_claim_driven_shadow_discovers_verified_team_mappings():
         assert cutoff_report.report is not None
         assert cutoff_report.report.comparable_teams == 2
         assert report.team_coverage == pytest.approx(1.0)
+        assert report.verified_team_mapping_coverage == pytest.approx(1.0)
     finally:
         engine.dispose()
 
