@@ -171,3 +171,39 @@ def test_walk_forward_counts_target_pair_with_inconsistent_game_dates_as_invalid
         assert report.invalid_targets == 1
         assert report.skipped == 1
         assert report.games == ()
+
+
+
+def test_walk_forward_rejects_target_pairs_with_mixed_observation_timestamps():
+    with Session(_db()) as db:
+        _row(
+            db, 991, "A", "B", game_date=CUTOFF,
+            observed_at=CUTOFF + dt.timedelta(hours=2), points=110,
+        )
+        _row(
+            db, 991, "B", "A", game_date=CUTOFF,
+            observed_at=CUTOFF + dt.timedelta(hours=3), points=100,
+        )
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+        )
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 1
+
+
+def test_walk_forward_rejects_target_pairs_with_mixed_normalizer_versions():
+    with Session(_db()) as db:
+        _game(db, 992, CUTOFF)
+        row = db.query(NBATeamGameObservation).filter(
+            NBATeamGameObservation.provider_game_id == "992",
+            NBATeamGameObservation.provider_team_id == "B",
+        ).one()
+        row.normalizer_version = "v2"
+        db.flush()
+        report = evaluate_nba_walk_forward(
+            db, "test-provider", CUTOFF, CUTOFF + dt.timedelta(days=1),
+        )
+        assert report.evaluated == 0
+        assert report.invalid_targets == 1
+        assert report.skipped == 1

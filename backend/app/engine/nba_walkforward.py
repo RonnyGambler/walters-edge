@@ -121,7 +121,14 @@ def evaluate_nba_walk_forward(db, provider: str, start: dt.datetime, end: dt.dat
                 or a.provider_team_id == b.provider_team_id
                 or a.opponent_provider_team_id != b.provider_team_id
                 or b.opponent_provider_team_id != a.provider_team_id
-                or a.game_date != b.game_date
+                or _utc(a.game_date) != _utc(b.game_date)
+                # Target labels must be one coherent provider observation pair.
+                # Otherwise a correction from one side can be scored against an
+                # older opponent row even though the predictor is point-in-time.
+                or _utc(a.observed_at) != _utc(b.observed_at)
+                or not isinstance(a.normalizer_version, str)
+                or not a.normalizer_version.strip()
+                or a.normalizer_version != b.normalizer_version
                 or not isinstance(a.points, int) or isinstance(a.points, bool) or a.points <= 0
                 or not isinstance(b.points, int) or isinstance(b.points, bool) or b.points <= 0):
             invalid_targets += 1
