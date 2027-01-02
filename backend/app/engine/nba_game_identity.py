@@ -15,6 +15,7 @@ from .identity_crosswalk import IdentityRecord, resolve_identity
 class NBAGameIdentityResolution:
     status: str
     canonical_match_id: int | None = None
+    # Canonical team IDs aligned with (provider_home_team_id, provider_away_team_id).
     canonical_team_ids: tuple[int, int] | None = None
     reason: str | None = None
 
@@ -92,5 +93,5 @@ def resolve_nba_game_identity(
         return NBAGameIdentityResolution("conflict", reason="canonical_participants_mismatch")
     return NBAGameIdentityResolution(
         "verified", canonical_match_id=match_id,
-        canonical_team_ids=(home_id, away_id),
+        canonical_team_ids=(resolved_teams[0], resolved_teams[1]),
     )
