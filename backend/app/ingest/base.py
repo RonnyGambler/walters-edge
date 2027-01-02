@@ -87,3 +87,35 @@ class HttpClient:
 
         logj("warn", "http_failed", url=url, error=str(last_err))
         raise ProviderTransportError(str(last_err)) from last_err
+
+
+
+def require_source_eligibility(source_gate, *, provider, category: str, endpoint: str,
+                              params: Optional[dict] = None, intended_use: str = "derived_data"):
+    """Fail closed before any direct adapter cache, budget, or HTTP side effect."""
+    if not callable(source_gate):
+        raise ProviderUnavailable(f"{getattr(provider, 'name', 'provider')}: source eligibility gate is not configured")
+    try:
+        decision = source_gate(
+            provider=provider, category=category, endpoint=endpoint,
+            params=dict(params or {}), intended_use=intended_use,
+        )
+    except Exception as exc:  # noqa: BLE001 - policy errors fail closed
+        raise ProviderUnavailable(
+            f"{getattr(provider, 'name', 'provider')}: source eligibility check failed"
+        ) from exc
+    if not getattr(decision, "eligible", False):
+        reasons = getattr(decision, "reasons", ()) or ("source_not_eligible",)
+        raise ProviderUnavailable(
+            f"{getattr(provider, 'name', 'provider')}: source is not eligible ({'; '.join(reasons)})"
+        )
+    metadata = (
+        getattr(decision, "source_id", None),
+        getattr(decision, "catalog_version", None),
+        getattr(decision, "contract_revision", None),
+    )
+    if not all(isinstance(value, str) and value.strip() for value in metadata):
+        raise ProviderUnavailable(
+            f"{getattr(provider, 'name', 'provider')}: source audit metadata is incomplete"
+        )
+    return decision
