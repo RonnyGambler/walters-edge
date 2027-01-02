@@ -452,21 +452,31 @@ def evaluate_nba_efficiency_shadow_from_claims(
         raise ValueError("provider must be a non-empty string")
     if not isinstance(cutoffs, tuple) or not cutoffs:
         raise ValueError("cutoffs must be a non-empty tuple")
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(team_limit, "team_limit")
+    _positive_int(league_limit, "league_limit")
+    _positive_int(min_team_games, "min_team_games")
+    _positive_int(min_league_games, "min_league_games")
     normalized = tuple(sorted(_aware_cutoff(value) for value in cutoffs))
     if len(set(normalized)) != len(normalized):
         raise ValueError("cutoffs must be unique")
 
-    provider_team_ids = tuple(sorted(
-        value for value in db.scalars(
-            select(NBATeamGameObservation.provider_team_id)
-            .where(NBATeamGameObservation.provider == provider)
-            .distinct()
-        ).all()
-        if isinstance(value, str) and value.strip()
-    ))
-
     cutoff_reports = []
     for cutoff in normalized:
+        since = cutoff - dt.timedelta(days=lookback_days)
+        provider_team_ids = tuple(sorted(
+            value for value in db.scalars(
+                select(NBATeamGameObservation.provider_team_id)
+                .where(
+                    NBATeamGameObservation.provider == provider,
+                    NBATeamGameObservation.game_date >= since,
+                    NBATeamGameObservation.game_date < cutoff,
+                    NBATeamGameObservation.observed_at < cutoff,
+                )
+                .distinct()
+            ).all()
+            if isinstance(value, str) and value.strip()
+        ))
         verified: list[tuple[str, int]] = []
         unresolved: list[str] = []
         conflicting: list[str] = []
