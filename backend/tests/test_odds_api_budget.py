@@ -2,12 +2,20 @@
 import asyncio
 import datetime as dt
 import pytest
+from types import SimpleNamespace
 import tests._shims  # noqa: F401
 
 from app.config import settings
 from app.ingest.base import SourceError
 from app.ingest.odds_api import spend_odds_credits
 from app.providers.http_clients import TheOddsApiClient
+
+
+def allow_test_source(**kwargs):
+    return SimpleNamespace(
+        eligible=True, source_id="test-odds-source", catalog_version="test-v1",
+        contract_revision="test-r1", reasons=(),
+    )
 
 
 def test_odds_api_adapters_share_monthly_and_daily_counters(monkeypatch):
@@ -102,6 +110,7 @@ def test_provider_cache_key_never_contains_api_secret():
         cache=(lambda key: cache_store.get(key), lambda key, value, ttl=0: cache_store.__setitem__(key, value)),
         client=FakeHttp(),
         key="api-secret-value",
+        source_gate=allow_test_source,
     )
     result = asyncio.run(client.get("/sports", {"apiKey": "api-secret-value"}, "sports"))
     assert result == [{"key": "sport"}]

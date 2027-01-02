@@ -31,9 +31,41 @@ class Base:
     base = ""
     budget = None
 
-    def __init__(self, cache=None, client=None, timeout=12.0, key=None):
+    def __init__(self, cache=None, client=None, timeout=12.0, key=None, source_gate=None):
         self.cg, self.cs = cache if cache else _cache()
         self.client, self.timeout, self._key = client, timeout, key
+        self.source_gate = source_gate
+
+    def _authorize_source(self, path, params, kind):
+        if not callable(self.source_gate):
+            raise ProviderUnavailable(f"{self.name}: source eligibility gate is not configured")
+        try:
+            decision = self.source_gate(
+                provider=self, category=kind, endpoint=path,
+                params=dict(params or {}), intended_use="derived_data",
+            )
+        except Exception as exc:  # noqa: BLE001 - policy errors fail closed
+            raise ProviderUnavailable(f"{self.name}: source eligibility check failed") from exc
+        if not getattr(decision, "eligible", False):
+            reasons = getattr(decision, "reasons", ()) or ("source_not_eligible",)
+            raise ProviderUnavailable(f"{self.name}: source is not eligible ({'; '.join(reasons)})")
+        metadata = {
+            "source_id": getattr(decision, "source_id", None),
+            "catalog_version": getattr(decision, "catalog_version", None),
+            "contract_revision": getattr(decision, "contract_revision", None),
+        }
+        if not all(isinstance(value, str) and value.strip() for value in metadata.values()):
+            raise ProviderUnavailable(f"{self.name}: source audit metadata is incomplete")
+        return metadata
+
+    def _cached_payload(self, key, metadata):
+        hit = self.cg(key)
+        if not isinstance(hit, dict) or hit.get("__wolfedge_source_cache_v1__") != metadata:
+            return None
+        return hit.get("payload")
+
+    def _store_payload(self, key, payload, metadata, ttl):
+        self.cs(key, {"__wolfedge_source_cache_v1__": metadata, "payload": payload}, ttl)
 
     def key(self):
         return self._key if self._key is not None else ""
@@ -57,11 +89,12 @@ class Base:
         return True
 
     async def get(self, path, params, kind, url=None):
-        # No persistir claves/tokens de query string dentro de las claves de Redis/PostgreSQL.
+        # Eligibility precedes cache access and budget reservation.
+        authorization = self._authorize_source(path, params, kind)
         payload = json.dumps({"path": path, "params": params or {}}, sort_keys=True, default=str, separators=(",", ":"))
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
         ck = f"http:{self.name}:{digest}"
-        hit = self.cg(ck)
+        hit = self._cached_payload(ck, authorization)
         if hit is not None:
             return hit
         if not self.spend(path=path, params=params, kind=kind):
@@ -81,15 +114,16 @@ class Base:
             return None
         if isinstance(j, dict) and j.get("errors"):
             return None
-        self.cs(ck, j, TTL[kind])
+        self._store_payload(ck, j, authorization, TTL[kind])
         return j
 
     async def get_typed(self, path, params, kind, url=None):
-        """Strict request path for callers where None must not hide source failures."""
+        """Strict request path; eligibility precedes cache and budget side effects."""
+        authorization = self._authorize_source(path, params, kind)
         payload = json.dumps({"path": path, "params": params or {}}, sort_keys=True, default=str, separators=(",", ":"))
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
         ck = f"http:{self.name}:{digest}"
-        hit = self.cg(ck)
+        hit = self._cached_payload(ck, authorization)
         if hit is not None:
             return hit
         if not self.spend(path=path, params=params, kind=kind):
@@ -116,7 +150,7 @@ class Base:
             raise ProviderResponseError(f"{self.name}: invalid JSON response: {exc}") from exc
         if isinstance(data, dict) and data.get("errors"):
             raise ProviderResponseError(f"{self.name}: API response contains errors")
-        self.cs(ck, data, TTL[kind])
+        self._store_payload(ck, data, authorization, TTL[kind])
         return data
 
     def out(self, data, ok=True):
