@@ -123,6 +123,9 @@ def test_soc_injury_fetch_reports_sanitizes_malformed_provider_values(monkeypatc
     from app.ingest import injuries as injury_module
 
     class FakeApiFootball:
+        def __init__(self, *args, **kwargs):
+            pass
+
         def injuries_on(self, league, date):
             return [{
                 "team_api_id": 39,
