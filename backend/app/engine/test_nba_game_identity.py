@@ -96,3 +96,10 @@ def test_rejects_duplicate_provider_participant_ids():
 def test_requires_timezone_aware_as_of():
     with pytest.raises(ValueError, match="timezone-aware"):
         resolve(as_of=datetime(2026, 12, 1))
+
+
+def test_resolves_all_identities_from_one_shot_record_iterable():
+    result = resolve((row for row in records()))
+    assert result.status == "verified"
+    assert result.canonical_match_id == 90
+    assert result.canonical_team_ids == (10, 20)
