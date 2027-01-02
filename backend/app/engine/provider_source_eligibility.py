@@ -96,7 +96,7 @@ def evaluate_provider_source(
 
     for field in _RIGHTS:
         value = getattr(source, field)
-        if value not in (True, False, None):
+        if value is not None and type(value) is not bool:
             reasons.append(f"invalid_{field}")
         elif value is not True and field in (
             "commercial_allowed", "betting_allowed", "upstream_rights_cleared"
