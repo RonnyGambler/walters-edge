@@ -15,7 +15,7 @@ UTC = dt.timezone.utc
 CUTOFF = dt.datetime(2026, 12, 29, 12, tzinfo=UTC)
 
 
-def _seed(session, games=6, team_a_status="verified"):
+def _seed(session, games=6, team_a_status="verified", unresolved_game_index=None):
     session.add_all([
         Team(id=1, sport="NBA", name="Canonical A", short="CA", roof=""),
         Team(id=2, sport="NBA", name="Canonical B", short="CB", roof=""),
@@ -50,10 +50,12 @@ def _seed(session, games=6, team_a_status="verified"):
         ))
         session.add(ProviderIdentityClaimEvent(
             event_id=f"game-{index}", sport="NBA", entity_type="game",
-            provider="feed-a", external_id=game_id, status="verified",
+            provider="feed-a", external_id=game_id,
+            status=("unresolved" if index == unresolved_game_index else "verified"),
             valid_from=game_date - dt.timedelta(days=1), valid_to=None,
             recorded_at=game_date - dt.timedelta(hours=1),
-            canonical_team_id=None, canonical_match_id=match_id,
+            canonical_team_id=None,
+            canonical_match_id=None if index == unresolved_game_index else match_id,
             evidence_ref="sha256:" + "c" * 64, source="test",
         ))
         for team, opponent, points in (
@@ -95,7 +97,7 @@ def test_shadow_comparison_reports_zero_deltas_for_equivalent_sources():
         assert report.comparable_teams == 2
         assert report.provider_missing_teams == 0
         assert report.canonical_missing_teams == 0
-        assert all(item.comparable for item in report.teams)
+        assert all(item.comparable and item.same_game_population for item in report.teams)
         assert report.mean_absolute_offensive_delta == pytest.approx(0)
         assert report.mean_absolute_defensive_delta == pytest.approx(0)
         assert report.mean_absolute_pace_delta == pytest.approx(0)
@@ -157,6 +159,7 @@ def test_shadow_comparison_uses_same_strict_cutoff_for_late_corrections():
     {"team_identity_pairs": (("opaque-a", 1), ("opaque-a", 2))},
     {"team_identity_pairs": (("opaque-a", True),)},
     {"providers": ()},
+    {"providers": ("feed-a", "feed-b")},
 ])
 def test_shadow_comparison_rejects_ambiguous_or_invalid_inputs(kwargs):
     engine = create_engine("sqlite:///:memory:")
@@ -245,5 +248,26 @@ def test_shadow_window_rejects_empty_or_duplicate_cutoffs(cutoffs):
                     min_team_games=1,
                     min_league_games=1,
                 )
+    finally:
+        engine.dispose()
+
+
+def test_shadow_comparison_withholds_deltas_when_game_populations_differ():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    try:
+        with Session(engine) as session:
+            _seed(session, unresolved_game_index=0)
+            report = _run(session)
+        assert report.provider_missing_teams == 0
+        assert report.canonical_missing_teams == 0
+        assert report.comparable_teams == 0
+        for team in report.teams:
+            assert team.provider_games == 6
+            assert team.canonical_games == 5
+            assert team.same_game_population is False
+            assert team.comparable is False
+            assert team.offensive_rating_delta is None
+            assert team.provider_only_games
     finally:
         engine.dispose()
