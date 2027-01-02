@@ -6,7 +6,7 @@ This block prepares the first real-history comparison without wiring the canonic
 
 ## Identity selection
 
-- The runner discovers provider team IDs from existing NBA observation rows for one exact provider.
+- The runner discovers provider team IDs from existing NBA observation rows for one exact provider, scoped to each cutoff's lookback window and strict observation cutoff.
 - At every requested historical cutoff it independently resolves each team identity using both identity-valid time and known-at time equal to that cutoff.
 - Only unique verified provider-team to canonical-team mappings are included.
 - Unresolved, conflicting, revoked and duplicate canonical mappings are reported and excluded.
