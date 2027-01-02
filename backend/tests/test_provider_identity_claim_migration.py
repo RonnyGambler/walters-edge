@@ -8,6 +8,12 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.orm import Session
+
+from app.engine.provider_identity_claim_store import (
+    load_provider_identity_claim_events,
+    resolve_provider_identity_claim,
+)
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[1] / "alembic" / "versions"
@@ -196,3 +202,57 @@ def test_downgrade_removes_table_and_triggers(db):
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger' "
             "AND name LIKE 'trg_provider_identity_claim_events_%'"
         )) == 0
+
+
+
+def test_read_adapter_loads_all_competing_claims_without_sql_winner(db):
+    with db.begin() as connection:
+        _insert(connection)
+        _insert(
+            connection, event_id="event-0002", canonical_team_id=2,
+            recorded_at=NOW + dt.timedelta(minutes=1),
+        )
+    known_at = (NOW + dt.timedelta(minutes=2)).replace(tzinfo=dt.timezone.utc)
+    identity_valid_at = NOW.replace(tzinfo=dt.timezone.utc)
+    with Session(db) as session:
+        events = load_provider_identity_claim_events(
+            session, sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-team-01", known_at=known_at,
+        )
+        resolution = resolve_provider_identity_claim(
+            session, sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-team-01", identity_valid_at=identity_valid_at,
+            known_at=known_at,
+        )
+    assert [event.canonical_id for event in events] == [1, 2]
+    assert resolution.status == "conflict"
+    assert resolution.candidate_ids == (1, 2)
+
+
+def test_read_adapter_applies_strict_recorded_at_cutoff(db):
+    with db.begin() as connection:
+        _insert(connection)
+    exact_cutoff = NOW.replace(tzinfo=dt.timezone.utc)
+    with Session(db) as session:
+        hidden = load_provider_identity_claim_events(
+            session, sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-team-01", known_at=exact_cutoff,
+        )
+        visible = resolve_provider_identity_claim(
+            session, sport="NBA", entity_type="team", provider="feed-a",
+            external_id="opaque-team-01", identity_valid_at=exact_cutoff,
+            known_at=exact_cutoff + dt.timedelta(seconds=1),
+        )
+    assert hidden == ()
+    assert visible.status == "verified"
+    assert visible.canonical_id == 1
+
+
+def test_read_adapter_rejects_unpersisted_player_claims(db):
+    with Session(db) as session:
+        with pytest.raises(ValueError, match="must be team or game"):
+            load_provider_identity_claim_events(
+                session, sport="NBA", entity_type="player", provider="feed-a",
+                external_id="opaque-player-01",
+                known_at=NOW.replace(tzinfo=dt.timezone.utc),
+            )
