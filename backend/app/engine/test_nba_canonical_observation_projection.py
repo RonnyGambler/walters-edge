@@ -77,15 +77,15 @@ def test_projection_emits_verified_canonical_pair_with_provenance():
                 session, provider="feed-a", as_of=AS_OF, known_at=KNOWN_AT,
             )
             after = session.query(NBATeamGameObservation).count()
+            source_team_by_id = {
+                row.id: row.provider_team_id
+                for row in session.query(NBATeamGameObservation).all()
+            }
         assert len(result) == 1
         pair = result[0]
         assert pair.canonical_match_id == 10
         # IDs align with observation_ids in deterministic provider-team-ID order.
         assert pair.canonical_team_ids == (2, 1)
-        source_team_by_id = {
-            row.id: row.provider_team_id
-            for row in session.query(NBATeamGameObservation).all()
-        }
         assert tuple(source_team_by_id[row_id] for row_id in pair.observation_ids) == (
             "provider-away", "provider-home",
         )
