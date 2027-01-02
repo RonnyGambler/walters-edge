@@ -249,7 +249,7 @@ class ProviderRegistry:
             for p in providers
         }
 
-        hit = self.store.get_json(key)
+        hit = self.store.get_json(key) if any(item.eligible for item in authorizations.values()) else None
         if hit:
             age = max(0, int(time.time() - hit.get("at", 0)))
             cached_provider = hit.get("provider")
