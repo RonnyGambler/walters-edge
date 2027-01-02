@@ -27,6 +27,8 @@ The projection groups by provider game ID only after the query is restricted to 
 - Unresolved team identity is rejected.
 - Strict observation `known_at` cutoff is enforced.
 - Same opaque IDs from another provider cannot borrow the first provider's identity claims.
+- A latest non-final correction does not resurrect an older final observation.
+- Source observation provenance is orientation-neutral because the source model has no home/away field.
 
 ## Integration boundary
 
