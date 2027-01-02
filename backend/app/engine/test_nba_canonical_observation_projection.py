@@ -1,5 +1,7 @@
 import datetime as dt
 
+import pytest
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -172,5 +174,31 @@ def test_provider_namespace_isolation_for_same_opaque_ids():
                 session, provider="feed-b", as_of=AS_OF, known_at=KNOWN_AT,
             )
         assert result == ()
+    finally:
+        engine.dispose()
+
+
+def test_projection_rejects_naive_as_of_cutoff():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            with pytest.raises(ValueError, match="timezone-aware"):
+                load_canonical_nba_observation_pairs(
+                    session, provider="feed-a", as_of=AS_OF.replace(tzinfo=None),
+                    known_at=KNOWN_AT,
+                )
+    finally:
+        engine.dispose()
+
+
+def test_projection_rejects_naive_known_at_cutoff():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            with pytest.raises(ValueError, match="timezone-aware"):
+                load_canonical_nba_observation_pairs(
+                    session, provider="feed-a", as_of=AS_OF,
+                    known_at=KNOWN_AT.replace(tzinfo=None),
+                )
     finally:
         engine.dispose()
