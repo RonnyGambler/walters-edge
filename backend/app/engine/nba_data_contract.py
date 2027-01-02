@@ -124,7 +124,8 @@ def paired_games(rows: list[NBATeamGame], *, as_of: dt.datetime) -> list[tuple[N
         a, b = game_rows
         if (a.provider_team_id != b.opponent_provider_team_id
                 or b.provider_team_id != a.opponent_provider_team_id
-                or _aware(a.game_date, "game_date") != _aware(b.game_date, "game_date")):
+                or _aware(a.game_date, "game_date") != _aware(b.game_date, "game_date")
+                or _aware(a.observed_at, "observed_at") != _aware(b.observed_at, "observed_at")):
             continue
         try:
             estimated_possessions(a)

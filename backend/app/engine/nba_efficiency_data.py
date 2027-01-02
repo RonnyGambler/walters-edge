@@ -129,7 +129,8 @@ def load_nba_team_efficiency(db, provider: str, provider_team_id: str,
         if (first.opponent_provider_team_id != second.provider_team_id
                 or second.opponent_provider_team_id != first.provider_team_id):
             continue
-        if first.game_date != second.game_date:
+        if (first.game_date != second.game_date
+                or _utc(first.observed_at) != _utc(second.observed_at)):
             continue
         if not all(_nonnegative_int(row.points, "points") and row.points > 0
                    for row in pair):
@@ -256,7 +257,8 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
             continue
         if (first.opponent_provider_team_id != second.provider_team_id
                 or second.opponent_provider_team_id != first.provider_team_id
-                or first.game_date != second.game_date):
+                or first.game_date != second.game_date
+                or _utc(first.observed_at) != _utc(second.observed_at)):
             continue
         if not all(_nonnegative_int(row.points, "points") and row.points > 0
                    for row in pair):
@@ -283,6 +285,161 @@ def load_nba_league_efficiency(db, provider: str, cutoff: dt.datetime, *,
         offensive_rating=offensive,
         pace=pace,
         game_ids=tuple(item[0] for item in eligible),
+        normalizer_versions=tuple(sorted({
+            row.normalizer_version for item in eligible for row in item[1:3]
+        })),
+    )
+
+
+@dataclass(frozen=True)
+class CanonicalNBATeamEfficiency:
+    """Team efficiency derived only from verified canonical NBA observations."""
+    canonical_team_id: int
+    as_of: dt.datetime
+    games: int
+    offensive_rating: float
+    defensive_rating: float
+    pace: float
+    match_ids: tuple[int, ...]
+    providers: tuple[str, ...]
+    normalizer_versions: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class CanonicalNBALeagueEfficiency:
+    """League baseline derived only from verified canonical NBA observations."""
+    as_of: dt.datetime
+    games: int
+    offensive_rating: float
+    pace: float
+    match_ids: tuple[int, ...]
+    providers: tuple[str, ...]
+    normalizer_versions: tuple[str, ...]
+
+
+def _canonical_pairs_and_rows(db, cutoff: dt.datetime, *, providers: tuple[str, ...],
+                              lookback_days: int, limit: int):
+    """Resolve canonical pairs at one historical information cutoff."""
+    from sqlalchemy import select
+    from ..models import NBATeamGameObservation
+    from .nba_canonical_observation_projection import load_canonical_nba_observation_pairs
+
+    if (not isinstance(providers, (tuple, list)) or not providers
+            or any(not isinstance(value, str) or not value.strip() for value in providers)):
+        raise ValueError("at least one explicit provider is required")
+    rows_by_id = {}
+    projected = []
+    for provider in providers:
+        pairs = load_canonical_nba_observation_pairs(
+            db, provider=provider, as_of=cutoff, known_at=cutoff,
+            lookback_days=lookback_days, limit=limit,
+        )
+        ids = [row_id for pair in pairs for row_id in pair.observation_ids]
+        if not ids:
+            continue
+        rows = db.scalars(
+            select(NBATeamGameObservation).where(
+                NBATeamGameObservation.id.in_(ids),
+                NBATeamGameObservation.provider == provider,
+            )
+        ).all()
+        provider_rows = {row.id: row for row in rows}
+        for pair in pairs:
+            if any(row_id not in provider_rows for row_id in pair.observation_ids):
+                continue
+            first, second = (provider_rows[row_id] for row_id in pair.observation_ids)
+            projected.append((pair, first, second))
+    # Same canonical match may be present in more than one provider. Keep one
+    # deterministic provider-scoped source, never blend duplicate game rows.
+    by_match = {}
+    for item in sorted(projected, key=lambda item: (item[0].canonical_match_id, item[0].provider)):
+        by_match.setdefault(item[0].canonical_match_id, item)
+    return sorted(by_match.values(), key=lambda item: item[0].game_date, reverse=True)
+
+
+def load_canonical_nba_team_efficiency(
+    db, canonical_team_id: int, cutoff: dt.datetime, *,
+    providers: tuple[str, ...], lookback_days: int = 420,
+    limit: int = 20, min_games: int = 5,
+) -> CanonicalNBATeamEfficiency | None:
+    """Calculate a canonical team's pregame ratings from verified historical pairs.
+
+    Provider claims and observations must both have been known strictly before
+    cutoff. Cross-provider duplicate matches are counted once, using a stable
+    provider ordering rather than combining potentially different box scores.
+    """
+    if isinstance(canonical_team_id, bool) or not isinstance(canonical_team_id, int) or canonical_team_id < 1:
+        raise ValueError("canonical_team_id must be a positive integer")
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(limit, "limit")
+    _positive_int(min_games, "min_games")
+    target = _utc(cutoff)
+    games = []
+    for pair, first, second in _canonical_pairs_and_rows(
+        db, target, providers=providers, lookback_days=lookback_days, limit=500,
+    ):
+        if canonical_team_id == pair.canonical_team_ids[0]:
+            own, opponent = first, second
+        elif canonical_team_id == pair.canonical_team_ids[1]:
+            own, opponent = second, first
+        else:
+            continue
+        own_poss, opponent_poss = _possessions(own), _possessions(opponent)
+        if own_poss is None or opponent_poss is None or not _nonnegative_int(own.points, "points") or not _nonnegative_int(opponent.points, "points") or own.points <= 0 or opponent.points <= 0:
+            continue
+        games.append((pair, own, opponent, own_poss, opponent_poss))
+    games = games[:limit]
+    if len(games) < min_games:
+        return None
+    count = len(games)
+    offensive = sum(item[1].points / item[3] * 100.0 for item in games) / count
+    defensive = sum(item[2].points / item[4] * 100.0 for item in games) / count
+    pace = sum((item[3] + item[4]) / 2.0 for item in games) / count
+    if not all(math.isfinite(value) and value > 0 for value in (offensive, defensive, pace)):
+        return None
+    return CanonicalNBATeamEfficiency(
+        canonical_team_id=canonical_team_id, as_of=target, games=count,
+        offensive_rating=offensive, defensive_rating=defensive, pace=pace,
+        match_ids=tuple(item[0].canonical_match_id for item in games),
+        providers=tuple(sorted({item[0].provider for item in games})),
+        normalizer_versions=tuple(sorted({
+            row.normalizer_version for item in games for row in item[1:3]
+        })),
+    )
+
+
+def load_canonical_nba_league_efficiency(
+    db, cutoff: dt.datetime, *, providers: tuple[str, ...],
+    lookback_days: int = 420, limit: int = 500, min_games: int = 30,
+) -> CanonicalNBALeagueEfficiency | None:
+    """Calculate a weighted league baseline from verified canonical game pairs."""
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(limit, "limit")
+    _positive_int(min_games, "min_games")
+    target = _utc(cutoff)
+    games = _canonical_pairs_and_rows(
+        db, target, providers=providers, lookback_days=lookback_days, limit=limit,
+    )[:limit]
+    eligible = []
+    for pair, first, second in games:
+        first_poss, second_poss = _possessions(first), _possessions(second)
+        if first_poss is None or second_poss is None:
+            continue
+        if not _nonnegative_int(first.points, "points") or not _nonnegative_int(second.points, "points") or first.points <= 0 or second.points <= 0:
+            continue
+        eligible.append((pair, first, second, first_poss, second_poss))
+    if len(eligible) < min_games:
+        return None
+    total_points = sum(item[1].points + item[2].points for item in eligible)
+    total_possessions = sum(item[3] + item[4] for item in eligible)
+    offensive = total_points / total_possessions * 100.0
+    pace = sum((item[3] + item[4]) / 2.0 for item in eligible) / len(eligible)
+    if not all(math.isfinite(value) and value > 0 for value in (offensive, pace)):
+        return None
+    return CanonicalNBALeagueEfficiency(
+        as_of=target, games=len(eligible), offensive_rating=offensive, pace=pace,
+        match_ids=tuple(item[0].canonical_match_id for item in eligible),
+        providers=tuple(sorted({item[0].provider for item in eligible})),
         normalizer_versions=tuple(sorted({
             row.normalizer_version for item in eligible for row in item[1:3]
         })),

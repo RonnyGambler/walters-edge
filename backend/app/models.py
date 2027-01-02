@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import Optional
 
-from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, UniqueConstraint, text
+from sqlalchemy import JSON, Boolean, CheckConstraint, DateTime, Float, ForeignKey, ForeignKeyConstraint, Index, Integer, Numeric, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -486,3 +486,72 @@ class PersistedOddsObservation(Base):
     odds_decimal: Mapped[float] = mapped_column(Numeric(12, 6), nullable=False)
     observation_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), default=now, nullable=False)
+
+
+class ProviderIdentityClaimEvent(Base):
+    """Append-only, bitemporal provider identity claim for teams and games."""
+    __tablename__ = "provider_identity_claim_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "event_id", "sport", "entity_type", "provider", "external_id",
+            name="uq_provider_identity_event_key",
+        ),
+        ForeignKeyConstraint(
+            ["supersedes_event_id", "sport", "entity_type", "provider", "external_id"],
+            ["provider_identity_claim_events.event_id",
+             "provider_identity_claim_events.sport",
+             "provider_identity_claim_events.entity_type",
+             "provider_identity_claim_events.provider",
+             "provider_identity_claim_events.external_id"],
+            name="fk_provider_identity_supersedes_same_key",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("entity_type IN ('team', 'game')", name="ck_provider_identity_entity_type"),
+        CheckConstraint(
+            "status IN ('verified', 'unresolved', 'conflict', 'revoked')",
+            name="ck_provider_identity_status",
+        ),
+        CheckConstraint(
+            "length(trim(sport)) > 0 AND length(trim(provider)) > 0 "
+            "AND length(trim(external_id)) > 0 AND length(trim(evidence_ref)) > 0 "
+            "AND length(trim(source)) > 0",
+            name="ck_provider_identity_required_text",
+        ),
+        CheckConstraint(
+            "valid_to IS NULL OR valid_to > valid_from",
+            name="ck_provider_identity_valid_interval",
+        ),
+        CheckConstraint(
+            "(status = 'verified' AND entity_type = 'team' "
+            "AND canonical_team_id IS NOT NULL AND canonical_match_id IS NULL) OR "
+            "(status = 'verified' AND entity_type = 'game' "
+            "AND canonical_team_id IS NULL AND canonical_match_id IS NOT NULL) OR "
+            "(status IN ('unresolved', 'conflict', 'revoked') "
+            "AND canonical_team_id IS NULL AND canonical_match_id IS NULL)",
+            name="ck_provider_identity_typed_target",
+        ),
+        Index(
+            "ix_provider_identity_exact_key_time",
+            "sport", "entity_type", "provider", "external_id", "recorded_at",
+        ),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    sport: Mapped[str] = mapped_column(String(4), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    external_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    valid_from: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    valid_to: Mapped[Optional[dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    recorded_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    canonical_team_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("teams.id", ondelete="RESTRICT"), nullable=True,
+    )
+    canonical_match_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("matches.id", ondelete="RESTRICT"), nullable=True,
+    )
+    evidence_ref: Mapped[str] = mapped_column(String(200), nullable=False)
+    source: Mapped[str] = mapped_column(String(80), nullable=False)
+    reviewer: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    supersedes_event_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
