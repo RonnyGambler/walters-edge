@@ -46,11 +46,17 @@ Do not create a uniqueness rule that silently chooses one active mapping for an 
 
 A database constraint may reject malformed rows and duplicate event IDs, but must not erase legitimate conflicting evidence before the resolver sees it. The exact representation of conflict evidence and supersession chains must be settled before migration.
 
-### 3. Resolve games separately from teams
+### 3. Pure event-resolution contract added on the NBA identity branch
+
+`backend/app/engine/identity_claim_events.py` now defines a persistence-agnostic event contract with immutable `event_id`, exact provider namespace, one optional positive canonical target for verified claims, half-open identity-valid intervals, strict system visibility (`recorded_at < known_at`), evidence/source provenance, optional reviewer, and an explicit `supersedes_event_id` link. A successor is a complete replacement claim; it never edits its predecessor. A correction is invisible before its own `recorded_at`, so earlier `known_at` queries continue to see the predecessor. Missing parents, cross-key links, non-increasing recorded times, branching successors, duplicate event IDs for the exact key, and overlapping independent claims fail closed. Non-overlapping independent validity intervals are allowed.
+
+This is a pure contract only. The event ID still needs a database-wide unique constraint, and target-type integrity, FK behavior, concurrent writes, and a complete database adapter remain open work. No schema or persistence code is implied by this module.
+
+### 4. Resolve games separately from teams
 
 A provider game ID requires an explicit mapping to canonical `Match.id`; matching by date, score, venue, or team names is not sufficient. A game claim must also be checked against the two independently resolved canonical teams and the match's home/away participants (allowing orientation reversal only when explicitly represented by the provider event). A mismatch is a conflict, not an invitation to search for another match.
 
-### 4. Use two time axes
+### 5. Use two time axes
 
 For historical/as-of consumers, resolve with both:
 - `identity_valid_at`: when the mapping is true in the sports domain;
@@ -58,7 +64,7 @@ For historical/as-of consumers, resolve with both:
 
 Use half-open validity intervals `[valid_from, valid_to)` and strict `recorded_at < known_at`, matching existing resolver semantics. Never use today's roster or current crosswalk to rewrite what was knowable at a historical cutoff.
 
-### 5. Adapter and read-path behavior
+### 6. Adapter and read-path behavior
 
 The future adapter should:
 1. Load all claims for exact provider/sport/entity/external ID, including relevant supersession/revocation events.
