@@ -2,12 +2,29 @@
 import datetime as dt
 
 import pytest
+from types import SimpleNamespace
 import tests._shims  # noqa: F401
 
 from app.config import settings
 from app.ingest.api_football import ApiFootball
 from app.ingest.base import SourceError
 from app.providers.http_clients import ApiFootballClient
+
+
+def _allow_test_source(**kwargs):
+    return SimpleNamespace(
+        eligible=True, source_id="test-api-football-source",
+        catalog_version="test-catalog-v1", contract_revision="test-contract-r1",
+        reasons=(),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _explicit_source_gate_for_adapter_tests(monkeypatch):
+    original = ApiFootball.__init__
+    def construct(self, source_gate=None, source_name=None):
+        return original(self, source_gate=source_gate or _allow_test_source, source_name=source_name)
+    monkeypatch.setattr(ApiFootball, "__init__", construct)
 
 
 @pytest.fixture(autouse=True)
