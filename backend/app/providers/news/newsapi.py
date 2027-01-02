@@ -14,10 +14,17 @@ class NewsApiProvider(BaseProvider):
         self.api = NewsApi()
 
     def fetch(self, team: str, n: int = 15, **_):
+        self.api.source_gate = getattr(self, "source_gate", None)
         return self.api.headlines(team, n)
 
     def normalize(self, raw, **_):
         return raw
 
     def health_check(self) -> bool:
-        return isinstance(self.api.http.get("top-headlines", {"country": "us", "pageSize": 1}), dict)
+        return False
+
+# legacy methods replaced below
+    def _legacy_fetch(self, team: str, n: int = 15, **_):
+
+    def fetch(self, team: str, n: int = 15, **_):
+        return self.api.headlines(team, n)
