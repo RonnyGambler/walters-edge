@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.engine.provider_identity_claim_store import (
     load_provider_identity_claim_events,
     resolve_provider_identity_claim,
+    resolve_persisted_nba_game_identity,
 )
 
 MIGRATION_PATH = (
@@ -256,3 +257,70 @@ def test_read_adapter_rejects_unpersisted_player_claims(db):
                 external_id="opaque-player-01",
                 known_at=NOW.replace(tzinfo=dt.timezone.utc),
             )
+
+
+
+def _seed_verified_nba_game_claims(connection, *, away_target=2):
+    _insert(
+        connection, event_id="claim-home", external_id="provider-home",
+        canonical_team_id=1,
+    )
+    _insert(
+        connection, event_id="claim-away", external_id="provider-away",
+        canonical_team_id=away_target,
+    )
+    _insert(
+        connection, event_id="claim-game", entity_type="game",
+        external_id="provider-game", canonical_team_id=None,
+        canonical_match_id=10,
+    )
+
+
+def test_persisted_nba_projection_verifies_exact_game_and_team_pair(db):
+    with db.begin() as connection:
+        _seed_verified_nba_game_claims(connection)
+    with Session(db) as session:
+        result = resolve_persisted_nba_game_identity(
+            session, provider="feed-a", provider_game_id="provider-game",
+            provider_home_team_id="provider-home",
+            provider_away_team_id="provider-away",
+            identity_valid_at=(NOW + dt.timedelta(minutes=1)).replace(tzinfo=dt.timezone.utc),
+            known_at=(NOW + dt.timedelta(minutes=2)).replace(tzinfo=dt.timezone.utc),
+        )
+    assert result.status == "verified"
+    assert result.canonical_match_id == 10
+    assert result.canonical_team_ids == (1, 2)
+
+
+def test_persisted_nba_projection_accepts_reversed_participant_orientation(db):
+    with db.begin() as connection:
+        _seed_verified_nba_game_claims(connection)
+    with Session(db) as session:
+        result = resolve_persisted_nba_game_identity(
+            session, provider="feed-a", provider_game_id="provider-game",
+            provider_home_team_id="provider-away",
+            provider_away_team_id="provider-home",
+            identity_valid_at=(NOW + dt.timedelta(minutes=1)).replace(tzinfo=dt.timezone.utc),
+            known_at=(NOW + dt.timedelta(minutes=2)).replace(tzinfo=dt.timezone.utc),
+        )
+    assert result.status == "verified"
+    assert result.canonical_match_id == 10
+
+
+def test_persisted_nba_projection_rejects_participant_mismatch(db):
+    with db.begin() as connection:
+        connection.execute(text(
+            "INSERT INTO teams (id, sport, name, short, roof) "
+            "VALUES (3, 'NBA', 'Third', 'T', '')"
+        ))
+        _seed_verified_nba_game_claims(connection, away_target=3)
+    with Session(db) as session:
+        result = resolve_persisted_nba_game_identity(
+            session, provider="feed-a", provider_game_id="provider-game",
+            provider_home_team_id="provider-home",
+            provider_away_team_id="provider-away",
+            identity_valid_at=(NOW + dt.timedelta(minutes=1)).replace(tzinfo=dt.timezone.utc),
+            known_at=(NOW + dt.timedelta(minutes=2)).replace(tzinfo=dt.timezone.utc),
+        )
+    assert result.status == "conflict"
+    assert result.reason == "canonical_participants_mismatch"
