@@ -107,6 +107,8 @@ def load_canonical_nba_observation_pairs(
     for provider_game_id, pair in grouped.items():
         if len(pair) != 2:
             continue
+        # Keep observation provenance and resolved team IDs in one deterministic order.
+        pair.sort(key=lambda row: row.provider_team_id)
         first, second = pair
         if not all((
             first.provider_team_id,
