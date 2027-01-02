@@ -37,6 +37,9 @@ def test_soc_injury_adapter_preserves_provider_identity(monkeypatch):
     from app.ingest import injuries as injury_module
 
     class FakeApiFootball:
+        def __init__(self, *args, **kwargs):
+            pass
+
         def injuries_on(self, league, date):
             return [{
                 "team_api_id": 39,
@@ -69,7 +72,7 @@ def test_soc_injury_fetch_reports_preserves_empty_partial_and_error_scopes(monke
     from app.ingest import injuries as injury_module
 
     class FakeApiFootball:
-        def __init__(self):
+        def __init__(self, *args, **kwargs):
             self.calls = 0
 
         def injuries_on(self, league, date):
