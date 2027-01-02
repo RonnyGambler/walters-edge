@@ -166,7 +166,7 @@ def ingest_results(db: Session, bootstrap: bool = False, *, commit: bool = True)
             cache.mark_source(f"scores:{league}", True)
         except SourceError as e:
             cache.mark_source(f"scores:{league}", False, str(e))
-    af = ApiFootball()
+    af = ApiFootball(source_gate=registry.source_gate)
     today = dt.date.today()
     for league in ("epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"):
         try:
@@ -182,7 +182,7 @@ def ingest_results(db: Session, bootstrap: bool = False, *, commit: bool = True)
         except SourceError as e:
             cache.mark_source(f"results:{league}", False, str(e))
     if bootstrap:
-        sp = ApiSports()
+        sp = ApiSports(source_gate=registry.source_gate)
         for sport in ("NFL", "NBA", "MLB"):
             try:
                 for g in sp.finished_games(sport):
@@ -207,7 +207,7 @@ def _link_api_team(db: Session, team_id: int, api_id, city) -> None:
 
 def attach_fixtures(db: Session, *, commit: bool = True) -> None:
     """Fútbol: enlaza partidos próximos con su fixture de API-Football (ids de equipo, ciudad del estadio)."""
-    af, today = ApiFootball(), dt.date.today()
+    af, today = ApiFootball(source_gate=registry.source_gate), dt.date.today()
     for league in ("epl", "la_liga", "serie_a", "bundesliga", "ligue_1", "champions_league"):
         try:
             for fx in af.fixtures_between(league, today, today + dt.timedelta(days=4)):
@@ -226,7 +226,7 @@ def attach_fixtures(db: Session, *, commit: bool = True) -> None:
 
 def refresh_team_stats(db: Session, matches: list, *, commit: bool = True) -> None:
     """Últimos 10 partidos con xG/córners/tarjetas (fútbol). Respeta MAX_STAT_CALLS_PER_RUN."""
-    af, calls = ApiFootball(), 0
+    af, calls = ApiFootball(source_gate=registry.source_gate), 0
     teams = {t for m in matches if m.sport == "SOC" for t in (m.home_id, m.away_id)}
     for tid in teams:
         team = db.get(Team, tid)
