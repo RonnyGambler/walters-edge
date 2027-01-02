@@ -4,8 +4,6 @@ import json
 import os
 from ..config import settings
 from ..ingest.base import ProviderConfigurationError, ProviderResponseError, ProviderTransportError, ProviderUnavailable
-from dataclasses import dataclass
-from typing import Optional
 
 TTL = {"fixtures": 600, "leagues": 30 * 86400, "injuries": 7200, "players": 86400, "odds": 300, "sports": 86400, "weather": 21600, "geo": 90 * 86400, "xg": 86400}
 
