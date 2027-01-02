@@ -88,3 +88,11 @@ Start with only the primary key and the composite self-FK support key. Add an ex
 ## Explicit non-actions
 
 Migrations 0022/0023, the ORM model, and SQLite constraint tests are implemented on the PR branch; the clean-database PostgreSQL failure is being addressed by adding the missing core-table migration prerequisite. No provider read/write, backfill, credit spend, deployment, Cloudflare change, or model/stake activation has occurred. The migration remains subject to exact-SHA CI and review.
+
+## Read-only persistence adapter
+
+The read adapter in `backend/app/engine/provider_identity_claim_store.py` loads the complete exact-key history for one persisted entity and only rows with `recorded_at < known_at`. It does not apply a latest-row filter or choose a canonical winner in SQL. It converts typed team/game targets into the persistence-agnostic event shape and delegates all conflict, supersession, and validity-time decisions to `resolve_identity_claim_events`.
+
+SQLite does not preserve timezone metadata for `DateTime(timezone=True)`; the adapter treats naive values returned by SQLite as UTC because persistence writes are required to normalize timestamps to UTC. PostgreSQL aware timestamps are normalized to UTC. Player claims are rejected by this adapter until a canonical player registry exists.
+
+Adapter tests cover competing claims remaining visible, strict known-at cutoff, and rejection of player persistence.
