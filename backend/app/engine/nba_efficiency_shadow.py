@@ -1,0 +1,236 @@
+"""Diagnostic-only comparison of provider-scoped and canonical NBA efficiency.
+
+This module deliberately does not call the prediction model, score outcomes,
+change production readers, or emit betting recommendations. Both paths are
+evaluated at the same historical cutoff so differences and coverage gaps can
+be reviewed before any future integration.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import math
+from dataclasses import dataclass
+
+from .nba_efficiency_data import (
+    load_canonical_nba_league_efficiency,
+    load_canonical_nba_team_efficiency,
+    load_nba_league_efficiency,
+    load_nba_team_efficiency,
+)
+
+UTC = dt.timezone.utc
+
+
+def _aware_cutoff(value: dt.datetime) -> dt.datetime:
+    if (not isinstance(value, dt.datetime) or value.tzinfo is None
+            or value.utcoffset() is None):
+        raise ValueError("cutoff must be timezone-aware")
+    return value.astimezone(UTC)
+
+
+def _positive_int(value, name: str) -> None:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+
+
+@dataclass(frozen=True)
+class NBAEfficiencyTeamShadow:
+    provider_team_id: str
+    canonical_team_id: int
+    provider_games: int | None
+    canonical_games: int | None
+    provider_offensive_rating: float | None
+    canonical_offensive_rating: float | None
+    offensive_rating_delta: float | None
+    provider_defensive_rating: float | None
+    canonical_defensive_rating: float | None
+    defensive_rating_delta: float | None
+    provider_pace: float | None
+    canonical_pace: float | None
+    pace_delta: float | None
+    comparable: bool
+
+
+@dataclass(frozen=True)
+class NBAEfficiencyShadowReport:
+    provider: str
+    cutoff: dt.datetime
+    requested_teams: int
+    comparable_teams: int
+    provider_missing_teams: int
+    canonical_missing_teams: int
+    teams: tuple[NBAEfficiencyTeamShadow, ...]
+    provider_league_games: int | None
+    canonical_league_games: int | None
+    provider_league_offensive_rating: float | None
+    canonical_league_offensive_rating: float | None
+    league_offensive_rating_delta: float | None
+    provider_league_pace: float | None
+    canonical_league_pace: float | None
+    league_pace_delta: float | None
+    mean_absolute_offensive_delta: float | None
+    mean_absolute_defensive_delta: float | None
+    mean_absolute_pace_delta: float | None
+    diagnostic_only: bool = True
+    engine_version: str = "nba-efficiency-shadow-v1"
+
+
+def compare_nba_efficiency_sources(
+    db,
+    *,
+    provider: str,
+    team_identity_pairs: tuple[tuple[str, int], ...],
+    cutoff: dt.datetime,
+    providers: tuple[str, ...] | None = None,
+    lookback_days: int = 420,
+    team_limit: int = 20,
+    league_limit: int = 500,
+    min_team_games: int = 5,
+    min_league_games: int = 30,
+) -> NBAEfficiencyShadowReport:
+    """Compare both efficiency data paths at one as-of/known-at cutoff.
+
+    team_identity_pairs contains explicit, already-reviewed pairs of
+    (provider_team_id, canonical_team_id). No name matching or identity
+    resolution is attempted here. Missing samples are reported, not imputed.
+    """
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("provider must be a non-empty string")
+    target = _aware_cutoff(cutoff)
+    _positive_int(lookback_days, "lookback_days")
+    _positive_int(team_limit, "team_limit")
+    _positive_int(league_limit, "league_limit")
+    _positive_int(min_team_games, "min_team_games")
+    _positive_int(min_league_games, "min_league_games")
+    if not isinstance(team_identity_pairs, tuple) or not team_identity_pairs:
+        raise ValueError("team_identity_pairs must be a non-empty tuple")
+    if providers is None:
+        provider_scope = (provider,)
+    elif (not isinstance(providers, tuple) or not providers
+          or any(not isinstance(item, str) or not item.strip() for item in providers)):
+        raise ValueError("providers must be a non-empty tuple of provider names")
+    else:
+        provider_scope = providers
+    if provider not in provider_scope:
+        raise ValueError("providers must include the comparison provider")
+
+    provider_ids = []
+    canonical_ids = []
+    for item in team_identity_pairs:
+        if not isinstance(item, tuple) or len(item) != 2:
+            raise ValueError("each team identity pair must contain two values")
+        provider_team_id, canonical_team_id = item
+        if not isinstance(provider_team_id, str) or not provider_team_id.strip():
+            raise ValueError("provider team IDs must be non-empty strings")
+        if (isinstance(canonical_team_id, bool)
+                or not isinstance(canonical_team_id, int) or canonical_team_id < 1):
+            raise ValueError("canonical team IDs must be positive integers")
+        provider_ids.append(provider_team_id)
+        canonical_ids.append(canonical_team_id)
+    if len(set(provider_ids)) != len(provider_ids):
+        raise ValueError("provider team IDs must be unique")
+    if len(set(canonical_ids)) != len(canonical_ids):
+        raise ValueError("canonical team IDs must be unique")
+
+    comparisons = []
+    off_deltas = []
+    def_deltas = []
+    pace_deltas = []
+    provider_missing = 0
+    canonical_missing = 0
+    for provider_team_id, canonical_team_id in team_identity_pairs:
+        provider_data = load_nba_team_efficiency(
+            db, provider, provider_team_id, target,
+            lookback_days=lookback_days, limit=team_limit,
+            min_games=min_team_games,
+        )
+        canonical_data = load_canonical_nba_team_efficiency(
+            db, canonical_team_id, target, providers=provider_scope,
+            lookback_days=lookback_days, limit=team_limit,
+            min_games=min_team_games,
+        )
+        if provider_data is None:
+            provider_missing += 1
+        if canonical_data is None:
+            canonical_missing += 1
+        comparable = provider_data is not None and canonical_data is not None
+        if comparable:
+            off_delta = canonical_data.offensive_rating - provider_data.offensive_rating
+            def_delta = canonical_data.defensive_rating - provider_data.defensive_rating
+            pace_delta = canonical_data.pace - provider_data.pace
+            if not all(math.isfinite(value) for value in (off_delta, def_delta, pace_delta)):
+                comparable = False
+                off_delta = def_delta = pace_delta = None
+            else:
+                off_deltas.append(off_delta)
+                def_deltas.append(def_delta)
+                pace_deltas.append(pace_delta)
+        else:
+            off_delta = def_delta = pace_delta = None
+        comparisons.append(NBAEfficiencyTeamShadow(
+            provider_team_id=provider_team_id,
+            canonical_team_id=canonical_team_id,
+            provider_games=provider_data.games if provider_data else None,
+            canonical_games=canonical_data.games if canonical_data else None,
+            provider_offensive_rating=provider_data.offensive_rating if provider_data else None,
+            canonical_offensive_rating=canonical_data.offensive_rating if canonical_data else None,
+            offensive_rating_delta=off_delta,
+            provider_defensive_rating=provider_data.defensive_rating if provider_data else None,
+            canonical_defensive_rating=canonical_data.defensive_rating if canonical_data else None,
+            defensive_rating_delta=def_delta,
+            provider_pace=provider_data.pace if provider_data else None,
+            canonical_pace=canonical_data.pace if canonical_data else None,
+            pace_delta=pace_delta,
+            comparable=comparable,
+        ))
+
+    provider_league = load_nba_league_efficiency(
+        db, provider, target, lookback_days=lookback_days,
+        limit=league_limit, min_games=min_league_games,
+    )
+    canonical_league = load_canonical_nba_league_efficiency(
+        db, target, providers=provider_scope, lookback_days=lookback_days,
+        limit=league_limit, min_games=min_league_games,
+    )
+    league_comparable = provider_league is not None and canonical_league is not None
+    league_off_delta = (
+        canonical_league.offensive_rating - provider_league.offensive_rating
+        if league_comparable else None
+    )
+    league_pace_delta = (
+        canonical_league.pace - provider_league.pace
+        if league_comparable else None
+    )
+    return NBAEfficiencyShadowReport(
+        provider=provider,
+        cutoff=target,
+        requested_teams=len(comparisons),
+        comparable_teams=sum(item.comparable for item in comparisons),
+        provider_missing_teams=provider_missing,
+        canonical_missing_teams=canonical_missing,
+        teams=tuple(comparisons),
+        provider_league_games=provider_league.games if provider_league else None,
+        canonical_league_games=canonical_league.games if canonical_league else None,
+        provider_league_offensive_rating=(
+            provider_league.offensive_rating if provider_league else None
+        ),
+        canonical_league_offensive_rating=(
+            canonical_league.offensive_rating if canonical_league else None
+        ),
+        league_offensive_rating_delta=league_off_delta,
+        provider_league_pace=provider_league.pace if provider_league else None,
+        canonical_league_pace=canonical_league.pace if canonical_league else None,
+        league_pace_delta=league_pace_delta,
+        mean_absolute_offensive_delta=(
+            sum(abs(value) for value in off_deltas) / len(off_deltas)
+            if off_deltas else None
+        ),
+        mean_absolute_defensive_delta=(
+            sum(abs(value) for value in def_deltas) / len(def_deltas)
+            if def_deltas else None
+        ),
+        mean_absolute_pace_delta=(
+            sum(abs(value) for value in pace_deltas) / len(pace_deltas)
+            if pace_deltas else None
+        ),
+    )
