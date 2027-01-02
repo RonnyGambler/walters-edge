@@ -80,7 +80,9 @@ def test_projection_emits_verified_canonical_pair_with_provenance():
         assert len(result) == 1
         pair = result[0]
         assert pair.canonical_match_id == 10
-        assert set(pair.canonical_team_ids) == {1, 2}
+        # IDs align with observation_ids in deterministic provider-team-ID order.
+        assert pair.canonical_team_ids == (2, 1)
+        assert pair.observation_ids == tuple(sorted(pair.observation_ids))
         assert pair.provider == "feed-a"
         assert pair.provider_game_id == "provider-game"
         assert pair.normalizer_version == "norm-v1"
