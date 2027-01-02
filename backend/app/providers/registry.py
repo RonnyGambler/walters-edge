@@ -156,13 +156,30 @@ class CallResult:
     provider: str
     cached: bool = False
     stale_seconds: Optional[int] = None
+    source_id: Optional[str] = None
+    catalog_version: Optional[str] = None
+    contract_revision: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class _SourceAuthorization:
+    eligible: bool
+    source_id: Optional[str] = None
+    catalog_version: Optional[str] = None
+    contract_revision: Optional[str] = None
+    reasons: tuple = ()
 
 
 class ProviderRegistry:
     TTL = {"odds": "ttl_odds", "injuries": "ttl_injuries", "weather": "ttl_weather", "news": "ttl_news", "stats": "ttl_stats"}
 
-    def __init__(self, store=default_cache, sleep=time.sleep):
+    def __init__(self, store=default_cache, sleep=time.sleep, source_gate=None, health_gate=None):
         self.store, self._sleep = store, sleep
+        # No configured gate means deny all source data. Test doubles and approved
+        # deployments must inject an explicit resolver; absence never grants access.
+        self.source_gate = source_gate
+        # Health endpoints are separate external calls and require their own opt-in.
+        self.health_gate = health_gate
         self._providers: dict = {}
         self._last: dict = {}
         self._lock = threading.Lock()
@@ -186,24 +203,85 @@ class ProviderRegistry:
     def _key(self, category: str, params: dict) -> str:
         return f"prov:{category}:" + ",".join(f"{k}={params[k]}" for k in sorted(params))
 
+    def _authorize(self, provider: BaseProvider, category: str, params: dict,
+                   intended_use: str = "derived_data") -> _SourceAuthorization:
+        if not callable(self.source_gate):
+            return _SourceAuthorization(False, reasons=("source_gate_not_configured",))
+        try:
+            decision = self.source_gate(
+                provider=provider, category=category, params=dict(params),
+                intended_use=intended_use,
+            )
+        except Exception as exc:  # noqa: BLE001 - policy errors fail closed
+            logj("error", "provider_source_gate_error", provider=provider.name,
+                 category=category, error=str(exc)[:200])
+            return _SourceAuthorization(False, reasons=("source_gate_error",))
+        if not getattr(decision, "eligible", False):
+            return _SourceAuthorization(
+                False, reasons=tuple(getattr(decision, "reasons", ()) or ("source_not_eligible",))
+            )
+        source_id = getattr(decision, "source_id", None)
+        catalog_version = getattr(decision, "catalog_version", None)
+        contract_revision = getattr(decision, "contract_revision", None)
+        if not all(isinstance(value, str) and value.strip()
+                   for value in (source_id, catalog_version, contract_revision)):
+            return _SourceAuthorization(False, reasons=("source_audit_metadata_missing",))
+        return _SourceAuthorization(True, source_id, catalog_version, contract_revision, ())
+
+    @staticmethod
+    def _cache_matches_authorization(hit: dict, authorization: _SourceAuthorization) -> bool:
+        return (
+            hit.get("source_id") == authorization.source_id
+            and hit.get("catalog_version") == authorization.catalog_version
+            and hit.get("contract_revision") == authorization.contract_revision
+        )
+
     def call(self, category: str, **params) -> CallResult:
         sport = params.get("sport")
         key = self._key(category, params)
         ttl = int(getattr(settings, self.TTL.get(category, "ttl_stats"), 3600))
-        # La caché vigente se consulta antes de llamar al proveedor. Así el TTL
-        # también limita el gasto real de API, no solo el fallback tras un error.
+
+        # Resolve policy for every registered provider before looking at cache.
+        # This also ensures revoked/changed source contracts cannot leak cached data.
+        providers = self.providers(category, sport)
+        authorizations = {
+            id(p): self._authorize(p, category, params, "derived_data")
+            for p in providers
+        }
+
         hit = self.store.get_json(key)
         if hit:
-            age = max(0, int(time.time() - hit["at"]))
-            if age <= ttl:
+            age = max(0, int(time.time() - hit.get("at", 0)))
+            cached_provider = hit.get("provider")
+            cached_source = next((p for p in providers if p.name == cached_provider), None)
+            cached_auth = authorizations.get(id(cached_source)) if cached_source is not None else None
+            if cached_auth is None or not cached_auth.eligible:
+                logj("warn", "provider_cache_rejected_ineligible_source", category=category,
+                     provider=cached_provider or "unknown",
+                     reasons=(cached_auth.reasons if cached_auth else ("provider_not_registered",)))
+            elif not self._cache_matches_authorization(hit, cached_auth):
+                logj("warn", "provider_cache_rejected_source_revision", category=category,
+                     provider=cached_provider, status="source_provenance_mismatch")
+            elif age <= ttl:
                 cached_data = _dec(hit["data"])
                 cache_status = _response_status(category, cached_data, params, ttl)
                 if cache_status == "ok":
-                    logj("info", "provider_cache_hit", category=category, provider=hit["provider"], age_s=age, status="cache")
-                    return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
-                logj("warn", "provider_cache_rejected_unusable", category=category, provider=hit.get("provider", "unknown"), status=cache_status)
+                    logj("info", "provider_cache_hit", category=category, provider=cached_provider,
+                         age_s=age, status="cache")
+                    return CallResult(cached_data, cached_provider, cached=True, stale_seconds=age,
+                                      source_id=cached_auth.source_id,
+                                      catalog_version=cached_auth.catalog_version,
+                                      contract_revision=cached_auth.contract_revision)
+                logj("warn", "provider_cache_rejected_unusable", category=category,
+                     provider=cached_provider, status=cache_status)
+
         errors = []
-        for p in self.providers(category, sport):
+        for p in providers:
+            authorization = authorizations[id(p)]
+            if not authorization.eligible:
+                logj("warn", "provider_source_ineligible", provider=p.name, category=category,
+                     reasons=authorization.reasons)
+                continue
             if not p.configured():
                 continue
             t0 = time.monotonic()
@@ -217,33 +295,31 @@ class ProviderRegistry:
                 if not getattr(e, "recoverable", True):
                     raise
                 ms = round((time.monotonic() - t0) * 1000)
-                logj("error", "provider_failed", provider=p.name, category=category, latency_ms=ms, status="error", error=str(e)[:200])
+                logj("error", "provider_failed", provider=p.name, category=category, latency_ms=ms,
+                     status="error", error=str(e)[:200])
                 self.store.mark_source(p.name, False, str(e)[:200])
                 errors.append(f"{p.name}: {e}")
                 continue
 
-            # Cache/health persistence is infrastructure work, not provider
-            # execution. Failures here must propagate instead of being treated
-            # as a reason to call another external provider.
+            # Infrastructure failures propagate; they are not grounds to call another source.
             ms = round((time.monotonic() - t0) * 1000)
-            logj("info", "provider_ok", provider=p.name, category=category, latency_ms=ms, status="ok")
+            logj("info", "provider_ok", provider=p.name, category=category, latency_ms=ms, status="ok",
+                 source_id=authorization.source_id, catalog_version=authorization.catalog_version,
+                 contract_revision=authorization.contract_revision)
             self.store.mark_source(p.name, True, f"{ms} ms")
-            self.store.set_json(key, {"provider": p.name, "at": time.time(), "data": _enc(_plain(data))}, max(ttl * 12, 24 * 3600))
-            return CallResult(data, p.name)
-        hit = self.store.get_json(key)
-        if hit:
-            age = max(0, int(time.time() - hit["at"]))
-            if age <= ttl:
-                cached_data = _dec(hit["data"])
-                cache_status = _response_status(category, cached_data, params, ttl)
-                if cache_status == "ok":
-                    logj("warn", "provider_cache_used", category=category, provider=hit["provider"], age_s=age, status="cache")
-                    return CallResult(cached_data, hit["provider"], cached=True, stale_seconds=age)
-                logj("error", "provider_cache_rejected_unusable", category=category, provider=hit.get("provider", "unknown"), status=cache_status)
-            else:
-                logj("error", "provider_cache_rejected_stale", category=category, provider=hit.get("provider", "unknown"),
-                     age_s=age, max_age_s=ttl, status="stale_rejected")
-        raise ProviderUnavailable(f"{category}: sin proveedor disponible ni caché vigente ({'; '.join(errors) or 'ninguno configurado'})")
+            self.store.set_json(key, {
+                "provider": p.name, "at": time.time(), "data": _enc(_plain(data)),
+                "source_id": authorization.source_id,
+                "catalog_version": authorization.catalog_version,
+                "contract_revision": authorization.contract_revision,
+            }, max(ttl * 12, 24 * 3600))
+            return CallResult(data, p.name, source_id=authorization.source_id,
+                              catalog_version=authorization.catalog_version,
+                              contract_revision=authorization.contract_revision)
+
+        raise ProviderUnavailable(
+            f"{category}: sin fuente elegible ni caché vigente ({'; '.join(errors) or 'ninguna fuente autorizada/configurada'})"
+        )
 
     def health(self) -> dict:
         out = {}
@@ -252,10 +328,25 @@ class ProviderRegistry:
                 if not p.configured():
                     out[p.name] = {"category": cat, "configured": False, "ok": None}
                     continue
+                # A health probe is still a provider request. It is disabled unless
+                # an independent policy explicitly authorizes that exact probe.
+                if not callable(self.health_gate):
+                    out[p.name] = {"category": cat, "configured": True, "ok": None,
+                                   "eligible": False, "reason": "health_gate_not_configured"}
+                    continue
+                try:
+                    allowed = bool(self.health_gate(provider=p, category=cat))
+                except Exception as exc:  # noqa: BLE001
+                    allowed = False
+                    logj("error", "provider_health_gate_error", provider=p.name, error=str(exc)[:200])
+                if not allowed:
+                    out[p.name] = {"category": cat, "configured": True, "ok": None,
+                                   "eligible": False, "reason": "health_probe_not_authorized"}
+                    continue
                 try:
                     ok = bool(p.health_check())
                 except Exception as e:  # noqa: BLE001
                     ok = False
                     logj("error", "health_failed", provider=p.name, error=str(e)[:200])
-                out[p.name] = {"category": cat, "configured": True, "ok": ok}
+                out[p.name] = {"category": cat, "configured": True, "ok": ok, "eligible": True}
         return out
