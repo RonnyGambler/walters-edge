@@ -82,7 +82,13 @@ def test_projection_emits_verified_canonical_pair_with_provenance():
         assert pair.canonical_match_id == 10
         # IDs align with observation_ids in deterministic provider-team-ID order.
         assert pair.canonical_team_ids == (2, 1)
-        assert pair.observation_ids == tuple(sorted(pair.observation_ids))
+        source_team_by_id = {
+            row.id: row.provider_team_id
+            for row in session.query(NBATeamGameObservation).all()
+        }
+        assert tuple(source_team_by_id[row_id] for row_id in pair.observation_ids) == (
+            "provider-away", "provider-home",
+        )
         assert pair.provider == "feed-a"
         assert pair.provider_game_id == "provider-game"
         assert pair.normalizer_version == "norm-v1"
