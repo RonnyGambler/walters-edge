@@ -202,3 +202,27 @@ def test_projection_rejects_naive_known_at_cutoff():
                 )
     finally:
         engine.dispose()
+
+
+def test_latest_non_final_correction_does_not_resurrect_older_final_row():
+    engine = _session()
+    try:
+        with Session(engine) as session:
+            _seed(session)
+            session.add(NBATeamGameObservation(
+                provider="feed-a", provider_game_id="provider-game",
+                provider_team_id="provider-home",
+                opponent_provider_team_id="provider-away",
+                game_date=GAME_DATE,
+                observed_at=OBSERVED_AT + dt.timedelta(minutes=1),
+                status="scheduled", points=110, field_goals_attempted=85,
+                free_throws_attempted=20, offensive_rebounds=10,
+                turnovers=12, normalizer_version="norm-v2",
+            ))
+            session.flush()
+            result = load_canonical_nba_observation_pairs(
+                session, provider="feed-a", as_of=AS_OF, known_at=KNOWN_AT,
+            )
+        assert result == ()
+    finally:
+        engine.dispose()
