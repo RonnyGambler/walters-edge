@@ -67,7 +67,7 @@ def test_legacy_api_football_page_authorizes_before_cache_or_budget(monkeypatch)
 
 def test_api_sports_denies_before_http_construction_or_request(monkeypatch):
     monkeypatch.setattr(settings, "api_sports_key", "test-key")
-    monkeypatch.setattr(settings, "api_football_key", "")
+    monkeypatch.setattr(settings, "api_football_key", "test-key")
     api = ApiSports()
 
     with pytest.raises(ProviderUnavailable, match="gate is not configured"):
