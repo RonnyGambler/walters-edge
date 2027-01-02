@@ -225,9 +225,10 @@ def test_registry_gate_rejects_category_or_use_substitution():
     gate = catalog(record()).registry_gate(
         lambda **kwargs: request(category="odds", intended_use="redistribution")
     )
+    provider = type("Provider", (), {"name": "Feed A"})()
     with pytest.raises(ValueError, match="category/use"):
         gate(
-            provider=object(), category="stats", params={},
+            provider=provider, category="stats", params={},
             intended_use="historical_storage",
         )
 
@@ -252,3 +253,32 @@ def test_catalog_gate_forwards_endpoint_to_direct_client_scope_resolver():
     )
     assert decision.eligible
     assert decision.catalog_version == "direct-client-v1"
+
+
+
+def test_registry_gate_rejects_provider_substitution():
+    gate = catalog(record()).registry_gate(lambda **kwargs: request(provider="Other Feed"))
+    with pytest.raises(ValueError, match="provider"):
+        gate(
+            provider=type("Provider", (), {"name": "Feed A"})(),
+            category="stats", params={}, intended_use="historical_storage",
+        )
+
+
+def test_registry_gate_rejects_endpoint_substitution():
+    gate = catalog(record()).registry_gate(lambda **kwargs: request(endpoint="games/players"))
+    with pytest.raises(ValueError, match="endpoint"):
+        gate(
+            provider=type("Provider", (), {"name": "Feed A"})(),
+            category="stats", endpoint="games/boxscores", params={},
+            intended_use="historical_storage",
+        )
+
+
+def test_registry_gate_requires_provider_identity():
+    gate = catalog(record()).registry_gate(lambda **kwargs: request())
+    with pytest.raises(ValueError, match="provider must expose"):
+        gate(
+            provider=object(), category="stats", endpoint="games/boxscores",
+            params={}, intended_use="historical_storage",
+        )
