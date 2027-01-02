@@ -1,4 +1,3 @@
-import datetime as dt
 from types import SimpleNamespace
 
 import pytest
@@ -79,10 +78,6 @@ def test_api_sports_gate_receives_sport_and_endpoint():
     calls = []
     api = ApiSports(source_gate=allowed_gate(calls))
 
-    class Response:
-        def get(self, key, default=None):
-            return {"response": []}.get(key, default)
-
     class FakeHttp:
         def __init__(self, *args, **kwargs):
             pass
@@ -100,3 +95,23 @@ def test_api_sports_gate_receives_sport_and_endpoint():
     assert calls[0]["category"] == "results"
     assert calls[0]["endpoint"] == "/games"
     assert calls[0]["params"]["sport"] == "NBA"
+
+
+
+def test_registry_passes_exact_endpoint_to_source_gate():
+    from app.providers.registry import ProviderRegistry
+    from app.providers.stats.api_football import ApiFootballStats
+
+    calls = []
+    gate = allowed_gate(calls)
+    registry = ProviderRegistry(source_gate=gate)
+    provider = ApiFootballStats()
+    registry.register(provider)
+
+    decision = registry._authorize(
+        provider, "stats", {"op": "fixture_stats", "league": "epl"}
+    )
+
+    assert decision.eligible
+    assert calls[0]["endpoint"] == "/fixtures/statistics"
+    assert provider.source_gate is gate
