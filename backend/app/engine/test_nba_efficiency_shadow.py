@@ -5,7 +5,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.engine.nba_efficiency_shadow import (\n    compare_nba_efficiency_sources,\n    evaluate_nba_efficiency_shadow_windows,\n)
+from app.engine.nba_efficiency_shadow import (
+    compare_nba_efficiency_sources,
+    evaluate_nba_efficiency_shadow_windows,
+)
 from app.models import Match, NBATeamGameObservation, ProviderIdentityClaimEvent, Team
 
 UTC = dt.timezone.utc
