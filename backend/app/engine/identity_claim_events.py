@@ -93,7 +93,8 @@ def resolve_identity_claim_events(
     """Resolve exact identity using domain-valid and system-known time axes.
 
     Only events recorded strictly before known_at are visible. Supersession is
-    append-only: a visible successor hides its predecessor but never deletes it.
+    append-only: an applicable successor hides its predecessor at the requested
+    identity-valid time, while preserving the predecessor for earlier intervals.
     Branching, missing parents, cross-key links, and non-monotonic links fail
     closed. Independent non-overlapping validity intervals remain representable.
     """
@@ -138,11 +139,24 @@ def resolve_identity_claim_events(
     if any(len(successors) > 1 for successors in children.values()):
         return IdentityClaimResolution("conflict")
 
-    terminal = [event for event in visible if event.event_id not in children]
     applicable = [
-        event for event in terminal
+        event for event in visible
         if event.valid_from <= identity_valid_at
         and (event.valid_to is None or identity_valid_at < event.valid_to)
+    ]
+    applicable_ids = {event.event_id for event in applicable}
+    # A successor supersedes its parent only while the successor's own
+    # valid-time interval applies. A claim beginning in the future must not
+    # erase the predecessor when reconstructing an earlier identity state.
+    superseded_applicable_ids = {
+        parent_id
+        for parent_id, successors in children.items()
+        if parent_id in applicable_ids
+        and any(successor.event_id in applicable_ids for successor in successors)
+    }
+    applicable = [
+        event for event in applicable
+        if event.event_id not in superseded_applicable_ids
     ]
     if len(applicable) > 1:
         candidates = tuple(sorted({
