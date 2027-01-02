@@ -376,6 +376,9 @@ def test_claim_driven_shadow_resolves_identity_as_of_each_cutoff():
         # The surviving team mapping remains comparable on the same historical game population.
         assert later.report.teams[0].provider_team_id == "opaque-b"
         assert later.report.comparable_teams == 1
+        assert report.requested_team_observations == 4
+        assert report.comparable_team_observations == 3
+        assert report.team_coverage == pytest.approx(0.75)
     finally:
         engine.dispose()
 
