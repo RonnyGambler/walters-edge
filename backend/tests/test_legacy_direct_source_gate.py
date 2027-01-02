@@ -74,7 +74,8 @@ def test_api_sports_denies_before_http_construction_or_request(monkeypatch):
         api.finished_games("NBA")
 
 
-def test_api_sports_gate_receives_sport_and_endpoint():
+def test_api_sports_gate_receives_sport_and_endpoint(monkeypatch):
+    monkeypatch.setattr(settings, "api_sports_key", "test-key")
     calls = []
     api = ApiSports(source_gate=allowed_gate(calls))
 
