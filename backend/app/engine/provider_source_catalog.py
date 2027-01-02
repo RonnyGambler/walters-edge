@@ -185,8 +185,15 @@ class ProviderSourceCatalog:
             request = scope_resolver(**scope)
             if not isinstance(request, ProviderSourceRequest):
                 raise TypeError("scope_resolver must return ProviderSourceRequest")
+            provider_name = getattr(provider, "name", None)
+            if not isinstance(provider_name, str) or not provider_name.strip():
+                raise ValueError("provider must expose an exact non-empty name")
+            if request.provider != provider_name:
+                raise ValueError("resolved source scope provider does not match request")
             if request.category != category or request.intended_use != intended_use:
                 raise ValueError("resolved source scope does not match requested category/use")
+            if endpoint is not None and request.endpoint != endpoint:
+                raise ValueError("resolved source scope endpoint does not match request")
             return self.resolve(request, now=datetime.now(timezone.utc))
 
         return authorize
