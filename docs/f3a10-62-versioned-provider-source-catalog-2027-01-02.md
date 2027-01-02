@@ -14,7 +14,7 @@ Each record binds one source contract to exact provider, sport, competition, cat
 
 The resolver blocks missing, duplicate/ambiguous, candidate, revoked, not-yet-active, expired, rights-ineligible, and unsupported-use cases. Scope comparison is exact: no case folding, alias inference, competition inheritance, or cross-sport fallback. Point-in-time evaluation inherits the requirement for explicit availability-time semantics from the source eligibility contract.
 
-Catalog snapshots are frozen dataclasses with a version. Duplicate source IDs and mutable list snapshots are rejected. The resolver returns source ID, catalog version and contract revision for downstream audit binding.
+Catalog snapshots are frozen dataclasses with a version. Duplicate source+category+endpoint records and mutable list snapshots are rejected; a single provider source may expose multiple separately scoped endpoints. The resolver returns source ID, catalog version and contract revision for downstream audit binding.
 
 ## Deliberate boundaries
 
@@ -26,7 +26,7 @@ Catalog snapshots are frozen dataclasses with a version. Duplicate source IDs an
 
 ## Tests
 
-Tests cover exact positive resolution, provider/sport/competition/category/endpoint mismatches, missing source, candidate and revoked states, active-window boundaries, ambiguous duplicate scope, use-specific rights, point-in-time timestamp requirements, duplicate IDs, immutable snapshot shape, approval timestamp, timezone awareness and revision audit output.
+Tests cover exact positive resolution, provider/sport/competition/category/endpoint mismatches, missing source, candidate and revoked states, active-window boundaries, ambiguous duplicate scope, use-specific rights, point-in-time timestamp and historical-retention requirements, endpoint scoping, immutable snapshot shape, approval timestamp, timezone awareness and revision audit output.
 
 ## Explicit non-actions
 
