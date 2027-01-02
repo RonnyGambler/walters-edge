@@ -32,6 +32,10 @@ Proposed table: provider_identity_claim_events.
 
 The external entity type `game` maps only to canonical `matches.id`. The pure NBA resolver and event resolver use the same provider-side vocabulary (`team`, `player`, `game`); `canonical_match_id` is the typed target for a verified game claim. No implicit alias from `match` is accepted at the provider-identity boundary. The pure event resolver rejects entity types outside this allowlist.
 
+## Canonical base-table migration dependency
+
+The initial migration run exposed that `teams` and `matches` were historically created by `Base.metadata.create_all()` rather than by the Alembic chain. A clean database running `alembic upgrade head` therefore had no target tables for typed foreign keys. Revision `0022_core_team_match_tables` now reconciles this: it creates the canonical tables only when absent, preserving application-created tables, and revision `0023_provider_identity_claim_events` then adds the typed foreign keys. Its downgrade intentionally preserves the core tables and their data.
+
 ## Canonical player dependency
 
 The current repository does not define a canonical `players` table or a persisted player target. Therefore player claims are excluded from this migration. Do not create a dangling FK or treat provider player IDs as canonical IDs. Keep pure player claim resolution available, but defer persisted `player` claims until a canonical player registry and its lifecycle/identity contract are designed and migrated. The first persistence migration should explicitly limit persisted entity types to `team` and `game`, unless the canonical player table is introduced in a separately reviewed prerequisite migration.
@@ -83,4 +87,4 @@ Start with only the primary key and the composite self-FK support key. Add an ex
 
 ## Explicit non-actions
 
-Migration 0022, its ORM model, and SQLite constraint tests are now implemented on the PR branch. No provider read/write, backfill, credit spend, deployment, Cloudflare change, or model/stake activation has occurred. The migration remains subject to exact-SHA CI and review.
+Migrations 0022/0023, the ORM model, and SQLite constraint tests are implemented on the PR branch; the clean-database PostgreSQL failure is being addressed by adding the missing core-table migration prerequisite. No provider read/write, backfill, credit spend, deployment, Cloudflare change, or model/stake activation has occurred. The migration remains subject to exact-SHA CI and review.
