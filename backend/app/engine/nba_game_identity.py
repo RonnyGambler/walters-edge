@@ -48,6 +48,10 @@ def resolve_nba_game_identity(
     if not isinstance(as_of, datetime) or as_of.tzinfo is None or as_of.utcoffset() is None:
         raise ValueError("as_of must be timezone-aware")
 
+    # The resolver performs three independent lookups. Materialize once so
+    # one-shot iterables (for example generators) remain available to each.
+    records = tuple(records)
+
     game = resolve_identity(
         records, sport="NBA", entity_type="match", provider=provider,
         external_id=provider_game_id, as_of=as_of,
